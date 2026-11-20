@@ -160,6 +160,8 @@
   - B1 완료: PSD 파싱·매핑 제안 `2c5c71e`, 앱 매핑 화면·파츠 생성·프로젝트 기록 `0d63d38`, AGENTS.md 2절 레이어 입력 정의 `a86c55f`. Himikan 59 → 22파츠(제안 57/59 일치), See-through PSD 재생 확인(브라우저). 후속: See-through 깊이 순서 보정(B5), 생성 약 15초(B6), WebView2 `미검증`.
   - B5 완료(`78d158a` + `ce98e05`): V2 규칙·가역 깊이 수정 + 외부 See-through 설치 확인/실행 Tauri 커맨드·모달 UI 구현. 앱 UI 실 GPU 실행은 `미검증`.
   - B2 완료(`7f99341` + CP2 비교·불변량·문서 검증): `derive_torso_frame` + 야코비안 안전 `hair_body` 이음새 결합 및 Rust↔TS 일치(`tests/fixtures/hair-body-parity.json`). 4개 데이터셋 구멍/노출 감소 확인(`himikan-truth` 1,453→797, `st-himikan` 1,409→474, `st-sutteang` 11,225→1,969, `default` 103→83). 잔여 과제: `himikan-truth` 동일 칼라 띠 `clothes > neck`(29곳), 덮개식 입(B3), Tauri 데스크톱 앱 실화면 육안 확인 `미검증`.
+  - B3 완료(`f627a40`): 덮개식(cover-style)·분리식(stretch-style) 입 자동 감지(`derive_mouth_frame`/`deriveMouthFrame`) 및 개구부 클램프 변형(`deform_with_shapes`/`deform`), 정지 `mouth_inner` 원화 보존(`raster.rs`·`render.ts`), Rust↔TS 일치(`tests/fixtures/mouth-rig-parity.json`). Himikan 정지 포즈 `dE00 > 5` `130→98`(입 영역 차이 `0`), `mouth=1` 턱·목 관통 해소, 실 ONNX `default` 회귀 0. WebView2 실화면 7종 입 모양 UI 확인 `미검증`.
+  - B6 CP1 완료(`63ca24d`): 프로젝트 schema v4(`art.psd` + `rig.json` + 바이너리 `source`/`original`/`masks`) 저장/읽기, v3 하위 호환, 외부 편집 `art.psd` 변경 분석/적용(`projectReimport.ts`, `splitVisibleFill` 불변식, 비지원 블렌드 거부) 및 PSD/v4 속도 개선(Himikan 1365×2048 22파츠 `buildPsdParts` 969ms + `partsFromLayerBuild` 2,648ms ≈ 3.6s, `loadV4` 61,216ms→2,675ms). 후속(CP2): 앱 UI 내보내기/다시 가져오기 경고 모달 연결 + PhotoCraft 왕복 확인.
 - T11a 잔여(스크린샷·보고서)는 B1과 함께 마무리한다. T11b′(보기·경고)는 B6 이후 필요 시.
 - 위 "방향 전환" 절의 G1a(LaMa)는 2D 일러스트 전용이 아니라서 중단했다(사용자 조건: 2D 일러스트 전용·레퍼런스 검증 사례가 있는 모델만).
 - 모든 작업은 테스트 통과 체크포인트마다 커밋한다.

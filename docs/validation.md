@@ -930,3 +930,24 @@ T15 패스(합성 1회당; 평가 실행은 홀드아웃 합성 포함 2회)와 
   - `artifacts/b2/compare/default_compare.png`
   - 육안 점검: `angleZ_30`, `angleZ_m30`, `same3_headpmm_breath1`에서 옆머리·어깨 머리카락이 꺾임/찢어짐 없이 매끄러운 S-곡선으로 어깨·칼라를 따라가며, `st-sutteang`의 어깨 지그재그 찢어짐과 배경 노출이 크게 줄었다.
 - **미검증 항목**: Tauri 데스크톱 앱(WebView2) 실화면 육안 확인, Cubism Editor 가져오기.
+
+---
+
+## B3 PSD식 덮개형 입 리그 검증 (2026-11-21)
+
+- **대상 커밋**: B3 체크포인트 1 (`f627a40` — `MouthFrame`/`derive_mouth_frame` 덮개식·분리식 자동 감지, 개구부 클램프 변형, 정지 `mouth_inner` 원화 보존 및 Rust↔TS 1:1 일치).
+- **실행 검증 (`main` 통합 기준)**:
+  - `cargo test --manifest-path src-tauri/Cargo.toml --lib`: **95 passed, 0 failed** (`b3_mouth_rig_cover_and_stretch_parity_fixture` 포함, `tests/fixtures/mouth-rig-parity.json`).
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: **통과(경고 0)**.
+  - `npm test`: **10 files, 189 passed** (`tests/pipeline.test.ts` B3 Rust↔TS `MouthFrame` + 7케이스 × Cover/Stretch 일치 포함), `npx tsc --noEmit` 및 `npm run build` 통과.
+- **정지·모션 비교 (`artifacts/b3/main-himikan/`, `artifacts/b3/main-default/`, `artifacts/b3/compare_mouth_poses.png`)**:
+
+| 항목 | B3 전 (B4/B2 기준) | B3 후 (`f627a40`) | 근거 |
+| --- | --- | --- | --- |
+| `himikan-truth` 정지 vs 독립 float 합성 `dE00 > 5` | 130px (`mouth_inner` 74px + 홍채 클리핑 56–98px 계열) | **98px** (입 영역 `px>1 = 0`, `px>5 = 0`, `alphaMax = 0.0`) | `b4_rest_check.py` · `artifacts/b3/main-himikan` |
+| `himikan-truth` 입 벌림 (`mouth = 1.0`, `mouthForm = +1`) | `mouth_inner` 3배 확대로 혀/입안이 턱·목까지 관통 (`compare_mouth_poses.png` 상단) | 윗/아랫입술 덮개 벌림 + 개구부 클램프로 **턱·목 누출 0** (`poses/mouth_1.png`, `mouthOpen_formp.png`, `motion_mouth.png`) | 릴리스 `flat2rig-cli` `--pose-renders` 육안 확인 |
+| 실 ONNX 자동 경로 `default` (`input.png`) | `seamCoverage.holes = 83`, `exposure.holePxTot = 10,176` | `holes = 83`, `holePxTot = 10,176`, `motion_mouth.png` stretch-style 정상 | `artifacts/b3/main-default/stats.json` (`provider: mobilesam-vit-t+landmark-partition-v1`) |
+| `PARAM_DEFS` (`ParamMouthOpenY` `0..1`, `ParamMouthForm` `-1..1`) | 원본 범위 유지 | **불변 (축소 없음)** | `src/types.ts` · `src-tauri/src/core.rs` |
+
+- **Himikan PSD 입 가이드·가리개 레이어 조사**: `tools/evaluation/himikan-layer-map.v1.json` 기준 `/모델/입 가이드/*`(웃음/찡그림/A/E/O/U)는 숨겨진 참고 가이드 레이어로 매핑에서 제외되며 렌더 파츠로 그리지 않는다(향후 입 모양 프리셋 수동 피팅 오버레이 후보). `/모델/입/입술옆 가리개<`/`>` 또한 제외 목록에 있어 정지 상태에서 입 안 74px이 노출됐으며, `coverStyle && restVisible` 시 정지 `mouth_inner` 불투명도를 유지해 이를 해소했다.
+- **미검증 항목**: Tauri 데스크톱 앱(WebView2) 실화면에서의 7종 입 모양·표정 전환 육안 확인, Cubism Editor 가져오기.
