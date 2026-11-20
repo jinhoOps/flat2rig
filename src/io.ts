@@ -33,6 +33,23 @@ import {
 } from "./types";
 import { bounds, effectiveMask } from "./engine";
 import { canvas, partCanvases, pngBytes } from "./images";
+import { pngDataUrl } from "./layerProject";
+import {
+  bytesToDataUrl,
+  computeArtPsdMeta,
+  dataUrlToBytes,
+  exportEditableArtPsd,
+  extractLayerCanvasRgba,
+  partRgbaFromTexture,
+} from "./projectReimport";
+export {
+  exportEditableArtPsd,
+  analyzeArtPsdReimport,
+  applyArtPsdReimport,
+  type ArtPsdReimportReport,
+  type ReimportPartReport,
+  type ReimportPartStatus,
+} from "./projectReimport";
 import { buildRig } from "./native";
 
 const MAX_ZIP_FILE_BYTES = 160 * 1024 * 1024;
@@ -56,10 +73,13 @@ export function pack(files: Zippable): Promise<Uint8Array> {
     ),
   );
 }
-export async function saveProject(project: Project) {
+export async function saveProject(
+  project: Project,
+  options?: { version?: 3 | 4 },
+) {
+  const version = options?.version ?? 4;
   const files: Zippable = {};
-  const { parts, shapeAssets, ...meta } = project;
-  const serializedParts = parts.map(({ mask: _, fillMask: __, ...p }) => p);
+  const { parts, shapeAssets, source, original, artPsdMeta: _existingMeta, ...meta } = project;
   const serializedAssets: Record<string, ShapeSubstituteAsset> | undefined =
     shapeAssets
       ? Object.fromEntries(
@@ -107,20 +127,62 @@ export async function saveProject(project: Project) {
           }),
         )
       : undefined;
-  files["project.json"] = strToU8(
-    JSON.stringify({
-      ...meta,
-      schemaVersion: 3,
-      parts: serializedParts,
-      ...(serializedAssets ? { shapeAssets: serializedAssets } : {}),
-    }),
-  );
+
   for (const p of parts) {
     files[`masks/${p.id}.bin`] = p.mask;
     if (p.fillMask) {
       files[`masks/${p.id}.fill.bin`] = p.fillMask;
     }
   }
+
+  if (version === 3) {
+    const serializedParts = parts.map(({ mask: _, fillMask: __, ...p }) => p);
+    files["project.json"] = strToU8(
+      JSON.stringify({
+        ...meta,
+        source,
+        original,
+        schemaVersion: 3,
+        parts: serializedParts,
+        ...(serializedAssets ? { shapeAssets: serializedAssets } : {}),
+      }),
+    );
+    return pack(files);
+  }
+
+  // Schema v4: art.psd + rig.json + source.png/original.png + masks/
+  const partRgbas = new Map<string, Uint8ClampedArray>();
+  for (const p of parts) {
+    if (p.status !== "missing") {
+      partRgbas.set(p.id, partRgbaFromTexture(p, project.width, project.height));
+    }
+  }
+  const artPsdMeta = computeArtPsdMeta(project, partRgbas);
+  files["art.psd"] = exportEditableArtPsd(project, partRgbas);
+
+  const srcImg = dataUrlToBytes(source);
+  const origImg = dataUrlToBytes(original);
+  const srcExt = srcImg.mime === "image/jpeg" ? "jpg" : "png";
+  const origExt = origImg.mime === "image/jpeg" ? "jpg" : "png";
+  files[`source.${srcExt}`] = srcImg.bytes;
+  files[`original.${origExt}`] = origImg.bytes;
+
+  const serializedPartsV4 = parts.map(
+    ({ mask: _, fillMask: __, texture: ___, ...p }) => p,
+  );
+  files["rig.json"] = strToU8(
+    JSON.stringify(
+      {
+        ...meta,
+        schemaVersion: 4,
+        parts: serializedPartsV4,
+        artPsdMeta,
+        ...(serializedAssets ? { shapeAssets: serializedAssets } : {}),
+      },
+      null,
+      2,
+    ),
+  );
   return pack(files);
 }
 function validDataURL(v: unknown): v is string {
@@ -792,10 +854,37 @@ export function loadProject(bytes: Uint8Array): Project {
       throw new Error("프로젝트 압축 해제 한도를 초과했습니다.");
     }
   }
-  if (!files["project.json"]) throw new Error("flat2rig 프로젝트가 아닙니다.");
-  const p = JSON.parse(strFromU8(files["project.json"]));
+  const isV4 = Boolean(files["rig.json"] && files["art.psd"]);
+  if (!isV4 && !files["project.json"]) {
+    throw new Error("flat2rig 프로젝트가 아닙니다.");
+  }
+  const p = JSON.parse(
+    strFromU8(isV4 ? files["rig.json"] : files["project.json"]),
+  );
+  if (isV4) {
+    if (p.schemaVersion !== 4) {
+      throw new Error("지원하지 않는 프로젝트 형식입니다.");
+    }
+    const srcBytes = files["source.png"] ?? files["source.jpg"];
+    const origBytes = files["original.png"] ?? files["original.jpg"];
+    if (srcBytes) {
+      p.source = bytesToDataUrl(
+        srcBytes,
+        files["source.jpg"] ? "image/jpeg" : "image/png",
+      );
+    }
+    if (origBytes) {
+      p.original = bytesToDataUrl(
+        origBytes,
+        files["original.jpg"] ? "image/jpeg" : "image/png",
+      );
+    }
+  }
   if (
-    (p.schemaVersion !== 1 && p.schemaVersion !== 2 && p.schemaVersion !== 3) ||
+    (!isV4 &&
+      p.schemaVersion !== 1 &&
+      p.schemaVersion !== 2 &&
+      p.schemaVersion !== 3) ||
     !Number.isInteger(p.width) ||
     !Number.isInteger(p.height) ||
     p.width < 1 ||
@@ -815,7 +904,7 @@ export function loadProject(bytes: Uint8Array): Project {
     throw new Error("잘못된 프로젝트 정보입니다.");
   const ids = new Set<string>();
   const validProvenances = ["model", "prompted", "geometry", "manual", "layer"];
-  const validFillKinds = ["none", "neighbor", "external", "template"];
+  const validFillKinds = ["none", "neighbor", "external", "template", "manual"];
   // T9 optional fields (schema stays v3: absent = unclassified; older readers ignore them).
   const validFillRegions: readonly string[] = FILL_REGIONS;
   const validFillSynths: readonly string[] = FILL_SYNTHS;
@@ -868,8 +957,46 @@ export function loadProject(bytes: Uint8Array): Project {
     )
       throw new Error("잘못된 랜드마크입니다.");
   }
-  if (p.schemaVersion === 1 || p.schemaVersion === 2) {
+  if (!isV4 && (p.schemaVersion === 1 || p.schemaVersion === 2)) {
     return migrateLegacyToV3(p, p.parts as Part[], p.schemaVersion);
+  }
+  if (isV4) {
+    const artPsd = readPsd(files["art.psd"], {
+      useImageData: true,
+      skipCompositeImageData: true,
+      skipThumbnail: true,
+    });
+    if (artPsd.width !== p.width || artPsd.height !== p.height) {
+      throw new Error("art.psd 크기가 프로젝트 크기와 일치하지 않습니다.");
+    }
+    const layerByName = new Map<string, NonNullable<typeof artPsd.children>[number]>();
+    const collect = (layers: typeof artPsd.children) => {
+      for (const l of layers ?? []) {
+        if (l.children?.length) collect(l.children);
+        else if (l.name) layerByName.set(l.name, l);
+      }
+    };
+    collect(artPsd.children);
+    const hasNonZero = (buf?: Uint8Array) => {
+      if (!buf) return false;
+      for (let i = 0; i < buf.length; i++) {
+        if (buf[i] > 0) return true;
+      }
+      return false;
+    };
+    for (const part of p.parts as Part[]) {
+      if (part.status === "missing") continue;
+      const layer = layerByName.get(part.id);
+      const hasPixels = hasNonZero(part.mask) || hasNonZero(part.fillMask);
+      if (!layer?.imageData?.data) {
+        if (hasPixels) {
+          throw new Error(`art.psd에 파츠 '${part.id}' 레이어가 없습니다.`);
+        }
+        continue;
+      }
+      const rgba = extractLayerCanvasRgba(layer, p.width, p.height);
+      part.texture = pngDataUrl(rgba, p.width, p.height);
+    }
   }
   const v3Fields = hydrateAndValidateV3Fields(p, files, p.width, p.height);
   const layerSource =
@@ -878,7 +1005,7 @@ export function loadProject(bytes: Uint8Array): Project {
     ...(p as Project),
     ...v3Fields,
     ...(layerSource ? { layerSource } : {}),
-    schemaVersion: 3,
+    schemaVersion: isV4 ? 4 : 3,
     revision: 0,
   };
 }

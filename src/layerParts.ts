@@ -139,11 +139,12 @@ export function blendStraightPixel(
   const outA = f(sa + f(da * inv));
   if (outA <= 1e-6) return;
   const dW = f(da * inv);
-  const src = [r, g, b];
-  for (let c = 0; c < 3; c++) {
-    const blended = f(f(f(src[c] * sa) + f(dst[k + c] * dW)) / outA);
-    dst[k + c] = Math.min(255, Math.max(0, roundHalfAway(blended)));
-  }
+  const b0 = f(f(f(r * sa) + f(dst[k] * dW)) / outA);
+  dst[k] = Math.min(255, Math.max(0, roundHalfAway(b0)));
+  const b1 = f(f(f(g * sa) + f(dst[k + 1] * dW)) / outA);
+  dst[k + 1] = Math.min(255, Math.max(0, roundHalfAway(b1)));
+  const b2 = f(f(f(b * sa) + f(dst[k + 2] * dW)) / outA);
+  dst[k + 2] = Math.min(255, Math.max(0, roundHalfAway(b2)));
   dst[k + 3] = Math.min(255, Math.max(0, roundHalfAway(f(outA * 255))));
 }
 

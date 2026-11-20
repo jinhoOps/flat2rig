@@ -436,7 +436,7 @@ describe("persistent project and export contract", () => {
     p.parts[0].texture = p.source;
     p.parts[1].visible = false;
     p.parts[2].status = "missing";
-    const restored = loadProject(await saveProject(p));
+    const restored = loadProject(await saveProject(p, { version: 3 }));
     expect(restored.schemaVersion).toBe(3);
     expect(restored.name).toBe(p.name);
     expect(restored.source).toBe(p.source);
@@ -475,7 +475,7 @@ describe("persistent project and export contract", () => {
       playback: _pb,
       ...legacyBase
     } = v3;
-    const legacyFiles = unzipSync(await saveProject(v3));
+    const legacyFiles = unzipSync(await saveProject(v3, { version: 3 }));
     const v1Meta = {
       ...legacyBase,
       schemaVersion: 1,
@@ -513,7 +513,7 @@ describe("persistent project and export contract", () => {
     const pre = fixture();
     pre.parts[0].fillKind = "template";
     pre.parts[0].fillMask = new Uint8Array(pre.parts[0].mask.length).fill(64);
-    const restoredPre = loadProject(await saveProject(pre));
+    const restoredPre = loadProject(await saveProject(pre, { version: 3 }));
     expect(restoredPre.schemaVersion).toBe(3);
     expect(restoredPre.parts[0].fillKind).toBe("template");
     expect(restoredPre.parts[0].fillRegion).toBeUndefined();
@@ -525,7 +525,7 @@ describe("persistent project and export contract", () => {
     post.parts[0].fillSynth = "palette_levelset";
     post.parts[1].fillKind = "neighbor";
     post.parts[1].fillSynth = "diffusion";
-    const restoredPost = loadProject(await saveProject(post));
+    const restoredPost = loadProject(await saveProject(post, { version: 3 }));
     expect(restoredPost.schemaVersion).toBe(3);
     expect(restoredPost.parts[0]).toMatchObject({
       fillKind: "template",
@@ -535,7 +535,7 @@ describe("persistent project and export contract", () => {
     expect(restoredPost.parts[1].fillRegion).toBeUndefined();
     expect(restoredPost.parts[1].fillSynth).toBe("diffusion");
     // Unknown values are rejected like an unknown fillKind.
-    const files = unzipSync(await saveProject(post));
+    const files = unzipSync(await saveProject(post, { version: 3 }));
     const meta = JSON.parse(strFromU8(files["project.json"]));
     meta.parts[0].fillRegion = "gradient";
     files["project.json"] = strToU8(JSON.stringify(meta));
@@ -561,7 +561,7 @@ describe("persistent project and export contract", () => {
     const pre = fixture();
     pre.parts[0].fillKind = "template";
     pre.parts[0].fillMask = new Uint8Array(pre.parts[0].mask.length).fill(64);
-    const restoredPre = loadProject(await saveProject(pre));
+    const restoredPre = loadProject(await saveProject(pre, { version: 3 }));
     expect(restoredPre.schemaVersion).toBe(3);
     expect(restoredPre.parts[0].fillLines).toBeUndefined();
     const post = fixture();
@@ -572,7 +572,7 @@ describe("persistent project and export contract", () => {
     const restored = loadProject(await saveProject(post));
     expect(restored.parts[0].fillLines).toBe("extended");
     expect(restored.parts[1].fillLines).toBe("none");
-    const files = unzipSync(await saveProject(post));
+    const files = unzipSync(await saveProject(post, { version: 3 }));
     const meta = JSON.parse(strFromU8(files["project.json"]));
     meta.parts[0].fillLines = "generated";
     files["project.json"] = strToU8(JSON.stringify(meta));
@@ -620,7 +620,7 @@ describe("persistent project and export contract", () => {
     const smilePreset = p.shapePresets.find((s) => s.id === "eye_L_smiling")!;
     smilePreset.assetId = "asset_smile_l";
 
-    const packed = await saveProject(p);
+    const packed = await saveProject(p, { version: 3 });
     const zipEntries = unzipSync(packed);
     expect(zipEntries["shapes/asset_smile_l/eyeL_closed_arc.bin"]).toBeDefined();
     expect(zipEntries["shapes/asset_smile_l/eyeL_closed_arc.png"]).toBeDefined();
@@ -670,7 +670,7 @@ describe("persistent project and export contract", () => {
     expect(() => loadProject(zipSync(badExpRef))).toThrow("쉐이프");
   });
   it("rejects corrupted dimensions and missing masks", async () => {
-    const files = unzipSync(await saveProject(fixture()));
+    const files = unzipSync(await saveProject(fixture(), { version: 3 }));
     delete files["masks/face.bin"];
     expect(() => loadProject(zipSync(files))).toThrow("마스크");
     const p = fixture();
@@ -733,7 +733,7 @@ describe("persistent project and export contract", () => {
     face.provenance = "model";
     p.modelHashes = { part_decoder: "abc123def456" };
 
-    const restored = loadProject(await saveProject(p));
+    const restored = loadProject(await saveProject(p, { version: 3 }));
     const rFace = restored.parts.find((t) => t.id === "face")!;
     expect(rFace.fillMask).toBeDefined();
     expect(rFace.fillMask!.length).toBe(p.width * p.height);
@@ -1081,7 +1081,7 @@ describe("preserved part merging on regeneration", () => {
 
     await expect(exportPsd(reloaded)).rejects.toThrow(/normal/);
 
-    const badZip = unzipSync(await saveProject(project));
+    const badZip = unzipSync(await saveProject(project, { version: 3 }));
     const json = JSON.parse(strFromU8(badZip["project.json"]));
     json.parts[0].blendMode = "overlay";
     badZip["project.json"] = strToU8(JSON.stringify(json));
@@ -1160,11 +1160,11 @@ describe("preserved part merging on regeneration", () => {
         ],
       },
     };
-    const packed = await saveProject(p);
+    const packed = await saveProject(p, { version: 3 });
     expect(() => loadProject(packed)).toThrow(/PNG/);
 
     const clean = fixture();
-    const zipEntries = unzipSync(await saveProject(clean));
+    const zipEntries = unzipSync(await saveProject(clean, { version: 3 }));
     const json = JSON.parse(strFromU8(zipEntries["project.json"]));
     json.expressions = Array.from({ length: 200 }, (_, i) => ({
       ...json.expressions[0],

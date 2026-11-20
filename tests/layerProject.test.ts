@@ -201,7 +201,7 @@ describe("B1 layered PSD → project", () => {
 
   it("rejects a malformed layer record instead of loading it half-validated", async () => {
     const { project } = await built();
-    const files = unzipSync(await saveProject(project));
+    const files = unzipSync(await saveProject(project, { version: 3 }));
     const meta = JSON.parse(strFromU8(files["project.json"]));
     for (const broken of [
       { ...meta.layerSource, version: "psd-layers-v9" },

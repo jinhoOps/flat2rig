@@ -106,7 +106,12 @@ function chunk(type: string, data: Uint8Array) {
   const out = new Uint8Array(12 + data.length);
   const dv = new DataView(out.buffer);
   dv.setUint32(0, data.length);
-  const t = new Uint8Array([...type].map((ch) => ch.charCodeAt(0)));
+  const t = new Uint8Array([
+    type.charCodeAt(0),
+    type.charCodeAt(1),
+    type.charCodeAt(2),
+    type.charCodeAt(3),
+  ]);
   out.set(t, 4);
   out.set(data, 8);
   dv.setUint32(8 + data.length, crc32([t, data]));
@@ -125,7 +130,7 @@ export function encodePngRgba(rgba: Uint8Array | Uint8ClampedArray, w: number, h
   const parts = [
     new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", ihdr),
-    chunk("IDAT", zlibSync(raw, { level: 4 })),
+    chunk("IDAT", zlibSync(raw, { level: 1 })),
     chunk("IEND", new Uint8Array(0)),
   ];
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -168,11 +173,13 @@ export function partsFromLayerBuild(build: LayerPartsBuild): Part[] {
   return build.parts.map((bp, i) => {
     const meta = partMeta(bp.id);
     const fill = build.fills[i];
+    const mask = build.masks[i];
     let hasFill = false,
-      visible = 0;
+      hasVisible = false;
     for (let k = 0; k < fill.length; k++) {
-      if (fill[k]) hasFill = true;
-      if (build.masks[i][k]) visible++;
+      if (!hasFill && fill[k]) hasFill = true;
+      if (!hasVisible && mask[k]) hasVisible = true;
+      if (hasFill && hasVisible) break;
     }
     return {
       id: bp.id,
@@ -188,7 +195,7 @@ export function partsFromLayerBuild(build: LayerPartsBuild): Part[] {
       provenance: "layer",
       fillKind: hasFill ? "external" : "none",
       confidence: 1,
-      diagnostics: visible ? [] : ["fully_covered"],
+      diagnostics: hasVisible ? [] : ["fully_covered"],
       compositeOrder: i,
     } satisfies Part;
   });

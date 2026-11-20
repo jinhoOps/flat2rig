@@ -6,7 +6,7 @@ export type LandmarkProvenance = Record<LandmarkId, LandmarkSource>;
 export type PartStatus = "draft" | "approved" | "missing";
 /** `layer` = taken as-is from a layered PSD layer (B1, `src/layerProject.ts`). */
 export type PartProvenance = "model" | "prompted" | "geometry" | "manual" | "layer";
-export type FillKind = "none" | "neighbor" | "external" | "template";
+export type FillKind = "none" | "neighbor" | "external" | "template" | "manual";
 /** T9: region type of the part's exposure band, from clean inner-seed statistics (Rust
  * `analysis::region_fill`). Separate from `fillKind`, which is the fill *source*. */
 export type FillRegion = "flat_cel" | "line" | "texture" | "semantic";
@@ -446,8 +446,16 @@ export interface LayerSourceRecord {
   warnings: string[];
 }
 
+export interface ArtPsdPartMeta {
+  id: string;
+  layerName: string;
+  visibleHash: string;
+  effectiveHash: string;
+  visiblePx: number;
+}
+
 export interface Project {
-  schemaVersion: 3;
+  schemaVersion: 3 | 4;
   name: string;
   width: number;
   height: number;
@@ -483,6 +491,8 @@ export interface Project {
   createdAt: string;
   /** B1: set when the project was built from a layered PSD. */
   layerSource?: LayerSourceRecord;
+  /** B6: per-part fingerprints for external art.psd roundtrip change detection. */
+  artPsdMeta?: ArtPsdPartMeta[];
 }
 export interface Mesh {
   vertices: Point[];
