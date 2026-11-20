@@ -391,6 +391,7 @@ pub fn rig_landmarks_from_28(
         crown: Point { x: est_x, y: est_y },
         eye_frames: None,
         torso_frame: None,
+        mouth_frame: None,
     };
     let provenance = RigLandmarkProvenance {
         eye_l: LandmarkSource::Model,

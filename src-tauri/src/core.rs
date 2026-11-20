@@ -57,6 +57,11 @@ pub struct Landmarks {
     /// coupled to the body field.
     #[serde(skip)]
     pub torso_frame: Option<Vec<TorsoFrameSample>>,
+    /// B3 mouth rig frame derived from the visible + effective mouth masks (`derive_mouth_frame`).
+    /// Never serialized: consumers with the masks derive it again (TS `RigLandmarks.mouthFrame`).
+    /// `None` = legacy stretch-style mouth behavior.
+    #[serde(skip)]
+    pub mouth_frame: Option<MouthFrame>,
 }
 impl Landmarks {
     /// Five-point landmarks without derived eye frames.
@@ -69,6 +74,7 @@ impl Landmarks {
             crown,
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         }
     }
     /// Copy with eye frames derived from `ids`/`visible` (see `derive_eye_frames`).
@@ -78,10 +84,24 @@ impl Landmarks {
         out
     }
     /// Copy with the torso attachment line derived from `effective` (`mask ∪ fillMask` per layer,
-    /// see `derive_torso_frame`). Keeps any eye frames.
+    /// see `derive_torso_frame`). Keeps any eye/mouth frames.
     pub fn with_torso_frame(&self, ids: &[String], effective: &[Vec<u8>], w: usize, h: usize) -> Self {
         let mut out = self.clone();
         out.torso_frame = derive_torso_frame(self, ids, effective, w, h);
+        out
+    }
+    /// Copy with the mouth rig frame derived from `visible` and `effective` (`mask ∪ fillMask`,
+    /// see `derive_mouth_frame`). Keeps any eye/torso frames.
+    pub fn with_mouth_frame(
+        &self,
+        ids: &[String],
+        visible: &[Vec<u8>],
+        effective: &[Vec<u8>],
+        w: usize,
+        h: usize,
+    ) -> Self {
+        let mut out = self.clone();
+        out.mouth_frame = derive_mouth_frame(self, ids, visible, effective, w, h);
         out
     }
     pub fn validate(&self, w: usize, h: usize) -> Result<(), String> {
@@ -2406,6 +2426,161 @@ pub fn torso_top_at(samples: &[TorsoFrameSample], u: f64) -> f64 {
     last.top
 }
 
+/// B3 mouth rig frame derived from the mouth part masks (`derive_mouth_frame`).
+/// Distinguishes cover-style PSD mouths (full-height pre-drawn `mouth_inner` covered by
+/// skin-backed `mouth_upper`/`mouth_lower`) from legacy/auto-segmented stretch-style mouths.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MouthFrame {
+    /// True when `mouth_inner` is a pre-drawn full-height cavity covered by `mouth_upper`/`mouth_lower`.
+    pub cover_style: bool,
+    /// True when `mouth_inner` has visible (`mask >= 16`) pixels at rest.
+    pub rest_visible: bool,
+    /// Head-local horizontal center and half-width of the mouth.
+    pub center_u: f64,
+    pub half_w: f64,
+    /// Head-local vertical extent of `mouth_inner` effective mask (`inner_top_v <= inner_bot_v`).
+    pub inner_top_v: f64,
+    pub inner_bot_v: f64,
+    /// Head-local seam line where `mouth_upper` and `mouth_lower` meet at rest.
+    pub lip_seam_v: f64,
+    /// Head-local upward travel of `mouth_upper` at `mouth = 1.0`.
+    pub upper_open_span: f64,
+    /// Head-local downward travel of `mouth_lower` at `mouth = 1.0`.
+    pub lower_open_span: f64,
+}
+
+/// Derives a [`MouthFrame`] from the visible and effective (`mask ∪ fillMask`) masks of
+/// `mouth_inner`, `mouth_upper`, and `mouth_lower`. Mirrors TS `deriveMouthFrame`.
+pub fn derive_mouth_frame(
+    lm: &Landmarks,
+    ids: &[String],
+    visible: &[Vec<u8>],
+    effective: &[Vec<u8>],
+    w: usize,
+    h: usize,
+) -> Option<MouthFrame> {
+    if w == 0 || h == 0 || ids.len() != effective.len() {
+        return None;
+    }
+    let inner_idx = ids.iter().position(|id| id == "mouth_inner")?;
+    let upper_idx = ids.iter().position(|id| id == "mouth_upper");
+    let lower_idx = ids.iter().position(|id| id == "mouth_lower");
+
+    let inner_eff = &effective[inner_idx];
+    if inner_eff.len() != w * h {
+        return None;
+    }
+    let inner_vis = visible.get(inner_idx).filter(|m| m.len() == w * h);
+    let upper_eff = upper_idx
+        .and_then(|i| effective.get(i))
+        .filter(|m| m.len() == w * h);
+    let lower_eff = lower_idx
+        .and_then(|i| effective.get(i))
+        .filter(|m| m.len() == w * h);
+
+    let hf = HeadFrame::from_landmarks(lm, w, h);
+    let hh = hf.hh;
+    let dist = hf.eye_dist;
+    let (_, mouth_v) = hf.to_local(lm.mouth.v());
+
+    let mut inner_eff_px = 0usize;
+    let mut inner_covered_px = 0usize;
+    let mut inner_vis_px = 0usize;
+    let mut inner_min_u = f64::INFINITY;
+    let mut inner_max_u = f64::NEG_INFINITY;
+    let mut inner_top_v = f64::INFINITY;
+    let mut inner_bot_v = f64::NEG_INFINITY;
+
+    let mut upper_px = 0usize;
+    let mut upper_bot_v = f64::NEG_INFINITY;
+
+    let mut lower_px = 0usize;
+    let mut lower_top_v = f64::INFINITY;
+    let mut lower_bot_v = f64::NEG_INFINITY;
+
+    for y in 0..h {
+        let row = y * w;
+        for x in 0..w {
+            let idx = row + x;
+            let ie = inner_eff[idx];
+            let ue = upper_eff.map_or(0, |m| m[idx]);
+            let le = lower_eff.map_or(0, |m| m[idx]);
+            if ie < 64 && ue < 64 && le < 64 {
+                if inner_vis.is_some_and(|m| m[idx] >= 16) {
+                    inner_vis_px += 1;
+                }
+                continue;
+            }
+            if inner_vis.is_some_and(|m| m[idx] >= 16) {
+                inner_vis_px += 1;
+            }
+            let (u, v) = hf.to_local(DVec2::new(x as f64 + 0.5, y as f64 + 0.5));
+            if ie >= 64 {
+                inner_eff_px += 1;
+                if ue >= 64 || le >= 64 {
+                    inner_covered_px += 1;
+                }
+                inner_min_u = inner_min_u.min(u);
+                inner_max_u = inner_max_u.max(u);
+                inner_top_v = inner_top_v.min(v);
+                inner_bot_v = inner_bot_v.max(v);
+            }
+            if ue >= 64 {
+                upper_px += 1;
+                upper_bot_v = upper_bot_v.max(v);
+            }
+            if le >= 64 {
+                lower_px += 1;
+                lower_top_v = lower_top_v.min(v);
+                lower_bot_v = lower_bot_v.max(v);
+            }
+        }
+    }
+
+    if inner_eff_px < 16 {
+        return None;
+    }
+
+    let cover_ratio = inner_covered_px as f64 / inner_eff_px as f64;
+    let inner_h = (inner_bot_v - inner_top_v).max(0.0);
+    let lower_h = if lower_px > 0 {
+        (lower_bot_v - lower_top_v).max(0.0)
+    } else {
+        0.0
+    };
+    let cover_style = (upper_px > 0 || lower_px > 0)
+        && cover_ratio >= 0.45
+        && inner_h >= (hh * 0.055).max(12.0)
+        && lower_h >= inner_h * 0.40;
+    let rest_visible = inner_vis_px > 0;
+    let center_u = 0.5 * (inner_min_u + inner_max_u);
+    let half_w = (0.5 * (inner_max_u - inner_min_u)).max(dist * 0.08);
+    let lip_seam_v = if upper_px > 0 && lower_px > 0 {
+        0.5 * (upper_bot_v + lower_top_v)
+    } else {
+        mouth_v
+    };
+    let upper_open_span =
+        ((lip_seam_v - inner_top_v).max(hh * 0.012) * 0.65).clamp(hh * 0.012, hh * 0.045);
+    let chin_margin = ((hf.chin_v - lip_seam_v) * 0.55).max(hh * 0.03);
+    let lower_open_span = (inner_bot_v - lip_seam_v)
+        .max(hh * 0.03)
+        .min(chin_margin)
+        .min(hh * 0.11);
+
+    Some(MouthFrame {
+        cover_style,
+        rest_visible,
+        center_u,
+        half_w,
+        inner_top_v,
+        inner_bot_v,
+        lip_seam_v,
+        upper_open_span,
+        lower_open_span,
+    })
+}
+
 /// Whether `deform` applies the T13b seam coupling on this thread (default `true`).
 pub fn seam_coupling_enabled() -> bool {
     SEAM_COUPLING.with(|c| c.get())
@@ -2690,41 +2865,100 @@ fn deform_uncoupled_with_shapes(
         pv -= brow_form * hh * 0.028 * inner_factor;
     }
     if id.starts_with("mouth") {
-        if let Some(m_shape) = shape_deform.and_then(|s| s.mouth) {
-            pu += m_shape.offset_x * dist * 0.12;
-            pv += m_shape.offset_y * hh * 0.04;
-            pu = mouth_u + (pu - mouth_u) * m_shape.width;
-            let mnx = (pu - mouth_u) / (dist * 0.16).max(1.0);
+        let m_shape = shape_deform.and_then(|s| s.mouth);
+        let cover_mf = if !is_sub_layer {
+            lm.mouth_frame.as_ref().filter(|m| m.cover_style)
+        } else {
+            None
+        };
+        if let Some(mf) = cover_mf {
+            let open = pose.mouth.clamp(0.0, 1.0);
+            let form = pose.mouth_form;
+            let shape_offset_y = m_shape.map_or(0.0, |ms| ms.offset_y * hh * 0.04);
+            if let Some(ms) = m_shape {
+                pu += ms.offset_x * dist * 0.12;
+                pu = mf.center_u + (pu - mf.center_u) * ms.width;
+            }
+            let mdx = pu - mf.center_u;
+            pu += mdx * form * 0.14;
+            let mnx = (pu - mf.center_u) / mf.half_w.max(1.0);
             let m_center = (1.0 - mnx * mnx).max(0.0);
-            let m_corner_w = mnx.abs().clamp(0.0, 1.2);
-            pv -= m_shape.corner * hh * 0.028 * m_corner_w * m_corner_w;
-            pv = mouth_v + (pv - mouth_v) * (1.0 + m_shape.roundness_delta * 0.3 * m_center);
-            let upper_w = if id == "mouth_upper" || id == "mouth_sub_lip" {
-                1.0
-            } else {
-                ((mouth_v + hh * 0.02 - pv) / (hh * 0.04).max(1.0)).clamp(0.0, 1.0)
-            };
-            let lower_w = if id == "mouth_lower" || id == "mouth_sub_lip" {
-                1.0
-            } else {
-                ((pv - (mouth_v - hh * 0.02)) / (hh * 0.04).max(1.0)).clamp(0.0, 1.0)
-            };
-            pv -= m_shape.upper_curve_delta * hh * 0.024 * m_center * upper_w;
-            pv += m_shape.lower_curve_delta * hh * 0.026 * m_center * lower_w;
-        }
-        if !is_sub_layer {
-            let mdx = pu - mouth_u;
-            let corner_w = (mdx.abs() / (dist * 0.18).max(1.)).clamp(0., 1.2);
-            pu += mdx * pose.mouth_form * 0.14;
-            pv -= pose.mouth_form * hh * 0.016 * corner_w * corner_w;
+            let corner_w = mnx.abs().clamp(0.0, 1.2);
+            let mut corner_dv = -form * hh * 0.016 * corner_w * corner_w;
+            let mut upper_curve_dv = 0.0;
+            let mut lower_curve_dv = 0.0;
+            if let Some(ms) = m_shape {
+                corner_dv -= ms.corner * hh * 0.028 * corner_w * corner_w;
+                upper_curve_dv -= ms.upper_curve_delta * hh * 0.024 * m_center;
+                lower_curve_dv += ms.lower_curve_delta * hh * 0.026 * m_center;
+            }
+            let upper_dv =
+                corner_dv - open * mf.upper_open_span * (0.45 + 0.55 * m_center) + upper_curve_dv;
+            let lower_dv =
+                corner_dv + open * mf.lower_open_span * (0.35 + 0.65 * m_center) + lower_curve_dv;
             if id == "mouth_upper" {
-                pv -= pose.mouth * hh * 0.012;
+                pv += shape_offset_y + upper_dv;
+                if let Some(ms) = m_shape {
+                    pv = mf.lip_seam_v
+                        + (pv - mf.lip_seam_v) * (1.0 + ms.roundness_delta * 0.3 * m_center);
+                }
+            } else if id == "mouth_lower" {
+                pv += shape_offset_y + lower_dv;
+                if let Some(ms) = m_shape {
+                    pv = mf.lip_seam_v
+                        + (pv - mf.lip_seam_v) * (1.0 + ms.roundness_delta * 0.3 * m_center);
+                }
+            } else if id == "mouth_inner" {
+                if open > 1e-5 || form.abs() > 1e-5 || m_shape.is_some() {
+                    pv += shape_offset_y + corner_dv * 0.35;
+                    let ap_top = mf.lip_seam_v + upper_dv + shape_offset_y - 2.0;
+                    let ap_bot = mf.lip_seam_v + lower_dv + shape_offset_y + 2.0;
+                    if ap_bot < ap_top {
+                        pv = 0.5 * (ap_top + ap_bot);
+                    } else {
+                        pv = pv.clamp(ap_top, ap_bot);
+                    }
+                }
+            } else {
+                pv += shape_offset_y + corner_dv;
             }
-            if id == "mouth_lower" {
-                pv += pose.mouth * hh * 0.045;
+        } else {
+            if let Some(m_shape) = m_shape {
+                pu += m_shape.offset_x * dist * 0.12;
+                pv += m_shape.offset_y * hh * 0.04;
+                pu = mouth_u + (pu - mouth_u) * m_shape.width;
+                let mnx = (pu - mouth_u) / (dist * 0.16).max(1.0);
+                let m_center = (1.0 - mnx * mnx).max(0.0);
+                let m_corner_w = mnx.abs().clamp(0.0, 1.2);
+                pv -= m_shape.corner * hh * 0.028 * m_corner_w * m_corner_w;
+                pv = mouth_v + (pv - mouth_v) * (1.0 + m_shape.roundness_delta * 0.3 * m_center);
+                let upper_w = if id == "mouth_upper" || id == "mouth_sub_lip" {
+                    1.0
+                } else {
+                    ((mouth_v + hh * 0.02 - pv) / (hh * 0.04).max(1.0)).clamp(0.0, 1.0)
+                };
+                let lower_w = if id == "mouth_lower" || id == "mouth_sub_lip" {
+                    1.0
+                } else {
+                    ((pv - (mouth_v - hh * 0.02)) / (hh * 0.04).max(1.0)).clamp(0.0, 1.0)
+                };
+                pv -= m_shape.upper_curve_delta * hh * 0.024 * m_center * upper_w;
+                pv += m_shape.lower_curve_delta * hh * 0.026 * m_center * lower_w;
             }
-            if id == "mouth_inner" {
-                pv = mouth_v + (pv - mouth_v) * (1. + pose.mouth * 2.);
+            if !is_sub_layer {
+                let mdx = pu - mouth_u;
+                let corner_w = (mdx.abs() / (dist * 0.18).max(1.)).clamp(0., 1.2);
+                pu += mdx * pose.mouth_form * 0.14;
+                pv -= pose.mouth_form * hh * 0.016 * corner_w * corner_w;
+                if id == "mouth_upper" {
+                    pv -= pose.mouth * hh * 0.012;
+                }
+                if id == "mouth_lower" {
+                    pv += pose.mouth * hh * 0.045;
+                }
+                if id == "mouth_inner" {
+                    pv = mouth_v + (pv - mouth_v) * (1. + pose.mouth * 2.);
+                }
             }
         }
     }
@@ -3203,6 +3437,7 @@ mod tests {
             crown: Point { x: 30., y: 4. },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         }
     }
     #[test]
@@ -3362,6 +3597,7 @@ mod tests {
             crown: Point { x: 30.0 * s, y: 4.0 * s },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let m_1024 = part_overlap_margins(&scale_lm(16.0), 1024, 1024);
         let m_2048 = part_overlap_margins(&scale_lm(32.0), 2048, 2048);
@@ -3489,6 +3725,7 @@ mod tests {
             crown: Point { x: 360., y: 40. },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let report = check_mesh_quality(&mesh, &mask, w, h, "clothes", &l);
         assert!(report.triangle_count >= 120, "expected >=120 tris, got {}", report.triangle_count);
@@ -3648,6 +3885,7 @@ mod tests {
             crown: Point { x: 34., y: 18. },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let target = mesh_coverage_target(&mask, w, h);
         let mut parity_meshes = Vec::new();
@@ -3740,6 +3978,7 @@ mod tests {
             crown: Point { x: 68., y: 8. },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let hf = HeadFrame::from_landmarks(&tilt_lm, 128, 128);
         let (eye_lu, eye_lv) = hf.to_local(DVec2::new(tilt_lm.eye_l.x, tilt_lm.eye_l.y));
@@ -3814,5 +4053,249 @@ mod tests {
             hf.to_local(DVec2::new(tip_sad.x, tip_sad.y)).1
                 > hf.to_local(DVec2::new(corner_sad.x, corner_sad.y)).1
         );
+    }
+
+    #[test]
+    fn b3_mouth_rig_cover_and_stretch_parity_fixture() {
+        let w = 256usize;
+        let h = 256usize;
+        let base_lm = Landmarks::new(
+            Point { x: 158.0, y: 100.0 },
+            Point { x: 98.0, y: 100.0 },
+            Point { x: 128.0, y: 146.0 },
+            Point { x: 128.0, y: 196.0 },
+            Point { x: 128.0, y: 36.0 },
+        );
+
+        let fill_rect = |x0: usize, y0: usize, x1: usize, y1: usize| -> Vec<u8> {
+            let mut m = vec![0u8; w * h];
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    m[y * w + x] = 255;
+                }
+            }
+            m
+        };
+
+        // 1. Cover-style mouth (Himikan PSD style: tall cavity covered by upper/lower skin covers,
+        //    with a small rest-visible sliver at y=144..147).
+        let cover_ids = vec![
+            "mouth_inner".to_string(),
+            "mouth_lower".to_string(),
+            "mouth_upper".to_string(),
+        ];
+        let cover_eff = vec![
+            fill_rect(108, 136, 148, 166), // h = 30px
+            fill_rect(107, 146, 149, 170), // h = 24px
+            fill_rect(108, 132, 148, 146), // h = 14px
+        ];
+        let cover_vis = vec![
+            fill_rect(114, 144, 142, 147), // rest-visible sliver
+            fill_rect(107, 146, 149, 170),
+            fill_rect(108, 132, 148, 146),
+        ];
+        let lm_cover = base_lm.with_mouth_frame(&cover_ids, &cover_vis, &cover_eff, w, h);
+        let mf_cover = lm_cover.mouth_frame.as_ref().expect("cover mouth_frame");
+        assert!(mf_cover.cover_style, "expected cover_style = true");
+        assert!(mf_cover.rest_visible, "expected rest_visible = true");
+        assert_eq!(
+            crate::rig::raster::layer_opacity_with_landmarks(
+                "mouth_inner",
+                &Pose::default(),
+                &lm_cover
+            ),
+            1.0
+        );
+
+        // 2. Stretch-style mouth (auto-segmented thin cavity + thin lip strokes).
+        let stretch_eff = vec![
+            fill_rect(112, 143, 144, 149), // h = 6px
+            fill_rect(114, 147, 142, 149), // h = 2px
+            fill_rect(112, 143, 144, 146), // h = 3px
+        ];
+        let stretch_vis = vec![
+            vec![0u8; w * h],
+            fill_rect(114, 147, 142, 149),
+            fill_rect(112, 143, 144, 146),
+        ];
+        let lm_stretch = base_lm.with_mouth_frame(&cover_ids, &stretch_vis, &stretch_eff, w, h);
+        let mf_stretch = lm_stretch
+            .mouth_frame
+            .as_ref()
+            .expect("stretch mouth_frame");
+        assert!(!mf_stretch.cover_style, "expected cover_style = false");
+        assert!(!mf_stretch.rest_visible, "expected rest_visible = false");
+        assert_eq!(
+            crate::rig::raster::layer_opacity_with_landmarks(
+                "mouth_inner",
+                &Pose::default(),
+                &lm_stretch
+            ),
+            0.0
+        );
+
+        // Verify exact identity at rest for cover-style mouth_inner.
+        let sample_pts = [
+            Point { x: 128.0, y: 138.0 },
+            Point { x: 128.0, y: 146.0 },
+            Point { x: 128.0, y: 164.0 },
+            Point { x: 112.0, y: 150.0 },
+            Point { x: 144.0, y: 150.0 },
+        ];
+        for &pt in &sample_pts {
+            let p_rest = deform_with_shapes(pt, "mouth_inner", &lm_cover, &Pose::default(), None);
+            assert!((p_rest.x - pt.x).abs() < 1e-9 && (p_rest.y - pt.y).abs() < 1e-9);
+        }
+
+        // Verify cover-style mouth=1 does NOT 3x-stretch mouth_inner below chin.
+        let open_pose = Pose {
+            mouth: 1.0,
+            ..Default::default()
+        };
+        let bot_cover = deform_with_shapes(
+            Point { x: 128.0, y: 164.0 },
+            "mouth_inner",
+            &lm_cover,
+            &open_pose,
+            None,
+        );
+        assert!(
+            bot_cover.y < base_lm.chin.y - 10.0,
+            "cover mouth_inner bottom ({}) must stay well above chin ({})",
+            bot_cover.y,
+            base_lm.chin.y
+        );
+
+        // Build shared Rust/TS parity fixture.
+        let cases: Vec<(&str, Pose, Option<ShapeDeformInput>)> = vec![
+            ("rest", Pose::default(), None),
+            (
+                "open_half",
+                Pose {
+                    mouth: 0.5,
+                    ..Default::default()
+                },
+                None,
+            ),
+            (
+                "open_full",
+                Pose {
+                    mouth: 1.0,
+                    ..Default::default()
+                },
+                None,
+            ),
+            (
+                "open_smile",
+                Pose {
+                    mouth: 1.0,
+                    mouth_form: 1.0,
+                    ..Default::default()
+                },
+                None,
+            ),
+            (
+                "open_frown",
+                Pose {
+                    mouth: 1.0,
+                    mouth_form: -1.0,
+                    ..Default::default()
+                },
+                None,
+            ),
+            (
+                "shape_o",
+                Pose {
+                    mouth: 0.8,
+                    mouth_form: -0.4,
+                    ..Default::default()
+                },
+                Some(ShapeDeformInput {
+                    mouth: Some(RegionDeformParams {
+                        width: 0.72,
+                        roundness_delta: 0.65,
+                        corner: -0.25,
+                        upper_curve_delta: 0.2,
+                        lower_curve_delta: 0.3,
+                        ..RegionDeformParams::neutral()
+                    }),
+                    ..ShapeDeformInput::default()
+                }),
+            ),
+        ];
+
+        let mut samples = Vec::new();
+        for (name, pose, shape) in &cases {
+            for part_id in ["mouth_inner", "mouth_upper", "mouth_lower"] {
+                for &pt in &sample_pts {
+                    let c = deform_with_shapes(pt, part_id, &lm_cover, pose, shape.as_ref());
+                    let s = deform_with_shapes(pt, part_id, &lm_stretch, pose, shape.as_ref());
+                    samples.push(serde_json::json!({
+                        "case": name,
+                        "partId": part_id,
+                        "pt": [pt.x, pt.y],
+                        "cover": [c.x, c.y],
+                        "stretch": [s.x, s.y],
+                    }));
+                }
+            }
+        }
+
+        let fixture = serde_json::json!({
+            "description": "B3 mouth rig Rust/TS parity: derive_mouth_frame (cover vs stretch) and deform_with_shapes.",
+            "w": w,
+            "h": h,
+            "landmarks": {
+                "eyeL": { "x": base_lm.eye_l.x, "y": base_lm.eye_l.y },
+                "eyeR": { "x": base_lm.eye_r.x, "y": base_lm.eye_r.y },
+                "mouth": { "x": base_lm.mouth.x, "y": base_lm.mouth.y },
+                "chin": { "x": base_lm.chin.x, "y": base_lm.chin.y },
+                "crown": { "x": base_lm.crown.x, "y": base_lm.crown.y }
+            },
+            "coverRects": {
+                "innerEff": [108, 136, 148, 166],
+                "lowerEff": [107, 146, 149, 170],
+                "upperEff": [108, 132, 148, 146],
+                "innerVis": [114, 144, 142, 147]
+            },
+            "stretchRects": {
+                "innerEff": [112, 143, 144, 149],
+                "lowerEff": [114, 147, 142, 149],
+                "upperEff": [112, 143, 144, 146]
+            },
+            "coverFrame": {
+                "coverStyle": mf_cover.cover_style,
+                "restVisible": mf_cover.rest_visible,
+                "centerU": mf_cover.center_u,
+                "halfW": mf_cover.half_w,
+                "innerTopV": mf_cover.inner_top_v,
+                "innerBotV": mf_cover.inner_bot_v,
+                "lipSeamV": mf_cover.lip_seam_v,
+                "upperOpenSpan": mf_cover.upper_open_span,
+                "lowerOpenSpan": mf_cover.lower_open_span
+            },
+            "stretchFrame": {
+                "coverStyle": mf_stretch.cover_style,
+                "restVisible": mf_stretch.rest_visible,
+                "centerU": mf_stretch.center_u,
+                "halfW": mf_stretch.half_w,
+                "innerTopV": mf_stretch.inner_top_v,
+                "innerBotV": mf_stretch.inner_bot_v,
+                "lipSeamV": mf_stretch.lip_seam_v,
+                "upperOpenSpan": mf_stretch.upper_open_span,
+                "lowerOpenSpan": mf_stretch.lower_open_span
+            },
+            "samples": samples
+        });
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/mouth-rig-parity.json");
+        let got = serde_json::to_string_pretty(&fixture).unwrap();
+        if std::env::var_os("FLAT2RIG_BLESS").is_some() {
+            std::fs::write(&path, &got).unwrap();
+        } else {
+            let expected = std::fs::read_to_string(&path).expect("mouth-rig-parity.json");
+            assert_eq!(got, expected);
+        }
     }
 }

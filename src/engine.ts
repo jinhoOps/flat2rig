@@ -1739,13 +1739,34 @@ export interface TorsoFrameSample {
   top: number;
 }
 
+export interface MouthFrame {
+  /** True when `mouth_inner` is a pre-drawn full-height cavity covered by `mouth_upper`/`mouth_lower`. */
+  coverStyle: boolean;
+  /** True when `mouth_inner` has visible (`mask >= 16`) pixels at rest. */
+  restVisible: boolean;
+  /** Head-local horizontal center and half-width of the mouth. */
+  centerU: number;
+  halfW: number;
+  /** Head-local vertical extent of `mouth_inner` effective mask (`innerTopV <= innerBotV`). */
+  innerTopV: number;
+  innerBotV: number;
+  /** Head-local seam line where `mouth_upper` and `mouth_lower` meet at rest. */
+  lipSeamV: number;
+  /** Head-local upward travel of `mouth_upper` at `mouth = 1.0`. */
+  upperOpenSpan: number;
+  /** Head-local downward travel of `mouth_lower` at `mouth = 1.0`. */
+  lowerOpenSpan: number;
+}
+
 /**
- * Landmarks plus the derived eye aperture lines and B2 torso attachment line. Never stored in the
- * project (`project.landmarks` stays the five points); renderers derive it with `rigLandmarks`.
+ * Landmarks plus the derived eye aperture lines, B2 torso attachment line, and B3 mouth rig frame.
+ * Never stored in the project (`project.landmarks` stays the five points); renderers derive it with
+ * `rigLandmarks`.
  */
 export type RigLandmarks = Landmarks & {
   eyeFrames?: EyeFrames;
   torsoFrame?: TorsoFrameSample[];
+  mouthFrame?: MouthFrame;
 };
 
 export function eyeLayerSide(id: string): "L" | "R" | null {
@@ -1919,6 +1940,7 @@ export function rigLandmarks(project: {
     ...project.landmarks,
     eyeFrames: deriveEyeFrames(project.landmarks, project.parts, project.width, project.height),
     torsoFrame: deriveTorsoFrame(project.landmarks, project.parts, project.width, project.height),
+    mouthFrame: deriveMouthFrame(project.landmarks, project.parts, project.width, project.height),
   };
   rigLandmarksCache.set(key, {
     landmarks: project.landmarks,
@@ -2249,6 +2271,118 @@ export function torsoTopAt(samples: readonly TorsoFrameSample[], u: number): num
   return last.top;
 }
 
+/**
+ * Derives a `MouthFrame` from the visible and effective (`mask ∪ fillMask`) masks of
+ * `mouth_inner`, `mouth_upper`, and `mouth_lower`. Mirrors Rust `core::derive_mouth_frame`.
+ */
+export function deriveMouthFrame(
+  lm: Landmarks,
+  parts: readonly Pick<Part, "id" | "mask" | "fillMask">[],
+  w: number,
+  h: number,
+): MouthFrame | undefined {
+  if (w <= 0 || h <= 0) return undefined;
+  const n = w * h;
+  const innerPart = parts.find((p) => p.id === "mouth_inner");
+  if (!innerPart || innerPart.mask.length !== n) return undefined;
+  const upperPart = parts.find((p) => p.id === "mouth_upper");
+  const lowerPart = parts.find((p) => p.id === "mouth_lower");
+
+  const innerEff = effectiveMask(innerPart);
+  const innerVis = innerPart.mask;
+  const upperEff =
+    upperPart && upperPart.mask.length === n ? effectiveMask(upperPart) : undefined;
+  const lowerEff =
+    lowerPart && lowerPart.mask.length === n ? effectiveMask(lowerPart) : undefined;
+
+  const hf = buildHeadFrame(lm, w, h);
+  const hh = hf.hh;
+  const dist = hf.eyeDist;
+  const [, mouthV] = toHeadLocal(hf, lm.mouth.x, lm.mouth.y);
+
+  let innerEffPx = 0;
+  let innerCoveredPx = 0;
+  let innerVisPx = 0;
+  let innerMinU = Infinity;
+  let innerMaxU = -Infinity;
+  let innerTopV = Infinity;
+  let innerBotV = -Infinity;
+
+  let upperPx = 0;
+  let upperBotV = -Infinity;
+
+  let lowerPx = 0;
+  let lowerTopV = Infinity;
+  let lowerBotV = -Infinity;
+
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const idx = row + x;
+      const ie = innerEff[idx];
+      const ue = upperEff ? upperEff[idx] : 0;
+      const le = lowerEff ? lowerEff[idx] : 0;
+      if (innerVis[idx] >= 16) innerVisPx++;
+      if (ie < 64 && ue < 64 && le < 64) continue;
+      const [u, v] = toHeadLocal(hf, x + 0.5, y + 0.5);
+      if (ie >= 64) {
+        innerEffPx++;
+        if (ue >= 64 || le >= 64) innerCoveredPx++;
+        if (u < innerMinU) innerMinU = u;
+        if (u > innerMaxU) innerMaxU = u;
+        if (v < innerTopV) innerTopV = v;
+        if (v > innerBotV) innerBotV = v;
+      }
+      if (ue >= 64) {
+        upperPx++;
+        if (v > upperBotV) upperBotV = v;
+      }
+      if (le >= 64) {
+        lowerPx++;
+        if (v < lowerTopV) lowerTopV = v;
+        if (v > lowerBotV) lowerBotV = v;
+      }
+    }
+  }
+
+  if (innerEffPx < 16) return undefined;
+
+  const coverRatio = innerCoveredPx / innerEffPx;
+  const innerH = Math.max(0, innerBotV - innerTopV);
+  const lowerH = lowerPx > 0 ? Math.max(0, lowerBotV - lowerTopV) : 0;
+  const coverStyle =
+    (upperPx > 0 || lowerPx > 0) &&
+    coverRatio >= 0.45 &&
+    innerH >= Math.max(hh * 0.055, 12.0) &&
+    lowerH >= innerH * 0.4;
+  const restVisible = innerVisPx > 0;
+  const centerU = 0.5 * (innerMinU + innerMaxU);
+  const halfW = Math.max(0.5 * (innerMaxU - innerMinU), dist * 0.08);
+  const lipSeamV = upperPx > 0 && lowerPx > 0 ? 0.5 * (upperBotV + lowerTopV) : mouthV;
+  const upperOpenSpan = clamp(
+    Math.max(lipSeamV - innerTopV, hh * 0.012) * 0.65,
+    hh * 0.012,
+    hh * 0.045,
+  );
+  const chinMargin = Math.max((hf.chinV - lipSeamV) * 0.55, hh * 0.03);
+  const lowerOpenSpan = Math.min(
+    Math.min(Math.max(innerBotV - lipSeamV, hh * 0.03), chinMargin),
+    hh * 0.11,
+  );
+
+  return {
+    coverStyle,
+    restVisible,
+    centerU,
+    halfW,
+    innerTopV,
+    innerBotV,
+    lipSeamV,
+    upperOpenSpan,
+    lowerOpenSpan,
+  };
+}
+
 function smoothstep01(edge0: number, edge1: number, x: number): number {
   if (edge1 <= edge0) return x >= edge1 ? 1 : 0;
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
@@ -2470,35 +2604,91 @@ export function deformUncoupled(
   }
   if (part.id.startsWith("mouth")) {
     const mShape = shapeDeform?.mouth;
-    if (mShape) {
-      pu += mShape.offsetX * eyeDist * 0.12;
-      pv += mShape.offsetY * headH * 0.04;
-      pu = mouthU + (pu - mouthU) * mShape.width;
-      const mnx = (pu - mouthU) / Math.max(1, eyeDist * 0.16);
+    const coverMf = !isSubLayer && lm.mouthFrame?.coverStyle ? lm.mouthFrame : undefined;
+    if (coverMf) {
+      const open = clamp(params.mouth, 0, 1);
+      const form = params.mouthForm;
+      const shapeOffsetY = mShape ? mShape.offsetY * headH * 0.04 : 0;
+      if (mShape) {
+        pu += mShape.offsetX * eyeDist * 0.12;
+        pu = coverMf.centerU + (pu - coverMf.centerU) * mShape.width;
+      }
+      const mdx = pu - coverMf.centerU;
+      pu += mdx * form * 0.14;
+      const mnx = (pu - coverMf.centerU) / Math.max(1, coverMf.halfW);
       const mCenter = Math.max(0, 1 - mnx * mnx);
-      const mCornerW = clamp(Math.abs(mnx), 0, 1.2);
-      pv -= mShape.corner * headH * 0.028 * mCornerW * mCornerW;
-      pv = mouthV + (pv - mouthV) * (1 + mShape.roundnessDelta * 0.3 * mCenter);
-      const upperW =
-        part.id === "mouth_upper" || part.id === "mouth_sub_lip"
-          ? 1
-          : clamp((mouthV + headH * 0.02 - pv) / Math.max(1, headH * 0.04), 0, 1);
-      const lowerW =
-        part.id === "mouth_lower" || part.id === "mouth_sub_lip"
-          ? 1
-          : clamp((pv - (mouthV - headH * 0.02)) / Math.max(1, headH * 0.04), 0, 1);
-      pv -= mShape.upperCurveDelta * headH * 0.024 * mCenter * upperW;
-      pv += mShape.lowerCurveDelta * headH * 0.026 * mCenter * lowerW;
-    }
-    if (!isSubLayer) {
-      const mdx = pu - mouthU;
-      const cornerW = clamp(Math.abs(mdx) / Math.max(1, eyeDist * 0.18), 0, 1.2);
-      pu += mdx * params.mouthForm * 0.14;
-      pv -= params.mouthForm * headH * 0.016 * cornerW * cornerW;
-      if (part.id === "mouth_upper") pv -= params.mouth * headH * 0.012;
-      if (part.id === "mouth_lower") pv += params.mouth * headH * 0.045;
-      if (part.id === "mouth_inner")
-        pv = mouthV + (pv - mouthV) * (1 + params.mouth * 2);
+      const cornerW = clamp(Math.abs(mnx), 0, 1.2);
+      let cornerDv = -form * headH * 0.016 * cornerW * cornerW;
+      let upperCurveDv = 0;
+      let lowerCurveDv = 0;
+      if (mShape) {
+        cornerDv -= mShape.corner * headH * 0.028 * cornerW * cornerW;
+        upperCurveDv -= mShape.upperCurveDelta * headH * 0.024 * mCenter;
+        lowerCurveDv += mShape.lowerCurveDelta * headH * 0.026 * mCenter;
+      }
+      const upperDv =
+        cornerDv - open * coverMf.upperOpenSpan * (0.45 + 0.55 * mCenter) + upperCurveDv;
+      const lowerDv =
+        cornerDv + open * coverMf.lowerOpenSpan * (0.35 + 0.65 * mCenter) + lowerCurveDv;
+      if (part.id === "mouth_upper") {
+        pv += shapeOffsetY + upperDv;
+        if (mShape) {
+          pv =
+            coverMf.lipSeamV +
+            (pv - coverMf.lipSeamV) * (1 + mShape.roundnessDelta * 0.3 * mCenter);
+        }
+      } else if (part.id === "mouth_lower") {
+        pv += shapeOffsetY + lowerDv;
+        if (mShape) {
+          pv =
+            coverMf.lipSeamV +
+            (pv - coverMf.lipSeamV) * (1 + mShape.roundnessDelta * 0.3 * mCenter);
+        }
+      } else if (part.id === "mouth_inner") {
+        if (open > 1e-5 || Math.abs(form) > 1e-5 || mShape) {
+          pv += shapeOffsetY + cornerDv * 0.35;
+          const apTop = coverMf.lipSeamV + upperDv + shapeOffsetY - 2.0;
+          const apBot = coverMf.lipSeamV + lowerDv + shapeOffsetY + 2.0;
+          if (apBot < apTop) {
+            pv = 0.5 * (apTop + apBot);
+          } else {
+            pv = clamp(pv, apTop, apBot);
+          }
+        }
+      } else {
+        pv += shapeOffsetY + cornerDv;
+      }
+    } else {
+      if (mShape) {
+        pu += mShape.offsetX * eyeDist * 0.12;
+        pv += mShape.offsetY * headH * 0.04;
+        pu = mouthU + (pu - mouthU) * mShape.width;
+        const mnx = (pu - mouthU) / Math.max(1, eyeDist * 0.16);
+        const mCenter = Math.max(0, 1 - mnx * mnx);
+        const mCornerW = clamp(Math.abs(mnx), 0, 1.2);
+        pv -= mShape.corner * headH * 0.028 * mCornerW * mCornerW;
+        pv = mouthV + (pv - mouthV) * (1 + mShape.roundnessDelta * 0.3 * mCenter);
+        const upperW =
+          part.id === "mouth_upper" || part.id === "mouth_sub_lip"
+            ? 1
+            : clamp((mouthV + headH * 0.02 - pv) / Math.max(1, headH * 0.04), 0, 1);
+        const lowerW =
+          part.id === "mouth_lower" || part.id === "mouth_sub_lip"
+            ? 1
+            : clamp((pv - (mouthV - headH * 0.02)) / Math.max(1, headH * 0.04), 0, 1);
+        pv -= mShape.upperCurveDelta * headH * 0.024 * mCenter * upperW;
+        pv += mShape.lowerCurveDelta * headH * 0.026 * mCenter * lowerW;
+      }
+      if (!isSubLayer) {
+        const mdx = pu - mouthU;
+        const cornerW = clamp(Math.abs(mdx) / Math.max(1, eyeDist * 0.18), 0, 1.2);
+        pu += mdx * params.mouthForm * 0.14;
+        pv -= params.mouthForm * headH * 0.016 * cornerW * cornerW;
+        if (part.id === "mouth_upper") pv -= params.mouth * headH * 0.012;
+        if (part.id === "mouth_lower") pv += params.mouth * headH * 0.045;
+        if (part.id === "mouth_inner")
+          pv = mouthV + (pv - mouthV) * (1 + params.mouth * 2);
+      }
     }
   }
   const weight =

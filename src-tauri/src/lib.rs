@@ -656,7 +656,8 @@ async fn compute_exposure_map(
             .collect();
         let landmarks = landmarks
             .with_eye_frames(&ids, &visible, width, height)
-            .with_torso_frame(&ids, &effective, width, height);
+            .with_torso_frame(&ids, &effective, width, height)
+            .with_mouth_frame(&ids, &visible, &effective, width, height);
         let env = &rig::seams::pose_envelope().poses;
         let summary = rig::exposure::compute_exposure_map(
             &ids, &visible, &fills, &landmarks, width, height, env,
@@ -723,7 +724,8 @@ async fn build_rig(
             .collect();
         let landmarks = landmarks
             .with_eye_frames(&ids, &vis, width, height)
-            .with_torso_frame(&ids, &effs, width, height);
+            .with_torso_frame(&ids, &effs, width, height)
+            .with_mouth_frame(&ids, &vis, &effs, width, height);
         for (part, visible, fill) in decoded {
             let effective = core::effective_part_mask(&visible, fill.as_deref());
             let mesh = core::art_mesh_for_part(&effective, width, height, 14, &part.id, &landmarks);

@@ -770,7 +770,13 @@ export function renderCharacterFrame(opts: RenderFrameOptions): RenderScratch {
         else if (part.id === "eyeR_white") partAlpha = evaluated.eyeWhiteAlpha.R;
         else if (part.id === "eyeL_lower") partAlpha = evaluated.eyeLowerAlpha.L;
         else if (part.id === "eyeR_lower") partAlpha = evaluated.eyeLowerAlpha.R;
-        else if (part.id === "mouth_inner") partAlpha = evaluated.mouthInteriorAlpha;
+        else if (part.id === "mouth_inner") {
+          const mf = rigLandmarks(p).mouthFrame;
+          partAlpha =
+            mf?.coverStyle && mf.restVisible
+              ? Math.max(0, Math.min(1, evaluated.activeHandles.mouth.interiorVisibility))
+              : evaluated.mouthInteriorAlpha;
+        }
       }
       pushLayer(
         `part:${part.id}`,

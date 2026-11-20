@@ -363,12 +363,27 @@ pub fn render_pose(
             texture: &textures[i],
             mesh: &meshes[i],
             posed: posed[i].as_deref(),
-            opacity: layer_opacity(&ids[i], pose),
+            opacity: layer_opacity_with_landmarks(&ids[i], pose, lm),
             blend: Blend::Normal,
             clip_to: clip.get(i).copied().flatten(),
         })
         .collect();
     render_layers(w, h, &layers)
+}
+
+/// Layer opacity the app applies per frame, taking derived mouth-frame visibility into account:
+/// cover-style PSD mouths whose `mouth_inner` is already visible at rest keep opacity 1 at
+/// `mouth = 0` so the rest pose matches the artwork instead of erasing the visible mouth cavity.
+pub fn layer_opacity_with_landmarks(id: &str, pose: &Pose, lm: &Landmarks) -> f32 {
+    if id == "mouth_inner"
+        && lm
+            .mouth_frame
+            .as_ref()
+            .is_some_and(|mf| mf.cover_style && mf.rest_visible)
+    {
+        return 1.0;
+    }
+    layer_opacity(id, pose)
 }
 
 /// Layer opacity the app applies per frame (`evaluate.ts` `computeEyeAlphas` / `mouthInteriorAlpha`

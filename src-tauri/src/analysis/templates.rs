@@ -7958,6 +7958,7 @@ mod tests {
             crown: Point { x: 128.0, y: 24.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let mut face_m = vec![0u8; n];
         let mut clothes_m = vec![0u8; n];
@@ -8046,6 +8047,7 @@ mod tests {
             crown: Point { x: 128.0, y: 40.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let mut sd_rgba = vec![0u8; n * 4];
         let mut sd_face = vec![0u8; n];
@@ -8228,6 +8230,7 @@ mod tests {
             crown: Point { x: 128.0, y: 24.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let mut rgba = vec![0u8; n * 4];
         let (mut face_m, mut hair_m, mut clothes_m) = (vec![0u8; n], vec![0u8; n], vec![0u8; n]);
@@ -8326,6 +8329,7 @@ mod tests {
             crown: Point { x: 128.0, y: 24.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let mut face_m = vec![0u8; n];
         let mut clothes_m = vec![0u8; n];
@@ -8458,6 +8462,7 @@ mod tests {
             crown: Point { x: 128.0, y: 34.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let mut face_m = vec![0u8; n];
         let mut clothes_m = vec![0u8; n];
@@ -8684,6 +8689,7 @@ mod tests {
             crown: crate::core::Point { x: 128.0, y: 38.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let mut rgba = vec![0u8; n * 4];
         let mut hf_m = vec![0u8; n];
@@ -8833,6 +8839,7 @@ mod tests {
             crown: Point { x: 512.0, y: 120.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let mut face_m = vec![0u8; n];
         let mut neck_m = vec![0u8; n];
@@ -8966,6 +8973,7 @@ mod tests {
             crown: Point { x: 512.0, y: 120.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let ids: Vec<String> = [
             "hair_back",

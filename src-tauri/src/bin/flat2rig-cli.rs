@@ -900,6 +900,7 @@ fn run_pipeline(
                 },
                 eye_frames: None,
                 torso_frame: None,
+                mouth_frame: None,
             }
         }
     };
@@ -956,7 +957,14 @@ fn run_pipeline(
         .collect();
     let landmarks = landmarks
         .with_eye_frames(&proposed.part_ids, &proposed.masks, w as usize, h as usize)
-        .with_torso_frame(&proposed.part_ids, &effective_masks, w as usize, h as usize);
+        .with_torso_frame(&proposed.part_ids, &effective_masks, w as usize, h as usize)
+        .with_mouth_frame(
+            &proposed.part_ids,
+            &proposed.masks,
+            &effective_masks,
+            w as usize,
+            h as usize,
+        );
 
     let mut meshes = Vec::new();
     let mut mesh_quality = Vec::new();

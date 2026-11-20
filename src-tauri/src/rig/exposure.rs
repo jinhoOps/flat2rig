@@ -175,7 +175,7 @@ pub fn compute_exposure_map(
         .map(|p| effective_part_mask(&visible[p], fill.get(p).map(|f| f.as_slice())))
         .collect();
     let derived;
-    let lm = if lm.eye_frames.is_some() && lm.torso_frame.is_some() {
+    let lm = if lm.eye_frames.is_some() && lm.torso_frame.is_some() && lm.mouth_frame.is_some() {
         lm
     } else {
         let mut d = lm.clone();
@@ -184,6 +184,9 @@ pub fn compute_exposure_map(
         }
         if d.torso_frame.is_none() {
             d = d.with_torso_frame(ids, &effs, w, h);
+        }
+        if d.mouth_frame.is_none() {
+            d = d.with_mouth_frame(ids, visible, &effs, w, h);
         }
         derived = d;
         &derived

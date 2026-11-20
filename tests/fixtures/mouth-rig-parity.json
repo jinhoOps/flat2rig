@@ -1,0 +1,1537 @@
+{
+  "coverFrame": {
+    "centerU": 0.0,
+    "coverStyle": true,
+    "halfW": 19.5,
+    "innerBotV": 65.5,
+    "innerTopV": 36.5,
+    "lipSeamV": 46.0,
+    "lowerOpenSpan": 17.6,
+    "restVisible": true,
+    "upperOpenSpan": 6.175
+  },
+  "coverRects": {
+    "innerEff": [
+      108,
+      136,
+      148,
+      166
+    ],
+    "innerVis": [
+      114,
+      144,
+      142,
+      147
+    ],
+    "lowerEff": [
+      107,
+      146,
+      149,
+      170
+    ],
+    "upperEff": [
+      108,
+      132,
+      148,
+      146
+    ]
+  },
+  "description": "B3 mouth rig Rust/TS parity: derive_mouth_frame (cover vs stretch) and deform_with_shapes.",
+  "h": 256,
+  "landmarks": {
+    "chin": {
+      "x": 128.0,
+      "y": 196.0
+    },
+    "crown": {
+      "x": 128.0,
+      "y": 36.0
+    },
+    "eyeL": {
+      "x": 158.0,
+      "y": 100.0
+    },
+    "eyeR": {
+      "x": 98.0,
+      "y": 100.0
+    },
+    "mouth": {
+      "x": 128.0,
+      "y": 146.0
+    }
+  },
+  "samples": [
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        138.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        138.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        164.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        164.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        112.0,
+        150.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        150.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        144.0,
+        150.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        150.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        138.0
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        138.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        164.0
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        164.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        112.0,
+        150.0
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        150.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        144.0,
+        150.0
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        150.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        138.0
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        138.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        128.0,
+        164.0
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        164.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        112.0,
+        150.0
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        150.0
+      ]
+    },
+    {
+      "case": "rest",
+      "cover": [
+        144.0,
+        150.0
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        150.0
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        140.9125
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        130.0
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.0
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        156.8
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        182.0
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        112.0,
+        150.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        154.0
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        144.0,
+        150.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        154.0
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        134.9125
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        137.04
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        142.9125
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        145.04
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        160.9125
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        163.04
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        112.0,
+        148.05574786324786
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        149.04
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        144.0,
+        148.05574786324786
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        149.04
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        146.8
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        141.6
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        154.8
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        149.6
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        128.0,
+        172.8
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        167.6
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        112.0,
+        154.94905982905982
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        153.6
+      ]
+    },
+    {
+      "case": "open_half",
+      "cover": [
+        144.0,
+        154.94905982905982
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        153.6
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        138.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        122.0
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.0
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        164.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        200.0
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        112.0,
+        150.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        158.0
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        144.0,
+        150.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        158.0
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        131.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        136.07999999999998
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        139.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        144.07999999999998
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        157.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        162.07999999999998
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        112.0,
+        146.11149572649572
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        148.07999999999998
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        144.0,
+        146.11149572649572
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        148.07999999999998
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        155.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        145.2
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        163.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        153.2
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        128.0,
+        181.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        171.2
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        112.0,
+        159.89811965811967
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        112.0,
+        157.2
+      ]
+    },
+    {
+      "case": "open_full",
+      "cover": [
+        144.0,
+        159.89811965811967
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        144.0,
+        157.2
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        138.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        122.0
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.0
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        164.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        200.0
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        109.75999999999999,
+        149.21604983668638
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        109.75999999999999,
+        146.9408
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        146.24,
+        149.21604983668638
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        146.24,
+        146.9408
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        131.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        136.07999999999998
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        139.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        144.07999999999998
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        157.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        162.07999999999998
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        109.75999999999999,
+        144.55667223668638
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        109.75999999999999,
+        144.3936
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        146.24,
+        144.55667223668638
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        146.24,
+        144.3936
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        155.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        145.2
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        163.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        153.2
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        128.0,
+        181.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        171.2
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        109.75999999999999,
+        155.35077869822484
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        109.75999999999999,
+        153.5136
+      ]
+    },
+    {
+      "case": "open_smile",
+      "cover": [
+        146.24,
+        155.35077869822484
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        146.24,
+        153.5136
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        138.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        122.0
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.0
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        164.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        200.0
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        114.24,
+        150.44614461433267
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        114.24,
+        169.0592
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        141.76,
+        150.44614461433267
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        141.76,
+        169.0592
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        131.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        136.07999999999998
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        139.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        144.07999999999998
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        157.825
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        162.07999999999998
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        114.24,
+        146.7907911374096
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        114.24,
+        151.7664
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        141.76,
+        146.7907911374096
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        141.76,
+        151.7664
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        155.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        145.2
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        163.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        153.2
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        128.0,
+        181.6
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        171.2
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        114.24,
+        163.17838819723866
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        114.24,
+        160.88639999999998
+      ]
+    },
+    {
+      "case": "open_frown",
+      "cover": [
+        141.76,
+        163.17838819723866
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        141.76,
+        160.88639999999998
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        138.292
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        119.1472
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        146.0
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        146.624
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        163.328
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        205.17080000000004
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        117.12512,
+        150.23338479018227
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        117.12512,
+        163.62249955555558
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        138.87488,
+        150.23338479018227
+      ],
+      "partId": "mouth_inner",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        138.87488,
+        163.62249955555558
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        129.61894
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        134.136
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        139.17894
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        144.32
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        160.68894
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        166.454
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        117.12512,
+        146.04843337233345
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        117.12512,
+        151.24188444444445
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        138.87488,
+        146.04843337233345
+      ],
+      "partId": "mouth_upper",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        138.87488,
+        151.24188444444445
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        154.75696
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        138.0
+      ],
+      "stretch": [
+        128.0,
+        142.68
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        164.31696
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        146.0
+      ],
+      "stretch": [
+        128.0,
+        152.624
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        128.0,
+        185.82696
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        128.0,
+        164.0
+      ],
+      "stretch": [
+        128.0,
+        174.51800000000003
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        117.12512,
+        165.01205046663046
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        112.0,
+        150.0
+      ],
+      "stretch": [
+        117.12512,
+        158.53788444444444
+      ]
+    },
+    {
+      "case": "shape_o",
+      "cover": [
+        138.87488,
+        165.01205046663046
+      ],
+      "partId": "mouth_lower",
+      "pt": [
+        144.0,
+        150.0
+      ],
+      "stretch": [
+        138.87488,
+        158.53788444444444
+      ]
+    }
+  ],
+  "stretchFrame": {
+    "centerU": 0.0,
+    "coverStyle": false,
+    "halfW": 15.5,
+    "innerBotV": 48.5,
+    "innerTopV": 43.5,
+    "lipSeamV": 46.5,
+    "lowerOpenSpan": 4.8,
+    "restVisible": false,
+    "upperOpenSpan": 1.9500000000000002
+  },
+  "stretchRects": {
+    "innerEff": [
+      112,
+      143,
+      144,
+      149
+    ],
+    "lowerEff": [
+      114,
+      147,
+      142,
+      149
+    ],
+    "upperEff": [
+      112,
+      143,
+      144,
+      146
+    ]
+  },
+  "w": 256
+}

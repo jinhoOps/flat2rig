@@ -1246,6 +1246,7 @@ mod tests {
             crown: Point { x: 512.0, y: 120.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         }
     }
 
@@ -2019,6 +2020,7 @@ mod tests {
             crown: Point { x: 120.0, y: 34.0 },
             eye_frames: None,
             torso_frame: None,
+            mouth_frame: None,
         };
         let ids: Vec<String> = ["clothes", "hands"].iter().map(|s| s.to_string()).collect();
         let mut clothes = vec![0u8; n];

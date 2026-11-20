@@ -12,6 +12,7 @@ import {
   defaultEyeFrame,
   defaultLandmarks,
   deriveEyeFrames,
+  deriveMouthFrame,
   deriveTorsoFrame,
   rigLandmarks,
   torsoTopAt,
@@ -72,6 +73,7 @@ import seamEnvelopeParity from "./fixtures/seam-envelope-parity.json";
 import eyeSealParity from "./fixtures/eye-seal-parity.json";
 import meshCoverageParity from "./fixtures/mesh-coverage-parity.json";
 import hairBodyParity from "./fixtures/hair-body-parity.json";
+import mouthRigParity from "./fixtures/mouth-rig-parity.json";
 import { POSE_ENVELOPE, POSE_ENVELOPE_RANGES } from "../src/rig/poseEnvelope";
 import {
   createCustomExpression,
@@ -2581,5 +2583,124 @@ describe("B2 hair_body seam coupling parity", () => {
     const wStd = seamCouplingWeights(customPt, { id: "hair_side_L" }, lm);
     expect(wCustom.hairBody).toBeCloseTo(wStd.hairBody, 9);
     expect(wCustom.hairBody).toBeGreaterThan(0.5);
+  });
+
+  it("B3: matches Rust derive_mouth_frame and cover/stretch mouth deform (shared parity fixture)", () => {
+    const fx = mouthRigParity as unknown as {
+      w: number;
+      h: number;
+      landmarks: Landmarks;
+      coverRects: {
+        innerEff: [number, number, number, number];
+        lowerEff: [number, number, number, number];
+        upperEff: [number, number, number, number];
+        innerVis: [number, number, number, number];
+      };
+      stretchRects: {
+        innerEff: [number, number, number, number];
+        lowerEff: [number, number, number, number];
+        upperEff: [number, number, number, number];
+      };
+      coverFrame: Record<string, number | boolean>;
+      stretchFrame: Record<string, number | boolean>;
+      samples: {
+        case: string;
+        partId: string;
+        pt: [number, number];
+        cover: [number, number];
+        stretch: [number, number];
+      }[];
+    };
+
+    const { w, h } = fx;
+    const fillRect = ([x0, y0, x1, y1]: [number, number, number, number]) => {
+      const m = new Uint8Array(w * h);
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) m[y * w + x] = 255;
+      }
+      return m;
+    };
+
+    const coverParts = [
+      {
+        id: "mouth_inner",
+        mask: fillRect(fx.coverRects.innerVis),
+        fillMask: fillRect(fx.coverRects.innerEff),
+      },
+      { id: "mouth_lower", mask: fillRect(fx.coverRects.lowerEff) },
+      { id: "mouth_upper", mask: fillRect(fx.coverRects.upperEff) },
+    ];
+    const stretchParts = [
+      {
+        id: "mouth_inner",
+        mask: new Uint8Array(w * h),
+        fillMask: fillRect(fx.stretchRects.innerEff),
+      },
+      { id: "mouth_lower", mask: fillRect(fx.stretchRects.lowerEff) },
+      { id: "mouth_upper", mask: fillRect(fx.stretchRects.upperEff) },
+    ];
+
+    const gotCover = deriveMouthFrame(fx.landmarks, coverParts, w, h);
+    const gotStretch = deriveMouthFrame(fx.landmarks, stretchParts, w, h);
+    expect(gotCover).toBeDefined();
+    expect(gotStretch).toBeDefined();
+    expect(gotCover!.coverStyle).toBe(true);
+    expect(gotCover!.restVisible).toBe(true);
+    expect(gotStretch!.coverStyle).toBe(false);
+    expect(gotStretch!.restVisible).toBe(false);
+
+    for (const [label, got, want] of [
+      ["coverFrame", gotCover!, fx.coverFrame],
+      ["stretchFrame", gotStretch!, fx.stretchFrame],
+    ] as const) {
+      for (const [k, v] of Object.entries(want)) {
+        const gv = (got as unknown as Record<string, number | boolean>)[k];
+        if (typeof v === "boolean") {
+          expect(gv, `${label}.${k}`).toBe(v);
+        } else {
+          expect(Math.abs((gv as number) - v), `${label}.${k}`).toBeLessThan(1e-9);
+        }
+      }
+    }
+
+    const lmCover: RigLandmarks = { ...fx.landmarks, mouthFrame: gotCover };
+    const lmStretch: RigLandmarks = { ...fx.landmarks, mouthFrame: gotStretch };
+
+    const poses: Record<string, { params: typeof REST; shape?: { mouth: { offsetX: number; offsetY: number; width: number; roundnessDelta: number; corner: number; upperCurveDelta: number; lowerCurveDelta: number } } }> = {
+      rest: { params: { ...REST } },
+      open_half: { params: { ...REST, mouth: 0.5 } },
+      open_full: { params: { ...REST, mouth: 1.0 } },
+      open_smile: { params: { ...REST, mouth: 1.0, mouthForm: 1.0 } },
+      open_frown: { params: { ...REST, mouth: 1.0, mouthForm: -1.0 } },
+      shape_o: {
+        params: { ...REST, mouth: 0.8, mouthForm: -0.4 },
+        shape: {
+          mouth: {
+            offsetX: 0,
+            offsetY: 0,
+            width: 0.72,
+            roundnessDelta: 0.65,
+            corner: -0.25,
+            upperCurveDelta: 0.2,
+            lowerCurveDelta: 0.3,
+          },
+        },
+      },
+    };
+
+    for (const s of fx.samples) {
+      const c = poses[s.case];
+      expect(c, s.case).toBeDefined();
+      const qc = deform({ x: s.pt[0], y: s.pt[1] }, { id: s.partId }, lmCover, c.params, c.shape);
+      const qs = deform({ x: s.pt[0], y: s.pt[1] }, { id: s.partId }, lmStretch, c.params, c.shape);
+      expect(
+        Math.abs(qc.x - s.cover[0]) + Math.abs(qc.y - s.cover[1]),
+        `cover ${s.case} ${s.partId}`,
+      ).toBeLessThan(1e-6);
+      expect(
+        Math.abs(qs.x - s.stretch[0]) + Math.abs(qs.y - s.stretch[1]),
+        `stretch ${s.case} ${s.partId}`,
+      ).toBeLessThan(1e-6);
+    }
   });
 });
