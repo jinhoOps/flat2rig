@@ -996,4 +996,14 @@ T15 패스(합성 1회당; 평가 실행은 홀드아웃 합성 포함 2회)와 
   - 원화별 모션 렌더 사람 육안 판정
   - Windows Tauri WebView2 데스크톱 앱 실화면 동작 및 60초 연속 재생 성능(`p95 ≤ 33ms`)
   - 실제 Live2D Cubism Editor `.psd` 가져오기
-  - B7(단일 이미지 자동 분리 T9·T10·T15 경로 제거 vs `실험` 메뉴 격리) 사용자 결정 대기
+
+---
+
+## B7 단일 이미지 자동 분리 경로 격리 확인 (2026-11-21)
+
+- **대상 커밋**: `496c607` (`src/workspace/layers.ts` `isExperimentalAutoProject`, `src/App.tsx`, `src/workspace/workspace.css`, `tests/workspace.test.tsx`).
+- **변경 요지**:
+  - 레이어 PSD 열기 · See-through 외부 분해 · `.flat2rig` 프로젝트 열기를 앱 기본 진입점으로 전면 배치.
+  - 기존 단일 이미지 자동 분리(PNG/JPG 열기 · 샘플 체험 · 내장 ONNX 모델 관리)는 상단 `실험` 메뉴와 시작 화면 접이식 `실험 기능` 섹션으로 격리했고, 단일 이미지 자동 분리로 생성된 프로젝트에는 `1 준비` 탭 상단에 레이어 PSD / See-through 전환 권장 안내 배너를 표시(드래그·붙여넣기 및 오프라인 폴백/CLI 회귀 테스트 유지).
+- **검증**: `npx tsc --noEmit` (오류 0), `npm test` (**10 files, 193 passed**, `isExperimentalAutoProject` 단위 테스트 포함), `npm run build` (`tsc -b && vite build` 성공).
+- **미검증**: Tauri WebView2 실화면 GUI 상호작용 (`미검증`).
