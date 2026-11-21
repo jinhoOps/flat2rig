@@ -10,7 +10,7 @@ use flat2rig_lib::analysis::{
     templates::{with_eval_holdout, TemplateStyleSelection},
 };
 use flat2rig_lib::core;
-use flat2rig_lib::rig::{exposure, eye_seal, fidelity, raster, seams};
+use flat2rig_lib::rig::{exposure, eye_seal, fidelity, gate, raster, seams};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -1321,6 +1321,65 @@ fn run_pipeline(
             &img,
         )?;
     }
+    let rest_rendered = render_rig_pose(
+        &proposed.part_ids,
+        &part_meshes,
+        &raster_textures,
+        &clip_targets,
+        &landmarks,
+        &core::Pose::default(),
+        w,
+        h,
+    );
+    let rest_ref = if layers.is_some() {
+        img.as_raw()
+    } else {
+        effective_composite.as_raw()
+    };
+    let rest_nat = gate::measure_rest_naturalness(
+        rest_rendered.as_raw(),
+        rest_ref,
+        wu,
+        hu,
+        &landmarks,
+    );
+    let double_line = &stats["lineart"]["doubleLines"];
+    let double_check = gate::T12DoubleLineCheck {
+        cross_layer_double_px: double_line
+            .get("crossLayerDoublePx")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize,
+        seam_parallel_texels: stats["lineart"]
+            .get("seamParallelTexels")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize,
+        baseline_cross_layer_double_px: double_line
+            .get("baselineCrossLayerDoublePx")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize,
+        passed: double_line
+            .get("crossLayerDoublePx")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+            == 0
+            && stats["lineart"]
+                .get("seamParallelTexels")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0)
+                == 0,
+    };
+    let fid_check = gate::extract_fidelity_check(stats.get("fidelity"));
+    let param_check = gate::check_param_ranges(env);
+    let gate_report = gate::evaluate_t12_gate(
+        rest_nat,
+        &coverage,
+        &exposure,
+        &eye_seal_report,
+        double_check,
+        fid_check,
+        param_check,
+    );
+    stats["t12Gate"] = serde_json::to_value(&gate_report)?;
     std::fs::write(output.join("rig.json"), serde_json::to_vec_pretty(&meshes)?)?;
     std::fs::write(
         output.join("stats.json"),

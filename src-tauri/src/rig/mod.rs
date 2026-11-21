@@ -12,5 +12,6 @@
 pub mod exposure;
 pub mod eye_seal;
 pub mod fidelity;
+pub mod gate;
 pub mod raster;
 pub mod seams;
