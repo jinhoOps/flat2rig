@@ -13,6 +13,8 @@ import { resolveShortcut, stepBrushRadius, type ShortcutContext } from "../src/w
 import { CAT_FRAMES, CAT_H, CAT_PALETTE, CAT_W, frameRuns } from "../src/workspace/catSprite";
 import CatProgress from "../src/workspace/CatProgress";
 import { blendDisplay } from "../src/workspace/LayersPanel";
+import ArtPsdReimportModal from "../src/workspace/ArtPsdReimportModal";
+import type { ArtPsdReimportReport } from "../src/io";
 
 const W = 4,
   H = 4;
@@ -289,5 +291,116 @@ describe("T11a shortcuts", () => {
     expect(stepBrushRadius(2, -1)).toBe(2);
     expect(stepBrushRadius(98, 1)).toBe(100);
     expect(stepBrushRadius(60, -1)).toBe(55);
+  });
+});
+
+describe("B6 ArtPsdReimportModal", () => {
+  it("allows immediate apply for hidden-only edits and renders preservation note", () => {
+    const report: ArtPsdReimportReport = {
+      parts: [
+        {
+          id: "face",
+          layerName: "face",
+          status: "hiddenOnlyChanged",
+          changedVisiblePx: 0,
+          changedVisibleRatio: 0,
+          blendMode: "normal",
+          warnings: [],
+        },
+        {
+          id: "hair_front",
+          layerName: "hair_front",
+          status: "unchanged",
+          changedVisiblePx: 0,
+          changedVisibleRatio: 0,
+          blendMode: "normal",
+          warnings: [],
+        },
+      ],
+      warnings: [],
+      hasVisibleChanges: false,
+      hasBlendWarnings: false,
+      hasUnsupportedBlendModes: false,
+    };
+    const html = renderToStaticMarkup(
+      <ArtPsdReimportModal
+        fileName="himikan_art.psd"
+        report={report}
+        busy={false}
+        onApply={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(html).toContain("himikan_art.psd");
+    expect(html).toContain("숨은 영역");
+    expect(html).toContain("manual");
+    expect(html).not.toContain('data-testid="confirm-visible-changes"');
+    const applyMatch = /data-action="apply-art-reimport"[^>]*>/.exec(html);
+    expect(applyMatch?.[0]).not.toContain("disabled");
+  });
+
+  it("requires confirmation checkbox when visible regions changed", () => {
+    const report: ArtPsdReimportReport = {
+      parts: [
+        {
+          id: "face",
+          layerName: "face",
+          status: "visibleChanged",
+          changedVisiblePx: 42,
+          changedVisibleRatio: 0.05,
+          blendMode: "normal",
+          warnings: ["파츠 'face'의 가시 영역이 42px (5.00%) 변경되었습니다."],
+        },
+      ],
+      warnings: ["파츠 'face'의 가시 영역이 42px (5.00%) 변경되었습니다."],
+      hasVisibleChanges: true,
+      hasBlendWarnings: false,
+      hasUnsupportedBlendModes: false,
+    };
+    const html = renderToStaticMarkup(
+      <ArtPsdReimportModal
+        fileName="edited.psd"
+        report={report}
+        busy={false}
+        onApply={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(html).toContain("정지 원화의 가시 영역");
+    expect(html).toContain('data-testid="confirm-visible-changes"');
+    const applyMatch = /data-action="apply-art-reimport"[^>]*>/.exec(html);
+    expect(applyMatch?.[0]).toContain("disabled");
+  });
+
+  it("blocks apply unconditionally when unsupported blend modes exist", () => {
+    const report: ArtPsdReimportReport = {
+      parts: [
+        {
+          id: "hair_front",
+          layerName: "hair_front",
+          status: "hiddenOnlyChanged",
+          changedVisiblePx: 0,
+          changedVisibleRatio: 0,
+          blendMode: "normal",
+          warnings: ["파츠 'hair_front'의 블렌드 모드 'overlay'는 지원되지 않는 합성 모드입니다."],
+        },
+      ],
+      warnings: ["파츠 'hair_front'의 블렌드 모드 'overlay'는 지원되지 않는 합성 모드입니다."],
+      hasVisibleChanges: false,
+      hasBlendWarnings: true,
+      hasUnsupportedBlendModes: true,
+    };
+    const html = renderToStaticMarkup(
+      <ArtPsdReimportModal
+        fileName="bad_blend.psd"
+        report={report}
+        busy={false}
+        onApply={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(html).toContain("지원하지 않는 블렌드 모드");
+    const applyMatch = /data-action="apply-art-reimport"[^>]*>/.exec(html);
+    expect(applyMatch?.[0]).toContain("disabled");
   });
 });

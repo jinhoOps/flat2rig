@@ -104,7 +104,10 @@ import {
   type UpdateCheckResult,
 } from "./native";
 import {
+  analyzeArtPsdReimport,
+  applyArtPsdReimport,
   exportBundle,
+  exportEditableArtPsd,
   exportPsd,
   insertHairPartInOrder,
   isPreservedPart,
@@ -119,6 +122,7 @@ import {
   readCsvTemplate,
   safeName,
   saveProject,
+  type ArtPsdReimportReport,
   type CsvTemplate,
 } from "./io";
 import Viewport from "./Viewport";
@@ -142,6 +146,7 @@ import {
 import { BrandMark } from "./brand/Brand";
 import BrandLoop from "./brand/BrandLoop";
 import CatProgress from "./workspace/CatProgress";
+import ArtPsdReimportModal from "./workspace/ArtPsdReimportModal";
 import PsdMappingPanel from "./workspace/PsdMappingPanel";
 import SeeThroughModal from "./workspace/SeeThroughModal";
 import {
@@ -381,11 +386,17 @@ export default function App() {
     | "replaceWorkspace"
     | "models"
     | "seethrough"
+    | "artReimport"
     | "help"
     | "spriteGuide"
     | "updates"
     | null
   >(null),
+    [pendingArtReimport, setPendingArtReimport] = useState<{
+      fileName: string;
+      bytes: Uint8Array;
+      report: ArtPsdReimportReport;
+    } | null>(null),
     [seeThroughDir, setSeeThroughDir] = useState(() => loadSeeThroughSettings().installDir),
     [seeThroughSeed, setSeeThroughSeed] = useState(() => loadSeeThroughSettings().seed),
     [seeThroughStatus, setSeeThroughStatus] = useState<SeeThroughInstallStatus | null>(null),
@@ -468,6 +479,7 @@ export default function App() {
   const input = useRef<HTMLInputElement>(null),
     projectInput = useRef<HTMLInputElement>(null),
     psdInput = useRef<HTMLInputElement>(null),
+    reimportPsdInput = useRef<HTMLInputElement>(null),
     partInput = useRef<HTMLInputElement>(null),
     csvInput = useRef<HTMLInputElement>(null);
   const dragSnapshot = useRef<Project | null>(null);
@@ -1941,6 +1953,52 @@ export default function App() {
       },
     );
   };
+  const exportArtPsdForEdit = () => {
+    const cur = projectRef.current;
+    if (!cur || !cur.parts.length) return;
+    setModal(null);
+    void task("외부 편집용 PSD 생성 중", async (signal) => {
+      const bytes = exportEditableArtPsd(cur);
+      signal.throwIfAborted();
+      const saved = await saveFile(`${safeName(cur.name)}_art.psd`, bytes);
+      if (saved) {
+        notify(
+          "외부 편집용 PSD를 내보냈습니다. PhotoCraft 등에서 수정 후 '수정된 PSD 다시 가져오기'로 반영하세요.",
+        );
+      }
+    });
+  };
+  const inspectArtPsdReimport = (file?: File) => {
+    const cur = projectRef.current;
+    if (!file || !cur) return;
+    void task("수정된 PSD 분석 중", async (signal) => {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      signal.throwIfAborted();
+      const report = analyzeArtPsdReimport(cur, bytes);
+      signal.throwIfAborted();
+      setPendingArtReimport({ fileName: file.name, bytes, report });
+      setModal("artReimport");
+    });
+  };
+  const confirmArtPsdReimport = () => {
+    const cur = projectRef.current;
+    if (!cur || !pendingArtReimport) return;
+    try {
+      const { project: updated, report } = applyArtPsdReimport(cur, pendingArtReimport.bytes);
+      commit(updated, cur);
+      setPendingArtReimport(null);
+      setModal(null);
+      const hiddenCnt = report.parts.filter((p) => p.status === "hiddenOnlyChanged").length;
+      const visibleCnt = report.parts.filter((p) => p.status === "visibleChanged").length;
+      const addedCnt = report.parts.filter((p) => p.status === "added").length;
+      const removedCnt = report.parts.filter((p) => p.status === "removed").length;
+      notify(
+        `수정된 PSD를 반영했습니다 (숨은 영역 ${hiddenCnt} · 가시 변경 ${visibleCnt} · 추가 ${addedCnt} · 제거 ${removedCnt}).`,
+      );
+    } catch (e) {
+      setError(String(e));
+    }
+  };
   const part = project?.parts.find((p) => p.id === selected),
     approved =
       project?.parts.filter((p) => p.status === "approved").length ?? 0;
@@ -2058,6 +2116,8 @@ export default function App() {
         "separator",
         { label: "저장", shortcut: "Ctrl+S", disabled: !project || isBusy, onSelect: save },
         { label: "내보내기…", disabled: !total || isBusy, onSelect: () => setModal("export") },
+        { label: "외부 편집용 PSD 내보내기 (PhotoCraft)…", disabled: !total || isBusy, onSelect: exportArtPsdForEdit },
+        { label: "수정된 PSD 다시 가져오기…", disabled: !total || isBusy, onSelect: () => reimportPsdInput.current?.click() },
         { label: "현재 표정 PNG 저장", disabled: !total || isBusy, onSelect: exportCurrentFramePng },
         "separator",
         {
@@ -2178,6 +2238,18 @@ export default function App() {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (file) openPsd(file);
+        }}
+      />
+      <input
+        aria-label="수정된 PSD 다시 가져오기 입력"
+        ref={reimportPsdInput}
+        type="file"
+        hidden
+        accept=".psd,image/vnd.adobe.photoshop"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) inspectArtPsdReimport(file);
         }}
       />
       <input
@@ -3634,9 +3706,36 @@ export default function App() {
               </>
             )}
             {tab === "advanced" && (
+            <>
             <section className="handoff-card">
               <div className="section-title">
                 <span>{advancedPreview ? "02" : "03"}</span>
+                <h2>외부 편집기 왕복 (PhotoCraft · PSD)</h2>
+              </div>
+              <p className="muted tiny">
+                숨은 영역이나 파츠 그림을 PhotoCraft 등 외부 편집기에서 수정한 뒤 다시 가져옵니다.
+                기존 랜드마크와 리깅 설정은 유지됩니다.
+              </p>
+              <div className="two-buttons">
+                <button
+                  disabled={!total || !!busy}
+                  onClick={exportArtPsdForEdit}
+                >
+                  <Upload size={14} />
+                  외부 편집용 PSD 내보내기
+                </button>
+                <button
+                  disabled={!total || !!busy}
+                  onClick={() => reimportPsdInput.current?.click()}
+                >
+                  <RefreshCw size={14} />
+                  수정된 PSD 다시 가져오기
+                </button>
+              </div>
+            </section>
+            <section className="handoff-card">
+              <div className="section-title">
+                <span>{advancedPreview ? "03" : "04"}</span>
                 <h2>Cubism 내보내기 (고급)</h2>
               </div>
               <div className="export-item">
@@ -3667,6 +3766,7 @@ export default function App() {
                 기본 PSD에는 기준 파츠만 포함되며 메쉬·키폼은 Cubism에서 적용합니다.
               </p>
             </section>
+            </>
             )}
             </>
             )}
@@ -3784,7 +3884,10 @@ export default function App() {
         <div
           className="modal-backdrop"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal(null);
+            if (e.target === e.currentTarget) {
+              setModal(null);
+              setPendingArtReimport(null);
+            }
           }}
         >
           <div
@@ -3806,15 +3909,20 @@ export default function App() {
                           ? "모델 관리"
                           : modal === "seethrough"
                             ? "See-through 외부 도구 설정"
-                            : modal === "updates"
-                              ? "앱 자동 업데이트"
-                              : "파츠 재생성"
+                            : modal === "artReimport"
+                              ? "수정된 PSD 다시 가져오기"
+                              : modal === "updates"
+                                ? "앱 자동 업데이트"
+                                : "파츠 재생성"
             }
           >
             <button
               className="modal-close icon-button"
               aria-label="닫기"
-              onClick={() => setModal(null)}
+              onClick={() => {
+                setModal(null);
+                setPendingArtReimport(null);
+              }}
             >
               <X size={19} />
             </button>
@@ -3848,6 +3956,21 @@ export default function App() {
                     <small>오버레이 제외 · 투명 배경 · 현재 자세/모양 반영</small>
                   </span>
                   <Download size={18} />
+                </button>
+                <button
+                  className="export-choice"
+                  onClick={exportArtPsdForEdit}
+                >
+                  <span className="choice-icon">
+                    <Layers size={22} />
+                  </span>
+                  <span>
+                    <strong>외부 편집용 PSD (PhotoCraft 왕복)</strong>
+                    <small>
+                      파츠 ID 레이어 보존 · 숨은 영역 포함 · 수정 후 다시 가져오기
+                    </small>
+                  </span>
+                  <Upload size={18} />
                 </button>
                 <button
                   className="export-choice"
@@ -4370,6 +4493,21 @@ export default function App() {
                   }}
                   onRunDecompose={() => void runSeeThroughDecompose()}
                   onClose={() => setModal(null)}
+                />
+              </>
+            ) : modal === "artReimport" && pendingArtReimport ? (
+              <>
+                <span className="eyebrow">EXTERNAL PSD REIMPORT</span>
+                <h2>수정된 PSD 다시 가져오기</h2>
+                <ArtPsdReimportModal
+                  fileName={pendingArtReimport.fileName}
+                  report={pendingArtReimport.report}
+                  busy={!!busy}
+                  onApply={confirmArtPsdReimport}
+                  onCancel={() => {
+                    setPendingArtReimport(null);
+                    setModal(null);
+                  }}
                 />
               </>
             ) : (

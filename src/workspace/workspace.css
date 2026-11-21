@@ -1641,3 +1641,109 @@
   margin: 6px 0 0;
   color: var(--warn);
 }
+.ar-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12px;
+}
+.ar-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-surface);
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+.ar-summary strong {
+  color: var(--ink-primary);
+}
+.ar-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.ar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-surface);
+}
+.ar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--ws-line);
+}
+.ar-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ar-badges {
+  display: inline-flex;
+  gap: 4px;
+}
+.ar-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--ws-line);
+  color: var(--ink-secondary);
+}
+.ar-badge.is-hidden {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.ar-badge.is-visible,
+.ar-badge.is-warn {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+.ar-badge.is-added {
+  border-color: color-mix(in srgb, var(--ok, #22c55e) 45%, transparent);
+  background: color-mix(in srgb, var(--ok, #22c55e) 14%, transparent);
+  color: var(--ok, #22c55e);
+}
+.ar-badge.is-removed {
+  border-color: color-mix(in srgb, var(--danger, #e05252) 45%, transparent);
+  background: color-mix(in srgb, var(--danger, #e05252) 14%, transparent);
+  color: var(--danger, #e05252);
+}
+.ar-delta,
+.ar-warn-text {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.ar-unchanged {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding: 2px 4px;
+}
+.ar-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
