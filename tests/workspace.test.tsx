@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Part } from "../src/types";
 import {
+  isExperimentalAutoProject,
   layerRows,
   partHasFill,
   selectLayerRow,
@@ -402,5 +403,34 @@ describe("B6 ArtPsdReimportModal", () => {
     expect(html).toContain("지원하지 않는 블렌드 모드");
     const applyMatch = /data-action="apply-art-reimport"[^>]*>/.exec(html);
     expect(applyMatch?.[0]).toContain("disabled");
+  });
+});
+
+describe("B7 experimental single-image isolation", () => {
+  it("flags single-image auto-separation projects as experimental and keeps layered PSD projects non-experimental", () => {
+    expect(isExperimentalAutoProject(null)).toBe(false);
+    expect(isExperimentalAutoProject(undefined)).toBe(false);
+    expect(
+      isExperimentalAutoProject({
+        provider: "psd-layer-input",
+        layerSource: undefined,
+      }),
+    ).toBe(false);
+    expect(
+      isExperimentalAutoProject({
+        provider: "custom",
+        layerSource: { version: "psd-layers-v1" },
+      }),
+    ).toBe(false);
+    expect(
+      isExperimentalAutoProject({
+        provider: "mobilesam-vit-t+landmark-partition-v1",
+      }),
+    ).toBe(true);
+    expect(
+      isExperimentalAutoProject({
+        provider: "browser-geometry-fallback",
+      }),
+    ).toBe(true);
   });
 });

@@ -112,3 +112,11 @@ export function selectLayerRow(
     editTarget: prev.editTarget === "hidden" && row.hasFill ? "hidden" : "visible",
   };
 }
+
+/** B7: true when a project came from the legacy single-image auto-separation path rather than a layered PSD. */
+export function isExperimentalAutoProject(
+  project: { layerSource?: unknown; provider?: string } | null | undefined,
+): boolean {
+  if (!project) return false;
+  return !project.layerSource && project.provider !== "psd-layer-input";
+}

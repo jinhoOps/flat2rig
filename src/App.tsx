@@ -173,6 +173,7 @@ import OptionsBar from "./workspace/OptionsBar";
 import StatusBar from "./workspace/StatusBar";
 import Toolbox from "./workspace/Toolbox";
 import {
+  isExperimentalAutoProject,
   layerRows,
   partHasFill,
   selectLayerRow,
@@ -2110,9 +2111,7 @@ export default function App() {
       items: [
         { label: "레이어 PSD 열기…", disabled: isBusy, onSelect: () => psdInput.current?.click() },
         { label: "See-through로 분해 (외부 도구)…", disabled: isBusy, onSelect: () => void runSeeThroughDecompose() },
-        { label: "이미지 열기…", disabled: isBusy, onSelect: () => input.current?.click() },
         { label: "프로젝트 열기…", disabled: isBusy, onSelect: () => projectInput.current?.click() },
-        { label: "샘플 일러스트 열기", disabled: isBusy, onSelect: openSample },
         "separator",
         { label: "저장", shortcut: "Ctrl+S", disabled: !project || isBusy, onSelect: save },
         { label: "내보내기…", disabled: !total || isBusy, onSelect: () => setModal("export") },
@@ -2161,6 +2160,16 @@ export default function App() {
         "separator",
         { label: "어두운 작업 공간", checked: theme === "dark", onSelect: () => setTheme((v) => (v === "dark" ? "light" : "dark")) },
         { label: "패널 도크", checked: dockOpen, onSelect: () => setDockOpen((v) => !v) },
+      ],
+    },
+    {
+      id: "experimental",
+      label: "실험",
+      items: [
+        { label: "단일 이미지 자동 분리 열기 (PNG · JPG)…", disabled: isBusy, onSelect: () => input.current?.click() },
+        { label: "샘플 일러스트 자동 분리 체험", disabled: isBusy, onSelect: openSample },
+        "separator",
+        { label: "내장 자동 분리 ONNX 모델 관리…", disabled: isBusy, onSelect: openModels },
       ],
     },
     {
@@ -2485,9 +2494,9 @@ export default function App() {
                   <BrandLoop />
                   <h1>레이어 PSD 가져오기</h1>
                   <p>
-                    파츠별 레이어가 있는 PSD를 열면 레이어를 파츠에 자동으로 맞춰 줍니다.
+                    파츠별 레이어 PSD를 열거나, 외부 See-through 도구로 일러스트를 분해해 리깅합니다.
                     <br />
-                    끌어 놓기 · Ctrl+V(파일 · 파일 경로)도 됩니다. PNG · JPG 한 장도 열 수 있습니다.
+                    끌어 놓기 · Ctrl+V(파일 · 파일 경로)도 지원합니다.
                   </p>
                   <button
                     className="primary large"
@@ -2500,32 +2509,49 @@ export default function App() {
                   </button>
                   <button
                     className="text-button"
-                    disabled={!!busy}
-                    onClick={() => input.current?.click()}
-                  >
-                    <ImagePlus size={14} />
-                    일러스트 한 장(PNG · JPG) 열기
-                  </button>
-                  <button
-                    className="text-button"
                     data-action="open-seethrough"
                     disabled={!!busy}
                     onClick={() => void runSeeThroughDecompose()}
                   >
                     <Layers size={14} />
-                    See-through로 분해 (외부 도구)
+                    See-through로 일러스트 분해 (외부 도구)
                   </button>
-                  <span className="drop-hint">
-                    LD/SD 실루엣 매칭 · 모션용 21파츠 분리 · Cubism용 PSD
-                  </span>
                   <button
                     className="text-button"
                     disabled={!!busy}
-                    onClick={openSample}
+                    onClick={() => projectInput.current?.click()}
                   >
-                    샘플 일러스트로 바로 체험
-                    <ChevronRight size={13} />
+                    <FolderOpen size={14} />
+                    프로젝트(.flat2rig) 열기
                   </button>
+                  <span className="drop-hint">
+                    파츠 매핑 · PhotoCraft 외부 수정 왕복 · 표정·모션 재생 · Cubism PSD
+                  </span>
+                  <details className="welcome-experimental">
+                    <summary>실험 기능 · 내장 단일 이미지 자동 분리 (품질 제한)</summary>
+                    <p className="welcome-exp-note">
+                      내장 규칙 기반 자동 분리는 빠른 시연·오프라인 폴백용입니다. 정확한 파츠 분리와 숨은
+                      영역은 레이어 PSD 또는 See-through 분해를 권장합니다.
+                    </p>
+                    <div className="welcome-exp-actions">
+                      <button
+                        className="text-button"
+                        disabled={!!busy}
+                        onClick={() => input.current?.click()}
+                      >
+                        <ImagePlus size={14} />
+                        일러스트 한 장(PNG · JPG) 자동 분리 열기
+                      </button>
+                      <button
+                        className="text-button"
+                        disabled={!!busy}
+                        onClick={openSample}
+                      >
+                        샘플 일러스트로 자동 분리 체험
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  </details>
                   <button
                     className="text-button guide-link-btn"
                     disabled={!!busy}
@@ -2764,6 +2790,35 @@ export default function App() {
                   </section>
                 )}
                 {tab === "prepare" && (
+                <>
+                {isExperimentalAutoProject(project) && (
+                  <div className="exp-banner" role="note">
+                    <div className="exp-banner-head">
+                      <AlertCircle size={14} />
+                      <strong>실험 경로 · 내장 단일 이미지 자동 분리</strong>
+                    </div>
+                    <p>
+                      규칙 기반 자동 분리는 시연·폴백용이며 경계·숨은 영역 오차가 남을 수 있습니다. 정확한
+                      파츠 분리는 레이어 PSD 또는 See-through 분해를 권장합니다.
+                    </p>
+                    <div className="two-buttons compact">
+                      <button
+                        type="button"
+                        disabled={!!busy}
+                        onClick={() => psdInput.current?.click()}
+                      >
+                        레이어 PSD 열기
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!!busy}
+                        onClick={() => void runSeeThroughDecompose()}
+                      >
+                        See-through로 분해
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <section>
                   <div className="section-title">
                     <span>01</span>
@@ -3266,6 +3321,7 @@ export default function App() {
                     </span>
                   </div>
                 </section>
+                </>
                 )}
                 {(tab === "prepare" || (tab === "advanced" && !advancedPreview)) && (
                 <section>
