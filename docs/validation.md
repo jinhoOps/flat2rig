@@ -951,3 +951,49 @@ T15 패스(합성 1회당; 평가 실행은 홀드아웃 합성 포함 2회)와 
 
 - **Himikan PSD 입 가이드·가리개 레이어 조사**: `tools/evaluation/himikan-layer-map.v1.json` 기준 `/모델/입 가이드/*`(웃음/찡그림/A/E/O/U)는 숨겨진 참고 가이드 레이어로 매핑에서 제외되며 렌더 파츠로 그리지 않는다(향후 입 모양 프리셋 수동 피팅 오버레이 후보). `/모델/입/입술옆 가리개<`/`>` 또한 제외 목록에 있어 정지 상태에서 입 안 74px이 노출됐으며, `coverStyle && restVisible` 시 정지 `mouth_inner` 불투명도를 유지해 이를 해소했다.
 - **미검증 항목**: Tauri 데스크톱 앱(WebView2) 실화면에서의 7종 입 모양·표정 전환 육안 확인, Cubism Editor 가져오기.
+
+---
+
+## B6 프로젝트 v4 · 외부 편집(PhotoCraft) 왕복 검증 (2026-11-21)
+
+- **대상 커밋**: CP1 `63ca24d`(schema v4 저장/읽기, `projectReimport.ts`, 속도 최적화) + CP2 `c01da75`(`ArtPsdReimportModal.tsx`, `App.tsx` 메뉴/내보내기/고급 탭 연결).
+- **단위·UI 테스트 (`main` 통합)**:
+  - `tests/projectV4.test.ts` (8/8 통과): v4 `art.psd` + `rig.json` + 바이너리 마스크/소스/원본 및 T9·T15 메타(`fillRegion`/`fillSynth`/`fillLines`)·`shapeAssets` 비트 단위 왕복, v3 읽기 호환, 숨은 영역 전용 수정(`provenance: "manual"`, 랜드마크/표정/리깅 보존), 가시 영역 변경 경고, 반투명 겹침 `splitVisibleFill` 불변식(`mask=127, fillMask=255, effectiveMask=255`), 비지원 블렌드 차단.
+  - `tests/workspace.test.tsx` (`ArtPsdReimportModal` 3/3 포함 21/21 통과): 숨은 영역만 변경 시 즉시 적용 활성, 가시 영역 변경 시 확인 체크박스 미체크 동안 적용 버튼 비활성화, 미지원 블렌드 포함 시 무조건 차단 검증.
+- **Himikan PSD 벤치마크 (`1365×2048`, 22파츠, `ref/Himikan Live2D 입문강좌용 모델.psd`)**:
+  - 최신 측정(`task-782`): `openPsdSession=172ms`, `buildPsdParts=867ms`, `partsFromLayerBuild=2,495ms` (PSD 파츠 생성 합계 약 **3.5초**, B1 대비 ~4× 단축), `saveV4=3,402ms`, `loadV4=2,475ms` (`extractLayerCanvasRgba` NAPI 게터 호이스팅·TypedArray 행 복사 후 자식 워크트리 `61,216ms` 대비 약 **24.7× 단축**).
+- **실 PhotoCraft MCP 왕복 확인 (`artifacts/b6/photocraft/result.json`)**:
+  - `himikan_art.psd`(`exportEditableArtPsd`): PhotoCraft `doc_open` 성공(`1365×2048`, **22레이어**, 8bit RGB, 경고 `[]`), `render_preview` 합성 정상, `doc_save` → `himikan_art_pc_saved.psd`(3,444,028바이트, 경고 `[]`).
+  - PhotoCraft 저장본을 `analyzeArtPsdReimport` · `applyArtPsdReimport`로 다시 가져온 결과: `statusCounts: { unchanged: 22 }`, `hasVisibleChanges: false`, `hasBlendWarnings: false`, `hasUnsupportedBlendModes: false`, `landmarksPreserved: true` (PhotoCraft의 레이어 bounds 트림 저장 후에도 22파츠 전부 무손실 복원).
+  - `himikan_cubism_export.psd`(`exportPsd`): PhotoCraft `doc_open` 성공(`1365×2048`, 31레이어 = 최상위 9그룹 + 22 픽셀 레이어, 경고 `[]`), `render_preview` 정상.
+- **미검증 항목**: Tauri WebView2 실화면에서의 파일 선택/모달 상호작용, 실제 Live2D Cubism Editor `.psd` 가져오기.
+
+---
+
+## T12 5대 모션·이음새 + 원본감 자동 검증 게이트 (2026-11-21)
+
+- **대상 커밋**: `0f39df2` (`src-tauri/src/rig/gate.rs` `evaluate_t12_gate`, `flat2rig-cli` `stats.t12Gate`, `tools/evaluation/t12_gate.py`).
+- **코드·테스트 게이트 (`main`)**:
+  - `cargo test --manifest-path src-tauri/Cargo.toml --lib`: **99 passed, 0 failed** (`rig::gate::tests` 4건 포함 — 결함 0이어도 6번 원본감 미측정 시 `fidelity_missing`으로 통과 거부 불변량 검증).
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: **경고 0**.
+  - `npx tsc --noEmit` (오류 0), `npm test` (**10 files, 192 passed**), `npm run build` 성공.
+- **6종 데이터셋 릴리스 CLI 실행 결과 (`artifacts/t12/summary.json`, `artifacts/t12/REPORT.md`)**:
+
+| 데이터셋 | 경로 (`provider`) | 1 정지 (`alpha>2` / `mouth>5`) | 2 얼굴-목 `holes` | 3 눈 누출 (화면/기하/틈) | 4 머리카락 `holes` | 5 이중 선화 (교차/평행) | 6 원본감 ΔE00 (정답 / 홀드아웃) | `PARAM_DEFS` | 자동 게이트 상태 |
+| --- | --- | --- | ---: | --- | ---: | --- | --- | :---: | --- |
+| `himikan-truth` | `layers` (21) | 0 / 0 (`passed`) | 29 | 0 / 65 / 18 | 768 | 0 / 0 | 미측정 | 유지 | `defects_found` |
+| `st-himikan` | `layers` (16, V2 raw) | 0 / 0 (`passed`) | **0** | 37 / 37 / 1,431 | 474 | 0 / 0 | 미측정 | 유지 | `defects_found` |
+| `st-sutteang` | `layers` (17, V2 raw) | 25 / 0 | 21 | 55 / 55 / 0 | 1,940 | 0 / 0 | 미측정 | 유지 | `defects_found` |
+| `default-himikan` | `mobilesam-vit-t+landmark-partition-v1` | 0 / 17 | **0** | 549 / 909 / 177 | 83 | 0 / 0 | **4.74 / 9.93** (끊김 10) | 유지 | `defects_found` |
+| `default-ritteang` | `mobilesam-vit-t+landmark-partition-v1` | 0 / 403 | 27 | 2,627 / 3,594 / 0 | 10,045 | 0 / 0 | — / **8.97** (끊김 12) | 유지 | `defects_found` |
+| `default-sutteang` | `mobilesam-vit-t+landmark-partition-v1` | 1 / 401 | **0** | 549 / 876 / 171 | 981 | 0 / 0 | — / **10.00** (끊김 13) | 유지 | `defects_found` |
+
+- **잔여 결함·수치 해석 (숨기지 않고 기록)**:
+  - `himikan-truth`: 정지 합성(`b4_rest_check.py`: `alphaMax=0`, `dE00Mean=0.0311`, `dE00Gt5=98` 전부 홍채→흰자 클리핑)과 입 벌림, 교차 이중 선화(0/0)는 통과. B2·B4에서 남았던 `clothes > neck` 동일 칼라 띠(29 holes), 머리카락 외곽 이음새(768 holes, 노출 `25,100px`), 부분 깜빡임 눈 틈(`gapExcessPxTotal=18`)과 `--from-layers` 모드 원본감 미측정(`fidelity_missing`)이 자동 게이트에 그대로 집계되었다.
+  - `st-himikan` · `st-sutteang`: B5 앱 PSD 열기 보정 전의 V2 raw 레이어 디렉터리 입력이므로 별도 흰자 부재(`st-himikan` `gap=1,431`) 및 눈 흰자/홍채 깊이 순서 역전(`st-sutteang`)·짧은 머리카락 언더랩 잔여가 그대로 보고되었다.
+  - `default-*`: 단일 이미지 자동 분리 경로에서는 `effective_composite`(입안 불투명도 1)를 정지 기준선으로 비교해 닫힌 입 페이드 차이(`mouthRgbGt5Px` 17/403/401)와 자동 세그멘테이션 눈·머리카락 이음새 결함이 남으며, `PARAM_DEFS`(고개 ±30°, 몸통 ±10°, 눈·입 `0..1`) 범위 축소는 전 데이터셋에서 없다.
+- **미검증 항목 (사람 확인 필요)**:
+  - 원화별 모션 렌더 사람 육안 판정
+  - Windows Tauri WebView2 데스크톱 앱 실화면 동작 및 60초 연속 재생 성능(`p95 ≤ 33ms`)
+  - 실제 Live2D Cubism Editor `.psd` 가져오기
+  - B7(단일 이미지 자동 분리 T9·T10·T15 경로 제거 vs `실험` 메뉴 격리) 사용자 결정 대기
