@@ -32,6 +32,7 @@ export interface RenderScratch {
   iris: HTMLCanvasElement;
   meshCanvas?: HTMLCanvasElement;
   gl?: GlMeshCompositor | null;
+  glAttempted?: boolean;
 }
 
 export function createRenderScratch(
@@ -43,6 +44,7 @@ export function createRenderScratch(
     scleraTargets: new Map(),
     iris: canvas(w, h),
     gl: enableGpu ? GlMeshCompositor.create(w, h) : null,
+    glAttempted: enableGpu,
   };
 }
 
@@ -61,7 +63,8 @@ export function ensureRenderScratch(
     scratch.scleraTargets.clear();
     scratch.gl?.resize(w, h);
   }
-  if (enableGpu && scratch.gl === undefined) {
+  if (enableGpu && !scratch.gl && !scratch.glAttempted) {
+    scratch.glAttempted = true;
     scratch.gl = GlMeshCompositor.create(w, h);
   }
   return scratch;
@@ -576,8 +579,26 @@ interface ResolvedRenderLayer {
   isBasePart: boolean;
 }
 
-const hasHiddenArea = (part: Pick<Part, "fillMask">) =>
-  Boolean(part.fillMask?.some((v) => v > 0));
+const hiddenAreaCache = new WeakMap<
+  Pick<Part, "fillMask">,
+  { fillMask: Uint8Array; result: boolean }
+>();
+
+const hasHiddenArea = (part: Pick<Part, "fillMask">): boolean => {
+  const fm = part.fillMask;
+  if (!fm || fm.length === 0) return false;
+  const cached = hiddenAreaCache.get(part);
+  if (cached && cached.fillMask === fm) return cached.result;
+  let result = false;
+  for (let i = 0; i < fm.length; i++) {
+    if (fm[i] > 0) {
+      result = true;
+      break;
+    }
+  }
+  hiddenAreaCache.set(part, { fillMask: fm, result });
+  return result;
+};
 
 /**
  * T10 clipping rule (mirrors Rust `rig::exposure::default_clip_targets`): an iris layer

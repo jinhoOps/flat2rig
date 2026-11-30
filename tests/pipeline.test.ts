@@ -88,10 +88,13 @@ import {
   buildAllPartMeshes,
   buildAllPartTextures,
   buildProjectSubstituteTextures,
+  createRenderScratch,
+  ensureRenderScratch,
   renderCharacterFrame,
   renderDeterministicSnapshot,
   resolveClippingTargets,
 } from "../src/rig/render";
+import { GlMeshCompositor } from "../src/rig/glRenderer";
 import { synthesizeShapeAssetsForProject } from "../src/rig/shapes";
 
 function flattenPsdLayers<T extends { children?: T[] }>(layers?: T[]): T[] {
@@ -2750,6 +2753,36 @@ describe("B2 hair_body seam coupling parity", () => {
       for (let i = 0; i < 4; i++) {
         expect(Math.abs(got[i] - want[i])).toBeLessThan(1e-6);
       }
+    }
+  });
+
+  it("initializes WebGL compositor on enableGpu transition from false to true without retrying failures", () => {
+    const fakeGl = { resize: vi.fn(), dispose: vi.fn() } as unknown as GlMeshCompositor;
+    const spy = vi
+      .spyOn(GlMeshCompositor, "create")
+      .mockReturnValueOnce(fakeGl)
+      .mockReturnValue(null);
+    try {
+      const scratch = createRenderScratch(16, 16, false);
+      expect(scratch.gl).toBeNull();
+      expect(scratch.glAttempted).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(0);
+
+      ensureRenderScratch(scratch, 16, 16, true);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith(16, 16);
+      expect(scratch.glAttempted).toBe(true);
+      expect(scratch.gl).toBe(fakeGl);
+
+      // When WebGL creation is unavailable (returns null), subsequent frames do not retry create()
+      const unavailable = createRenderScratch(16, 16, false);
+      ensureRenderScratch(unavailable, 16, 16, true);
+      ensureRenderScratch(unavailable, 16, 16, true);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(unavailable.glAttempted).toBe(true);
+      expect(unavailable.gl).toBeNull();
+    } finally {
+      spy.mockRestore();
     }
   });
 });
