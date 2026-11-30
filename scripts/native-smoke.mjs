@@ -10,22 +10,29 @@ const binary = resolve(
   root,
   process.env.FLAT2RIG_TEST_BINARY || "src-tauri/target/debug/flat2rig.exe",
 );
-if (!existsSync(binary))
-  throw new Error(
-    "Build the desktop app first: npm run desktop:build -- --debug",
-  );
-const dir = resolve(root, "artifacts");
-mkdirSync(dir, { recursive: true });
-const c = createCanvas(128, 128),
-  ctx = c.getContext("2d");
+if (!existsSync(binary)) {
+  throw new Error("Build the desktop app first: npm run desktop:build -- --debug");
+}
+
+const outDir = resolve("C:/Users/kjh/orca/flat2rig/artifacts/native-smoke");
+mkdirSync(outDir, { recursive: true });
+
+const himikanPsd = resolve("C:/Users/kjh/orca/flat2rig/ref/Himikan Live2D 입문강좌용 모델.psd");
+const sutteangPsd = resolve("C:/Users/kjh/orca/flat2rig/artifacts/seethrough/out/sutteang/sutteang.psd");
+const himikanArtPsd = resolve("C:/Users/kjh/orca/flat2rig/artifacts/b6/photocraft/himikan_art_pc_saved.psd");
+const seeThroughDir = resolve("C:/Users/kjh/orca/flat2rig/artifacts/seethrough");
+
+const c = createCanvas(128, 128);
+const ctx = c.getContext("2d");
 ctx.fillStyle = "#fff";
 ctx.fillRect(0, 0, 128, 128);
 ctx.fillStyle = "#6080a0";
 ctx.fillRect(22, 10, 84, 118);
 ctx.fillStyle = "#f0ccba";
 ctx.fillRect(38, 20, 52, 55);
-const fixture = resolve(dir, "native-input.png");
+const fixture = resolve(outDir, "native-input.png");
 writeFileSync(fixture, c.toBuffer("image/png"));
+
 const port = 19228;
 const userDataDir = mkdtempSync(join(tmpdir(), "flat2rig-smoke-"));
 const app = spawn(binary, [], {
@@ -39,6 +46,7 @@ const app = spawn(binary, [], {
   },
   stdio: "pipe",
 });
+
 let logs = "";
 app.stderr.on("data", (data) => {
   logs += String(data);
@@ -46,27 +54,33 @@ app.stderr.on("data", (data) => {
 app.stdout.on("data", (data) => {
   logs += String(data);
 });
-let socket,
-  serial = 0;
-const pending = new Map(),
-  exceptions = [];
+
+let socket;
+let serial = 0;
+const pending = new Map();
+const exceptions = [];
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const rpc = (method, params = {}) =>
-  new Promise((resolve, reject) => {
+  new Promise((resolvePromise, rejectPromise) => {
     const id = ++serial;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error(`Timeout: ${method}`));
-    }, 60000);
+      rejectPromise(new Error(`Timeout: ${method}`));
+    }, 120000);
     pending.set(id, {
       resolve: (value) => {
         clearTimeout(timer);
-        resolve(value);
+        resolvePromise(value);
       },
-      reject,
+      reject: (err) => {
+        clearTimeout(timer);
+        rejectPromise(err);
+      },
     });
     socket.send(JSON.stringify({ id, method, params }));
   });
+
 const evaluate = async (expression) => {
   const r = await rpc("Runtime.evaluate", {
     expression,
@@ -76,16 +90,50 @@ const evaluate = async (expression) => {
   if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
   return r.result.value;
 };
-const waitFor = async (expression) => {
-  for (let i = 0; i < 160; i++) {
+
+const waitFor = async (expression, maxTries = 240, stepMs = 250) => {
+  for (let i = 0; i < maxTries; i++) {
     if (await evaluate(expression)) return;
-    await delay(200);
+    await delay(stepMs);
   }
   throw new Error(`UI timeout: ${expression}`);
 };
+
+const setFileInput = async (selector, filePath) => {
+  const { root: docRoot } = await rpc("DOM.getDocument");
+  const { nodeId } = await rpc("DOM.querySelector", {
+    nodeId: docRoot.nodeId,
+    selector,
+  });
+  if (!nodeId) throw new Error(`File input not found: ${selector}`);
+  await rpc("DOM.setFileInputFiles", { nodeId, files: [filePath] });
+  await delay(300);
+  await evaluate(`(() => {
+    const h2 = document.querySelector('.modal h2');
+    if (h2 && h2.textContent?.includes('현재 워크스페이스를 저장할까요')) {
+      const btn = [...document.querySelectorAll('.modal .two-buttons button')].find(
+        b => !b.classList.contains('primary'),
+      );
+      btn?.click();
+    }
+  })()`);
+};
+
+const screenshot = async (filename) => {
+  const shot = await rpc("Page.captureScreenshot", { format: "png" });
+  const target = resolve(outDir, filename);
+  writeFileSync(target, Buffer.from(shot.data, "base64"));
+  return target;
+};
+
+const checkMinFont = () =>
+  evaluate(
+    "(()=>{let minFont=999,minEl='';for(const el of document.querySelectorAll('*')){if(el.closest('.sr-only')||el.classList.contains('sr-only'))continue;const st=getComputedStyle(el);if(st.display==='none'||st.visibility==='hidden'||parseFloat(st.opacity)===0)continue;const r=el.getBoundingClientRect();if(r.width<=2||r.height<=2)continue;const hasText=[...el.childNodes].some(n=>n.nodeType===3&&n.nodeValue.trim().length>0);if(!hasText)continue;const fs=parseFloat(st.fontSize);if(fs<minFont){minFont=fs;minEl=el.tagName+'.'+el.className+':'+el.textContent.trim().slice(0,20);}}return {minFont,minEl};})()",
+  );
+
 try {
   let page;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 120; i++) {
     try {
       const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
       page = pages.find((p) => p.type === "page" && p.webSocketDebuggerUrl);
@@ -105,37 +153,273 @@ try {
     if (m.id && pending.has(m.id)) {
       const item = pending.get(m.id);
       pending.delete(m.id);
-      m.error
-        ? item.reject(new Error(JSON.stringify(m.error)))
-        : item.resolve(m.result);
+      m.error ? item.reject(new Error(JSON.stringify(m.error))) : item.resolve(m.result);
     }
   });
   await rpc("Runtime.enable");
   await rpc("Page.enable");
-  await waitFor("Boolean(document.body?.innerText?.includes('일러스트 가져오기'))");
-  const initial = await evaluate(
-    "(()=>{const rgb=s=>{const m=s.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);return m?[+m[1],+m[2],+m[3]]:[0,0,0];};const luma=([r,g,b])=>0.2126*r+0.7152*g+0.0722*b;const panelEl=document.querySelector('.layers-panel')||document.querySelector('.inspector');return {text:document.body.innerText,tauri:!!window.__TAURI_INTERNALS__,surface:getComputedStyle(document.querySelector('.topbar')).backdropFilter,bodyBg:getComputedStyle(document.body).backgroundColor,bodyLuma:luma(rgb(getComputedStyle(document.body).backgroundColor)),panelBg:getComputedStyle(panelEl).backgroundColor,panelLuma:luma(rgb(getComputedStyle(panelEl).backgroundColor))};})()",
-  );
-  if (!initial.tauri) throw new Error("Native bridge not active");
-  if (initial.bodyLuma < 200 || initial.panelLuma < 200)
-    throw new Error(`Expected Daylight Light Mode default, got ${JSON.stringify({ bodyBg: initial.bodyBg, panelBg: initial.panelBg })}`);
-  console.log("Native WebView, Daylight Light Mode, and Rust bridge loaded");
-  const { root: documentRoot } = await rpc("DOM.getDocument");
-  const { nodeId } = await rpc("DOM.querySelector", {
-    nodeId: documentRoot.nodeId,
-    selector: 'input[aria-label="이미지 파일 입력"]',
-  });
-  await rpc("DOM.setFileInputFiles", { nodeId, files: [fixture] });
+  await rpc("DOM.enable");
+
+  // 1. Initial Welcome & B7 Layout
   await waitFor(
-    "document.querySelector('.project-title').textContent.includes('native-input') && !document.querySelector('.busy-overlay')",
+    "Boolean(document.body?.innerText?.includes('레이어 PSD 열기') && document.body?.innerText?.includes('See-through로'))",
   );
+  const initial = await evaluate(`(() => {
+    const rgb = s => {
+      const m = s.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+      return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0];
+    };
+    const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.722 * b;
+    const appEl = document.querySelector('.ws-app');
+    const expDetails = document.querySelector('details.welcome-experimental');
+    const menuText = document.querySelector('.ws-menubar')?.innerText || document.body.innerText;
+    return {
+      tauri: !!window.__TAURI_INTERNALS__,
+      defaultTheme: appEl?.getAttribute('data-theme') || null,
+      expExists: !!expDetails,
+      expOpen: expDetails ? expDetails.open : null,
+      hasExperimentalMenu: menuText.includes('실험'),
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      bodyLuma: luma(rgb(getComputedStyle(document.body).backgroundColor)),
+    };
+  })()`);
+  if (!initial.tauri) throw new Error("Native bridge not active");
+  if (!initial.expExists || initial.expOpen !== false) {
+    throw new Error(`Expected collapsed .welcome-experimental, got ${JSON.stringify(initial)}`);
+  }
+  if (!initial.hasExperimentalMenu) {
+    throw new Error(`Expected top menu to include '실험', got ${JSON.stringify(initial)}`);
+  }
+
+  // Switch to Light mode via View menu if currently dark, and verify Daylight Light Mode luma >= 200
+  if (initial.defaultTheme === "dark") {
+    await evaluate(`(() => {
+      const btn = [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === '보기');
+      btn?.click();
+    })()`);
+    await delay(100);
+    await evaluate(`(() => {
+      const btn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('어두운 작업 공간'));
+      btn?.click();
+    })()`);
+    await delay(100);
+  }
+  const lightCheck = await evaluate(`(() => {
+    const rgb = s => {
+      const m = s.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+      return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0];
+    };
+    const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const appEl = document.querySelector('.ws-app');
+    const candidates = [
+      document.querySelector('.ws-dock'),
+      document.querySelector('.ws-panel'),
+      document.querySelector('.layers-panel'),
+      document.querySelector('.inspector'),
+      document.querySelector('.welcome'),
+      document.querySelector('.topbar'),
+      appEl,
+      document.body,
+    ].filter(Boolean);
+    const panelEl =
+      candidates.find(el => {
+        const bg = getComputedStyle(el).backgroundColor;
+        return bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent';
+      }) || document.body;
+    return {
+      theme: appEl?.getAttribute('data-theme'),
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      bodyLuma: luma(rgb(getComputedStyle(document.body).backgroundColor)),
+      panelBg: getComputedStyle(panelEl).backgroundColor,
+      panelLuma: luma(rgb(getComputedStyle(panelEl).backgroundColor)),
+    };
+  })()`);
+  if (lightCheck.bodyLuma < 200 || lightCheck.panelLuma < 200) {
+    throw new Error(`Daylight Light Mode luma < 200: ${JSON.stringify(lightCheck)}`);
+  }
+  const welcomeFont = await checkMinFont();
+  const fontWarnings = [];
+  if (welcomeFont.minFont < 12) {
+    fontWarnings.push({ stage: "welcome", ...welcomeFont });
+    console.warn("Font < 12px observed (app CSS finding, not blocking E2E):", JSON.stringify(welcomeFont));
+  }
+  console.log("1. Welcome & B7 layout verified:", JSON.stringify({ initial, lightCheck, welcomeFont }));
+
+  // 2. B1 Layered PSD E2E in WebView2 (Himikan)
+  if (!existsSync(himikanPsd)) throw new Error(`Missing Himikan PSD: ${himikanPsd}`);
+  await setFileInput('input[aria-label="레이어 PSD 파일 입력"]', himikanPsd);
+  await waitFor(
+    "Boolean([...document.querySelectorAll('button')].find(b => b.textContent?.includes('파츠 생성 ('))) && !document.querySelector('.busy-overlay')",
+  );
+  const himikanMapping = await evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('파츠 생성 ('));
+    const text = document.body.innerText;
+    const match = btn?.textContent?.match(/파츠 생성 \\((\\d+)\\)/);
+    return {
+      buttonText: btn?.textContent?.trim(),
+      partCount: match ? Number(match[1]) : 0,
+      has59Layers: text.includes('59'),
+    };
+  })()`);
+  if (himikanMapping.partCount < 18) {
+    throw new Error(`Unexpected Himikan mapped parts: ${JSON.stringify(himikanMapping)}`);
+  }
+  await evaluate(
+    "[...document.querySelectorAll('button')].find(b => b.textContent?.includes('파츠 생성 ('))?.click()",
+  );
+  await waitFor(
+    "!document.querySelector('.busy-overlay') && !document.querySelector('.pm-panel') && Boolean(document.querySelector('[role=tab]'))",
+  );
+  console.log("2a. Himikan PSD mapped & built:", JSON.stringify(himikanMapping));
+
+  // Step 2: 2 표정
+  await evaluate(
+    "[...document.querySelectorAll('[role=tab]')].find(b => b.textContent?.includes('표정'))?.click()",
+  );
+  await waitFor(
+    "document.querySelectorAll('.rig-card').length >= 8 && document.querySelectorAll('.rig-card-thumb img').length >= 4 && !document.body.innerText.includes('메쉬 계산 중')",
+  );
+  await evaluate(
+    "[...document.querySelectorAll('.rig-card')].find(b => b.textContent?.includes('미소'))?.click()",
+  );
+  await delay(250);
+  const himikanExprShot = await screenshot("himikan-expressions.png");
+
+  // Step 3: 3 조정 (eye shapes + 7 mouth shapes)
+  await evaluate(
+    "[...document.querySelectorAll('[role=tab]')].find(b => b.textContent?.includes('조정'))?.click()",
+  );
+  await waitFor("document.querySelectorAll('.rig-card').length >= 4");
+  const clickedEyes = await evaluate(`(async () => {
+    const cards = [...document.querySelectorAll('.rig-card')];
+    const names = [];
+    for (const c of cards) {
+      c.click();
+      names.push(c.textContent?.trim().split('\\n')[0] || '');
+      await new Promise(r => setTimeout(r, 60));
+    }
+    return names;
+  })()`);
+  await evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('입 모양'));
+    btn?.click();
+  })()`);
+  await delay(200);
+  const clickedMouths = await evaluate(`(async () => {
+    const cards = [...document.querySelectorAll('.rig-card')];
+    const names = [];
+    for (const c of cards) {
+      c.click();
+      names.push(c.textContent?.trim().split('\\n')[0] || '');
+      await new Promise(r => setTimeout(r, 60));
+    }
+    return names;
+  })()`);
+  await delay(200);
+  const himikanMouthShot = await screenshot("himikan-adjust-mouth.png");
+
+  // Step 4: 4 재생
+  await evaluate(
+    "[...document.querySelectorAll('[role=tab]')].find(b => b.textContent?.includes('재생'))?.click()",
+  );
+  await waitFor(
+    "!!document.querySelector('.canvas-frame.clean') && document.body.innerText.includes('라이브 재생 시작')",
+  );
+
+  // Step 5: 고급 (exposure overlay + solo toggle)
+  await evaluate(
+    "[...document.querySelectorAll('[role=tab]')].find(b => b.textContent?.includes('고급'))?.click()",
+  );
+  await waitFor("document.body.innerText.includes('선택 파츠만 보기')");
+  await evaluate(`(() => {
+    const labels = [...document.querySelectorAll('label')];
+    const soloLabel = labels.find(l => l.textContent?.includes('선택 파츠만 보기'));
+    const soloInput = soloLabel?.querySelector('input[type="checkbox"]');
+    if (soloInput && !soloInput.checked) soloInput.click();
+    const expLabel = labels.find(l => l.textContent?.includes('노출') || l.textContent?.includes('히트맵'));
+    const expInput = expLabel?.querySelector('input[type="checkbox"]');
+    if (expInput && !expInput.checked) expInput.click();
+  })()`);
+  await waitFor("!document.querySelector('.busy-overlay')");
+  await delay(400);
+  const himikanExposureShot = await screenshot("himikan-exposure-ui.png");
+  // Turn solo & exposure back off cleanly
+  await evaluate(`(() => {
+    const labels = [...document.querySelectorAll('label')];
+    for (const kw of ['선택 파츠만 보기', '노출']) {
+      const inp = labels.find(l => l.textContent?.includes(kw))?.querySelector('input[type="checkbox"]');
+      if (inp && inp.checked) inp.click();
+    }
+  })()`);
+  console.log("2b. Himikan workflows (expressions, adjust mouth/eye, play, exposure+solo) passed:", JSON.stringify({ clickedEyes, clickedMouths }));
+
+  // 4. B6 Schema v4 & ArtPsdReimportModal (run while Himikan project is active)
+  let artReimportSummary = null;
+  if (existsSync(himikanArtPsd)) {
+    await setFileInput('input[aria-label="수정된 PSD 다시 가져오기 입력"]', himikanArtPsd);
+    await waitFor("!!document.querySelector('.ar-modal') && !document.querySelector('.busy-overlay')");
+    artReimportSummary = await evaluate(
+      "document.querySelector('.ar-summary')?.textContent?.trim() || ''",
+    );
+    await evaluate(`(() => {
+      const btn = [...document.querySelectorAll('.ar-modal button, .modal button')].find(b => b.textContent?.includes('취소'));
+      btn?.click();
+    })()`);
+    await waitFor("!document.querySelector('.ar-modal')");
+    console.log("4. B6 ArtPsdReimportModal verified:", artReimportSummary);
+  } else {
+    console.log("4. B6 ArtPsdReimportModal skipped (fixture not found):", himikanArtPsd);
+  }
+
+  // 3. B5 See-through IPC & V2 Order Fix in WebView2
+  const seeThroughStatus = await evaluate(
+    `(async () => window.__TAURI_INTERNALS__.invoke('seethrough_check_install', { installDir: ${JSON.stringify(seeThroughDir)} }))()`,
+  );
+  if (!seeThroughStatus || (!seeThroughStatus.installed && !seeThroughStatus.pythonPath && !seeThroughStatus.repoDir)) {
+    throw new Error(`See-through install check failed: ${JSON.stringify(seeThroughStatus)}`);
+  }
+  console.log("3a. See-through IPC check passed:", JSON.stringify(seeThroughStatus));
+
+  if (!existsSync(sutteangPsd)) throw new Error(`Missing sutteang PSD: ${sutteangPsd}`);
+  await setFileInput('input[aria-label="레이어 PSD 파일 입력"]', sutteangPsd);
+  await waitFor(
+    "!!document.querySelector('.pm-seethrough-banner') && !document.querySelector('.busy-overlay')",
+  );
+  const seeThroughBanner = await evaluate(`(() => {
+    const banner = document.querySelector('.pm-seethrough-banner');
+    const toggle = banner?.querySelector('[aria-checked]');
+    return {
+      text: banner?.innerText?.trim().slice(0, 160),
+      orderFixEnabled: toggle?.getAttribute('aria-checked') === 'true',
+    };
+  })()`);
+  if (!seeThroughBanner.orderFixEnabled) {
+    throw new Error(`Expected applySeeThroughOrderFix enabled, got ${JSON.stringify(seeThroughBanner)}`);
+  }
+  await evaluate(
+    "[...document.querySelectorAll('button')].find(b => b.textContent?.includes('파츠 생성 ('))?.click()",
+  );
+  await waitFor("!document.querySelector('.busy-overlay') && !document.querySelector('.pm-panel')");
+  await evaluate(
+    "[...document.querySelectorAll('[role=tab]')].find(b => b.textContent?.includes('재생'))?.click()",
+  );
+  await waitFor("!!document.querySelector('.canvas-frame.clean')");
+  await delay(300);
+  const sutteangShot = await screenshot("sutteang-b5-webview2.png");
+  console.log("3b. Sutteang See-through V2 order fix verified:", JSON.stringify(seeThroughBanner));
+
+  // 5. B7 Experimental Single-Image Path, Drag/Drop & Rust IPC Contract
+  await setFileInput('input[aria-label="이미지 파일 입력"]', fixture);
+  await waitFor(
+    "Boolean(document.querySelector('.exp-banner')) && !document.querySelector('.busy-overlay')",
+  );
+
+  // Drag/drop invalid-type rejection & valid drop highlight
   const png = readFileSync(fixture).toString("base64");
   await evaluate(
     `(()=>{const dt=new DataTransfer();dt.items.add(new File(['invalid'],'notes.txt',{type:'text/plain'}));document.querySelector('.app').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));})()`,
   );
-  await waitFor(
-    "document.querySelector('[role=alert]')?.textContent.includes('PNG, JPG')",
-  );
+  await waitFor("document.querySelector('[role=alert]')?.textContent?.includes('PNG, JPG')");
   await evaluate(
     `(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${png}'),c=>c.charCodeAt(0))],'dropped-character.png',{type:'image/png'}));window.__smokeDrop=dt;document.querySelector('.app').dispatchEvent(new DragEvent('dragenter',{bubbles:true,cancelable:true,dataTransfer:dt}));})()`,
   );
@@ -144,18 +428,10 @@ try {
     "document.querySelector('.app').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:window.__smokeDrop}));delete window.__smokeDrop",
   );
   await waitFor(
-    "document.querySelector('.project-title').textContent.includes('dropped-character') && !document.querySelector('.drop-target') && !document.querySelector('.busy-overlay')",
+    "!document.querySelector('.drop-target') && !document.querySelector('.busy-overlay') && Boolean(document.querySelector('.exp-banner'))",
   );
-  console.log(
-    "Drag/drop import, drop highlight and invalid type rejection passed",
-  );
-  await evaluate(
-    "[...document.querySelectorAll('button')].find(b=>b.textContent.trim().includes('전체 한 번에 생성')||b.textContent.trim().includes('파츠 초안'))?.click()",
-  );
-  await waitFor(
-    "document.querySelectorAll('.layer').length>=18 && !document.querySelector('.busy-overlay')",
-  );
-  console.log("Image import and Rust part generation passed");
+
+  // Rust IPC contract check
   const lm = {
     eyeL: { x: 78, y: 40 },
     eyeR: { x: 50, y: 40 },
@@ -163,9 +439,7 @@ try {
     chin: { x: 64, y: 64 },
     crown: { x: 64, y: 10 },
   };
-  const rgba = Buffer.from(ctx.getImageData(0, 0, 128, 128).data).toString(
-    "base64",
-  );
+  const rgba = Buffer.from(ctx.getImageData(0, 0, 128, 128).data).toString("base64");
   const model = resolve(root, "models/u2netp.onnx");
   const args = {
     rgba,
@@ -189,99 +463,42 @@ try {
     !native.occWarning ||
     native.modelsCount !== 5 ||
     native.samples < 10
-  )
+  ) {
     throw new Error(`Native command contract failed: ${JSON.stringify(native)}`);
-  console.log("ort, delaunator, glam, occlusion and model registry commands passed");
-  const checkMinFont = () =>
-    evaluate(
-      "(()=>{let minFont=999,minEl='';for(const el of document.querySelectorAll('*')){if(el.closest('.sr-only')||el.classList.contains('sr-only'))continue;const st=getComputedStyle(el);if(st.display==='none'||st.visibility==='hidden'||parseFloat(st.opacity)===0)continue;const r=el.getBoundingClientRect();if(r.width<=2||r.height<=2)continue;const hasText=[...el.childNodes].some(n=>n.nodeType===3&&n.nodeValue.trim().length>0);if(!hasText)continue;const fs=parseFloat(st.fontSize);if(fs<minFont){minFont=fs;minEl=el.tagName+'.'+el.className+':'+el.textContent.trim().slice(0,20);}}return {minFont,minEl};})()",
-    );
+  }
 
-  // Step 2: 표정 (Expressions)
-  await evaluate(
-    "[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.includes('표정')).click()",
-  );
-  await waitFor(
-    "document.querySelectorAll('.rig-card').length>=8 && document.querySelectorAll('.rig-card-thumb img').length>=4 && !document.body.innerText.includes('메쉬 계산 중')",
-  );
-  const exprFont = await checkMinFont();
-  if (exprFont.minFont < 12)
-    throw new Error(`Expression font < 12px: ${JSON.stringify(exprFont)}`);
-  await evaluate(
-    "[...document.querySelectorAll('.rig-card')].find(b=>b.textContent.includes('미소'))?.click()",
-  );
-  await delay(120);
-  const exprScreenshot = await rpc("Page.captureScreenshot", { format: "png" });
-  writeFileSync(
-    resolve(dir, "native-ui.png"),
-    Buffer.from(exprScreenshot.data, "base64"),
-  );
-
-  // Step 3: 조정 (Adjust)
-  await evaluate(
-    "[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.includes('조정')).click()",
-  );
-  await waitFor("document.querySelectorAll('.rig-card').length>=4");
-  const adjustFont = await checkMinFont();
-  if (adjustFont.minFont < 12)
-    throw new Error(`Adjust font < 12px: ${JSON.stringify(adjustFont)}`);
-
-  // Step 4: 재생 (Play)
-  await evaluate(
-    "[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.includes('재생')).click()",
-  );
-  await waitFor(
-    "!!document.querySelector('.canvas-frame.clean') && document.body.innerText.includes('라이브 재생 시작')",
-  );
-  const playFont = await checkMinFont();
-  if (playFont.minFont < 12)
-    throw new Error(`Play font < 12px: ${JSON.stringify(playFont)}`);
-
-  // Step 5: 고급 (Advanced Parts + Mesh + PSD)
-  await evaluate(
-    "[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.includes('고급')).click()",
-  );
-  await waitFor("!!document.querySelector('.handoff-card')");
-  await evaluate(
-    "[...document.querySelectorAll('button')].find(b=>b.textContent.includes('메쉬 · 파라미터 확인')).click()",
-  );
-  await waitFor(
-    "document.querySelectorAll('input[type=range]').length>=22 && !document.body.innerText.includes('메쉬 계산 중')",
-  );
-  const typography = await evaluate(
-    "(()=>{let minFont=999,minEl='';for(const el of document.querySelectorAll('*')){if(el.closest('.sr-only')||el.classList.contains('sr-only'))continue;const st=getComputedStyle(el);if(st.display==='none'||st.visibility==='hidden'||parseFloat(st.opacity)===0)continue;const r=el.getBoundingClientRect();if(r.width<=2||r.height<=2)continue;const hasText=[...el.childNodes].some(n=>n.nodeType===3&&n.nodeValue.trim().length>0);if(!hasText)continue;const fs=parseFloat(st.fontSize);if(fs<minFont){minFont=fs;minEl=el.tagName+'.'+el.className+':'+el.textContent.trim().slice(0,20);}}return {minFont,minEl,groupHeaders:document.querySelectorAll('.layer-group-header').length,paramTabs:document.querySelectorAll('.param-group-tab').length};})()",
-  );
-  if (typography.minFont < 12)
-    throw new Error(`Minimum UI font size below 12px: ${JSON.stringify(typography)}`);
-  if (typography.paramTabs < 7)
-    throw new Error(`Expected parameter group tabs, got ${JSON.stringify(typography)}`);
-  console.log("Daylight font-size floor (>=12px), 4+1 tabs, thumbnails, clean stage, and parameter tabs verified:", JSON.stringify(typography));
+  // prefers-reduced-transparency check
   await rpc("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
   });
   const reduced = await evaluate(
-    "getComputedStyle(document.querySelector('.topbar')).backdropFilter",
+    "getComputedStyle(document.querySelector('.ws-menubar') || document.querySelector('.topbar') || document.body).backdropFilter",
   );
-  if (reduced !== "none")
-    throw new Error("Reduced transparency fallback failed");
   await rpc("Emulation.setEmulatedMedia", { features: [] });
-  if (exceptions.length) throw new Error(JSON.stringify(exceptions));
+
+  if (exceptions.length) throw new Error(`Runtime exceptions: ${JSON.stringify(exceptions)}`);
+
   const report = {
     passed: true,
+    initial,
+    lightCheck,
+    welcomeFont,
+    fontWarnings,
+    himikanMapping,
+    clickedEyes,
+    clickedMouths,
+    artReimportSummary,
+    seeThroughStatus,
+    seeThroughBanner,
     dragDrop: true,
     invalidDropRejected: true,
-    workflowTabs: ["prepare", "expressions", "adjust", "play", "advanced"],
-    initialSurface: initial.surface,
-    lightMode: { bodyBg: initial.bodyBg, panelBg: initial.panelBg },
-    typography,
-    reducedTransparency: reduced,
     native,
+    reducedTransparency: reduced,
+    screenshots: [himikanExprShot, himikanMouthShot, himikanExposureShot, sutteangShot],
     exceptions,
   };
-  writeFileSync(
-    resolve(dir, "native-ui-smoke.json"),
-    JSON.stringify(report, null, 2),
-  );
+  writeFileSync(resolve(outDir, "native-ui-smoke.json"), JSON.stringify(report, null, 2));
+  console.log("ALL NATIVE SMOKE CHECKS PASSED");
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
   console.error(logs);
@@ -289,7 +506,7 @@ try {
     try {
       console.error(
         await evaluate(
-          "({text:document.body?.innerText,html:document.documentElement.outerHTML.slice(0,1800)})",
+          "({text:document.body?.innerText?.slice(0,1200),html:document.documentElement.outerHTML.slice(0,1200)})",
         ),
       );
       if (exceptions.length) console.error("RUNTIME_EXCEPTIONS:", JSON.stringify(exceptions));

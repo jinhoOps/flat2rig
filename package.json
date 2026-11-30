@@ -9,6 +9,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 1420",
     "test": "vitest run",
     "test:native": "node scripts/native-smoke.mjs",
+    "bench:native": "node scripts/native-bench.mjs",
     "tauri": "tauri",
     "desktop": "tauri dev",
     "desktop:build": "tauri build --no-bundle"
