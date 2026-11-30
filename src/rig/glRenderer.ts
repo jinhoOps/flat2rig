@@ -351,13 +351,13 @@ export class GlMeshCompositor {
     const gl = this.gl;
     if (gl.isContextLost()) return false;
     for (const spec of layers) {
-      if (spec.blendMode === "multiply") return false;
       if (spec.mesh && spec.posedPoints && spec.mesh.vertices.length > 65535) {
         return false;
       }
     }
 
     this.resize(width, height);
+    gl.colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
@@ -404,16 +404,39 @@ export class GlMeshCompositor {
         gl.uniform1f(this.uHasMaskLoc, 0);
       }
 
-      if (spec.blendMode === "additive") {
+      if (spec.blendMode === "multiply") {
+        // Exact W3C premultiplied multiply over non-overlapping ArtMesh triangles:
+        // Pass 1 (RGB only, preserve dst alpha): R1 = Rs*Rd + Rd*(1 - As)
+        gl.colorMask(true, true, true, false);
+        gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(this.uAlphaLoc, spec.alpha);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+        // Pass 2 (add Rs*(1 - Ad) to RGB, update A = As + Ad*(1 - As)):
+        gl.colorMask(true, true, true, true);
+        gl.blendFuncSeparate(
+          gl.ONE_MINUS_DST_ALPHA,
+          gl.ONE,
+          gl.ONE,
+          gl.ONE_MINUS_SRC_ALPHA,
+        );
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+      } else if (spec.blendMode === "additive") {
+        gl.colorMask(true, true, true, true);
         gl.blendFunc(gl.ONE, gl.ONE);
+        gl.uniform1f(this.uAlphaLoc, spec.alpha);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
       } else {
+        gl.colorMask(true, true, true, true);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(this.uAlphaLoc, spec.alpha);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
       }
-      gl.uniform1f(this.uAlphaLoc, spec.alpha);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
 
       if (clipActive && scleraSet.has(spec.id)) {
+        gl.colorMask(true, true, true, true);
         const fboEntry = this.getScleraFbo(spec.id, width, height);
         if (fboEntry) {
           gl.activeTexture(gl.TEXTURE1);

@@ -96,8 +96,30 @@ export default function Viewport(props: Props) {
   const partTextures = props.sharedTextures?.partTextures ?? localPartTextures;
   const subTextures = props.sharedTextures?.substituteTextures ?? localSubTextures;
   const source = props.sharedTextures?.sourceImage ?? localSource;
-  const [cursor, setCursor] = useState<Point | null>(null),
-    [frame, setFrame] = useState(0);
+  const [cursor, setCursor] = useState<Point | null>(null);
+  const liveTimeSecRef = useRef(0);
+  const liveRenderRef = useRef<{
+    project: Project;
+    parameters: Parameters;
+    activePartTextures: Map<string, HTMLCanvasElement>;
+    fallbackMeshes: Map<string, Mesh>;
+    subTextures: Map<string, SubstituteLayerTexture>;
+    source: HTMLImageElement | undefined;
+    original: boolean;
+    solo: boolean;
+    selected: string;
+    wire: boolean;
+    scale: number;
+    overrideShapeIds: Partial<Record<ShapeRegion, string>> | undefined;
+    overrideHandles: Partial<Record<ShapeRegion, Partial<ShapeHandleValues>>> | undefined;
+    tint: HTMLCanvasElement | null;
+    cursor: Point | null;
+    drawOverlays: (
+      ctx: CanvasRenderingContext2D,
+      activeTint: HTMLCanvasElement | null,
+      activeCursor: Point | null,
+    ) => void;
+  } | null>(null);
   const physics = useRef<HairPhysicsState>(createPhysicsState());
   const renderScratch = useRef<RenderScratch | undefined>(undefined);
   useEffect(
@@ -224,7 +246,7 @@ export default function Viewport(props: Props) {
   useEffect(() => {
     textureCache.current.clear();
     physics.current = createPhysicsState();
-    setFrame(0);
+    liveTimeSecRef.current = 0;
     setPanOffset({ x: 0, y: 0 });
     if (props.sharedTextures) return;
     let active = true;
@@ -356,16 +378,52 @@ export default function Viewport(props: Props) {
     if (!playing || !preview) {
       // Explicit physics & frame reset when paused, exited preview, or stopped
       physics.current = createPhysicsState();
-      setFrame(0);
+      liveTimeSecRef.current = 0;
       return;
     }
     let id = 0;
     const start = performance.now();
-    let last = 0;
     const tick = (time: number) => {
-      if (time - last > 32) {
-        setFrame((time - start) / 1000);
-        last = time;
+      const el = element.current;
+      const cur = liveRenderRef.current;
+      if (el && cur && !brushWork.current) {
+        const ctx = el.getContext("2d");
+        if (ctx) {
+          const timeSec = (time - start) / 1000;
+          liveTimeSecRef.current = timeSec;
+          const trElapsed = time - exprTransition.current.startedAt;
+          const evaluated = evaluateRigFrame({
+            project: cur.project,
+            timeSec,
+            playing: true,
+            previousExpressionId: exprTransition.current.prevId,
+            transitionElapsedMs: trElapsed,
+            userParameters: cur.parameters,
+            overrideShapeIds: cur.overrideShapeIds,
+            overrideHandles: cur.overrideHandles,
+            physicsState: physics.current,
+            deterministic: false,
+          });
+          physics.current = evaluated.nextPhysicsState;
+          renderScratch.current = renderCharacterFrame({
+            ctx,
+            project: cur.project,
+            evaluated,
+            partTextures: cur.activePartTextures,
+            meshes: cur.fallbackMeshes,
+            substituteTextures: cur.subTextures,
+            sourceImage: cur.source,
+            showOriginal: cur.original,
+            soloPartId: cur.solo ? cur.selected : undefined,
+            previewDeform: true,
+            wireframe: cur.wire,
+            selectedPartId: cur.selected,
+            scale: cur.scale,
+            scratch: renderScratch.current,
+            enableGpu: true,
+          });
+          cur.drawOverlays(ctx, cur.tint, cur.cursor);
+        }
       }
       id = requestAnimationFrame(tick);
     };
@@ -572,6 +630,25 @@ export default function Viewport(props: Props) {
   }, [preview, props.textureViewMode, p.parts, p.width, p.height, partTextures]);
   const activePartTextures = visibleOnlyTextures ?? partTextures;
 
+  liveRenderRef.current = {
+    project: p,
+    parameters,
+    activePartTextures,
+    fallbackMeshes,
+    subTextures,
+    source,
+    original: props.original,
+    solo: props.solo,
+    selected,
+    wire: props.wire,
+    scale,
+    overrideShapeIds: props.overrideShapeIds,
+    overrideHandles: props.overrideHandles,
+    tint,
+    cursor,
+    drawOverlays,
+  };
+
   useEffect(() => {
     const el = element.current;
     if (!el || brushWork.current) return;
@@ -581,7 +658,7 @@ export default function Viewport(props: Props) {
       : transitionElapsedMs;
     const evaluated = evaluateRigFrame({
       project: p,
-      timeSec: preview && playing ? frame : 0,
+      timeSec: preview && playing ? liveTimeSecRef.current : 0,
       playing: preview && playing,
       previousExpressionId: exprTransition.current.prevId,
       transitionElapsedMs: trElapsed,
@@ -635,7 +712,6 @@ export default function Viewport(props: Props) {
     tool,
     radius,
     meshes,
-    frame,
     transitionElapsedMs,
     cursor,
     scale,

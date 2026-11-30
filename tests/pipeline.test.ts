@@ -2703,4 +2703,53 @@ describe("B2 hair_body seam coupling parity", () => {
       ).toBeLessThan(1e-6);
     }
   });
+
+  it("matches exact W3C premultiplied multiply compositing with the 2-pass WebGL blend formula", () => {
+    // Pass 1 (RGB only, dst alpha preserved): R1 = Rs*Rd + Rd*(1 - As)
+    // Pass 2 (RGB + A): RGBout = Rs*(1 - Ad) + R1, Aout = As + Ad*(1 - As)
+    const twoPassPremultiply = (
+      src: [number, number, number, number],
+      dst: [number, number, number, number],
+    ) => {
+      const as = src[3];
+      const ad = dst[3];
+      const out: [number, number, number, number] = [0, 0, 0, 0];
+      for (let c = 0; c < 3; c++) {
+        const rs = src[c] * as;
+        const rd = dst[c] * ad;
+        const r1 = rs * rd + rd * (1 - as);
+        out[c] = rs * (1 - ad) + r1;
+      }
+      out[3] = as + ad * (1 - as);
+      return out;
+    };
+    const w3cMultiply = (
+      src: [number, number, number, number],
+      dst: [number, number, number, number],
+    ) => {
+      const as = src[3];
+      const ad = dst[3];
+      const out: [number, number, number, number] = [0, 0, 0, 0];
+      for (let c = 0; c < 3; c++) {
+        out[c] = as * (1 - ad) * src[c] + ad * (1 - as) * dst[c] + as * ad * src[c] * dst[c];
+      }
+      out[3] = as + ad * (1 - as);
+      return out;
+    };
+
+    const cases: [[number, number, number, number], [number, number, number, number]][] = [
+      [[0.95, 0.42, 0.45, 0.6], [0.99, 0.93, 0.9, 1.0]],
+      [[0.2, 0.5, 0.8, 0.35], [0.7, 0.4, 0.2, 0.75]],
+      [[0.9, 0.1, 0.3, 0.5], [0.0, 0.0, 0.0, 0.0]],
+      [[0.0, 0.0, 0.0, 0.0], [0.4, 0.6, 0.8, 0.9]],
+      [[1.0, 1.0, 1.0, 1.0], [0.3, 0.6, 0.9, 1.0]],
+    ];
+    for (const [s, d] of cases) {
+      const got = twoPassPremultiply(s, d);
+      const want = w3cMultiply(s, d);
+      for (let i = 0; i < 4; i++) {
+        expect(Math.abs(got[i] - want[i])).toBeLessThan(1e-6);
+      }
+    }
+  });
 });

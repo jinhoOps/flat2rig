@@ -67,7 +67,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--ink-muted, #747e8f);
-  font: 10px/1.4 var(--font-sans, "Segoe UI", sans-serif);
+  font: 12px/1.4 var(--font-sans, "Segoe UI", sans-serif);
 }
 .brand-loop .brand-motion-control:hover {
   color: var(--ink-primary, #161920);
