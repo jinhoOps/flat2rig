@@ -275,6 +275,46 @@ describe("B1 layered PSD — mapping suggestions", () => {
     expect(target(m, "/Front Hair")).toBe("hair_front");
   });
 
+  it("maps Japanese Live2D import conventions (Haru-style目玉/目hi/口上/口下/口差分/テール/生え際/脚/手/肩/インナー)", () => {
+    const bytes = psdBytes(200, 100, [
+      rect("脚R", 80, 75, 95, 98),
+      rect("脚L", 105, 75, 120, 98),
+      rect("テール ", 40, 10, 70, 80),
+      rect("インナー", 85, 65, 115, 85),
+      rect("肩A_R", 60, 60, 80, 75),
+      rect("手A_L", 130, 70, 145, 90),
+      rect("輪郭", 60, 15, 140, 70),
+      rect("照れ線L", 115, 50, 130, 55),
+      rect("口差分　開き", 95, 58, 105, 62),
+      rect("口下", 95, 61, 105, 64),
+      rect("口上", 95, 56, 105, 58),
+      rect("目玉L", 115, 39, 125, 49),
+      rect("目玉R", 75, 39, 85, 49),
+      rect("目hi上L", 118, 40, 122, 43),
+      rect("目hi下R", 78, 45, 82, 48),
+      rect("生え際R", 62, 15, 80, 35),
+      rect("生え際L", 120, 15, 138, 35),
+    ]);
+    const s = suggestMapping(parsePsd(bytes));
+    const m = s.mappings;
+    expect(target(m, "/脚R")).toBe("body");
+    expect(target(m, "/脚L")).toBe("body");
+    expect(target(m, "/テール")).toBe("hair_back");
+    expect(target(m, "/インナー")).toBe("clothes_inner");
+    expect(target(m, "/肩A_R")).toBe("clothes");
+    expect(target(m, "/手A_L")).toBe("hands");
+    expect(target(m, "/照れ線L")).toBe("face");
+    expect(target(m, "/口差分　開き")).toBe("mouth_inner");
+    expect(target(m, "/口下")).toBe("mouth_lower");
+    expect(target(m, "/口上")).toBe("mouth_upper");
+    expect(target(m, "/目玉L")).toBe("eyeL_iris");
+    expect(target(m, "/目玉R")).toBe("eyeR_iris");
+    expect(target(m, "/目hi上L")).toBe("eyeL_iris");
+    expect(target(m, "/目hi下R")).toBe("eyeR_iris");
+    expect(target(m, "/生え際R")).toBe("hair_side_R");
+    expect(target(m, "/生え際L")).toBe("hair_side_L");
+  });
+
   it("numbers hair parts of the same role in different groups (variable hair ids)", () => {
     const bytes = psdBytes(200, 100, [
       rect("얼굴", 60, 15, 140, 70),

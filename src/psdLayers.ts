@@ -372,37 +372,37 @@ const NAME_RULES: readonly Rule[] = [
   { re: /머리핀|헤어핀|ヘアピン|hairpin|hair ?clip|髪飾り|머리장식|머리띠|カチューシャ|headband/i, target: "acc_hairpin" },
   // Eyes.
   { re: /흰자|白目|eye ?white|eyewhite|sclera|눈알/i, target: "eye{S}_white" },
-  { re: /눈동자|홍채|동공|瞳|虹彩|黒目|ひとみ|iris|irides|pupil/i, target: "eye{S}_iris" },
+  { re: /눈동자|홍채|동공|瞳|虹彩|黒目|目玉|ひとみ|iris|irides|pupil/i, target: "eye{S}_iris" },
   { re: /눈언더|눈 ?아래|아랫 ?눈꺼풀|아래 ?속눈썹|下まつ毛|下まつげ|下睫毛|下まぶた|lower ?(?:eye)?(?:lash|lid)|eye ?under/i, target: "eye{S}_lower" },
   { re: /속눈썹|눈꺼풀|눈꼬리|아이라인|まつ毛|まつげ|睫毛|まぶた|瞼|上まぶた|アイライン|eyelash|eyelid|\blash|upper ?lid|eye ?line/i, target: "eye{S}_upper" },
   { re: /눈썹|眉|まゆ|brow/i, target: "brow{S}" },
   // Mouth.
-  { re: /윗입술|上唇|うわくちびる|upper ?lip/i, target: "mouth_upper" },
-  { re: /아랫입술|下唇|したくちびる|lower ?lip/i, target: "mouth_lower" },
-  { re: /입안|입 ?속|口内|口の中|口腔|혀|舌|tongue|윗니|아랫니|이빨|치아|歯|teeth|tooth|inner ?mouth|mouth ?inner/i, target: "mouth_inner" },
+  { re: /윗입술|上唇|口上|うわくちびる|upper ?lip/i, target: "mouth_upper" },
+  { re: /아랫입술|下唇|口下|したくちびる|lower ?lip/i, target: "mouth_lower" },
+  { re: /입안|입 ?속|口内|口の中|口差分.*開き|口腔|혀|舌|tongue|윗니|아랫니|이빨|치아|歯|teeth|tooth|inner ?mouth|mouth ?inner/i, target: "mouth_inner" },
   { re: new RegExp(`${WORD("입")}|^口$|^くち$|^mouth$`, "i"), target: "mouth_all", note: "입 전체 한 장" },
   // Face.
   { re: new RegExp(`${WORD("코")}|鼻|はな|\\bnose`, "i"), target: "face_detail" },
-  { re: /홍조|볼터치|頬|ほお|チーク|blush|cheek/i, target: "face" },
+  { re: /홍조|볼터치|頬|ほお|チーク|照れ|blush|cheek/i, target: "face" },
   { re: new RegExp(`${WORD("귀")}|耳|みみ|\\bears?\\b`, "i"), target: "face" },
   { re: /얼굴|顔|かお|\bface\b|윤곽|輪郭/i, target: "face" },
   // Hair.
   { re: /앞머리|前髪|まえがみ|front ?hair|bangs?\b|fringe|더듬이|アホ毛|あほ毛|ahoge|아호게/i, target: "hair_front" },
-  { re: /옆머리|横髪|よこがみ|サイド|もみあげ|side ?hair|sidelocks?|触覚/i, target: "hair_side_{S}" },
-  { re: /뒷머리|後ろ髪|後髪|うしろがみ|back ?hair|ポニー|포니|ponytail|트윈테일|ツインテ|twin ?tail|おさげ|땋은/i, target: "hair_back" },
+  { re: /옆머리|横髪|よこがみ|サイド|もみあげ|生え際|side ?hair|sidelocks?|触覚/i, target: "hair_side_{S}" },
+  { re: /뒷머리|後ろ髪|後髪|うしろがみ|back ?hair|ポニー|テール|포니|ponytail|트윈테일|ツインテ|twin ?tail|おさげ|땋은/i, target: "hair_back" },
   // Neck / body / clothes.
-  { re: /리본|ribbon|リボン|넥타이|ネクタイ|necktie|neckwear|스카프|スカーフ|scarf|neckerchief|타이$/i, target: "clothes_inner" },
+  { re: /리본|ribbon|リボン|넥타이|ネクタイ|necktie|neckwear|스카프|スカーフ|scarf|neckerchief|インナー|타이$/i, target: "clothes_inner" },
   { re: new RegExp(`${WORD("목")}|首|くび|\\bneck\\b`, "i"), target: "neck" },
-  { re: /피부|맨살|素肌|\bskin\b|bare ?body/i, target: "body" },
-  { re: new RegExp(`${WORD("손")}|${WORD("팔")}|手袋|腕|\\bhands?\\b|\\barms?\\b|handwear|glove|장갑`, "i"), target: "hands" },
+  { re: /피부|맨살|素肌|脚|足|\bskin\b|bare ?body/i, target: "body" },
+  { re: new RegExp(`${WORD("손")}|${WORD("팔")}|手袋|手|腕|\\bhands?\\b|\\barms?\\b|handwear|glove|장갑`, "i"), target: "hands" },
   { re: /치마|스커트|スカート|skirt|바지|ズボン|pants|trousers|bottomwear/i, target: "clothes_bottom" },
-  { re: /옷|의상|몸통|상의|셔츠|服|衣装|制服|シャツ|上着|胴|카라|칼라|collar|襟|えり|topwear|clothes|clothing|shirt|jacket|coat|uniform|dress|소매|袖|sleeve|torso|body/i, target: "clothes" },
+  { re: /옷|의상|몸통|상의|셔츠|服|衣装|制服|スーツ|シャツ|上着|胴|肩|카라|칼라|collar|襟|えり|topwear|clothes|clothing|shirt|jacket|coat|uniform|dress|소매|袖|sleeve|torso|body/i, target: "clothes" },
 ];
 
 /** Generic names that only make sense with their group (highlight, shadow, line, colour, base). */
 const GENERIC_RE =
   /^(?:하이라이트|ハイライト|highlight|hl|그림자|影|かげ|shadow|선화?|線画?|line ?art|lines?|색|채색|塗り|color|colour|베이스|base|기본|광택|reflection)(?:$|[\s_\-\d<>#.()])/i;
-const EYE_CONTEXT_HIGHLIGHT_RE = /하이라이트|ハイライト|highlight|\bhl\b|반사|光/i;
+const EYE_CONTEXT_HIGHLIGHT_RE = /하이라이트|ハイライト|highlight|\bhl\b|(?<![a-z])hi(?![a-z])|반사|光/i;
 const EYE_CONTEXT_RE = /(?:^|[^가-힣])눈(?!썹)|目|瞳|\beyes?\b/i;
 
 function stripSide(name: string) {

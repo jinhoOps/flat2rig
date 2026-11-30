@@ -60,6 +60,7 @@ pub struct T12FidelityCheck {
     pub truth_p95_de00: Option<f64>,
     pub holdout_mean_de00: Option<f64>,
     pub holdout_line_breaks: Option<usize>,
+    pub layer_band_mean_de00: Option<f64>,
     pub note: &'static str,
 }
 
@@ -260,7 +261,13 @@ pub fn extract_fidelity_check(fidelity_json: Option<&serde_json::Value>) -> T12F
 
     let (truth_mean_de00, truth_p95_de00, _) = agg_parts(truth_parts, false);
     let (holdout_mean_de00, _, holdout_line_breaks) = agg_parts(holdout_parts, true);
-    let available = truth_mean_de00.is_some() || holdout_mean_de00.is_some();
+    let layer_band_mean_de00 = fidelity_json
+        .and_then(|f| f.get("layerBand"))
+        .and_then(|lb| lb.get("deltaEMean"))
+        .and_then(|v| v.as_f64());
+    let available = truth_mean_de00.is_some()
+        || holdout_mean_de00.is_some()
+        || layer_band_mean_de00.is_some();
 
     T12FidelityCheck {
         available,
@@ -268,6 +275,7 @@ pub fn extract_fidelity_check(fidelity_json: Option<&serde_json::Value>) -> T12F
         truth_p95_de00,
         holdout_mean_de00,
         holdout_line_breaks,
+        layer_band_mean_de00,
         note: FIDELITY_REQUIRED_NOTE,
     }
 }
@@ -643,5 +651,21 @@ mod tests {
     fn pose_envelope_preserves_full_param_ranges() {
         let env = seams::pose_envelope();
         assert!(check_param_ranges(&env.poses).preserved);
+    }
+
+    #[test]
+    fn layer_band_fidelity_satisfies_availability_without_conflating_truth_or_holdout() {
+        let fid_json = serde_json::json!({
+            "layerBand": {
+                "samplesTotal": 420,
+                "deltaEMean": 3.75,
+                "deltaEP95": 11.2
+            }
+        });
+        let check = extract_fidelity_check(Some(&fid_json));
+        assert!(check.available);
+        assert!(check.truth_mean_de00.is_none());
+        assert!(check.holdout_mean_de00.is_none());
+        assert!((check.layer_band_mean_de00.unwrap() - 3.75).abs() < 1e-6);
     }
 }

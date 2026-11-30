@@ -1457,4 +1457,225 @@ mod tests {
         assert!((weighted_mean(v.into_iter()).unwrap() - 8.3).abs() < 1e-12);
         assert_eq!(weighted_mean(std::iter::once((3.0, 0.0))), None);
     }
+
+    #[test]
+    fn layer_band_continuity_distinguishes_smooth_from_discontinuous() {
+        let (w, h) = (32usize, 16usize);
+        let n = w * h;
+        let mut vis = vec![0u8; n];
+        let mut fill = vec![0u8; n];
+        let mut counts = vec![0u16; n];
+        let mut smooth_tex = vec![0u8; n * 4];
+        let mut disc_tex = vec![0u8; n * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                if x < 16 {
+                    vis[i] = 255;
+                    smooth_tex[i * 4..i * 4 + 4].copy_from_slice(&[230, 190, 170, 255]);
+                    disc_tex[i * 4..i * 4 + 4].copy_from_slice(&[230, 190, 170, 255]);
+                } else if x < 24 {
+                    fill[i] = 255;
+                    counts[i] = 2;
+                    smooth_tex[i * 4..i * 4 + 4].copy_from_slice(&[230, 190, 170, 255]);
+                    disc_tex[i * 4..i * 4 + 4].copy_from_slice(&[40, 60, 180, 255]);
+                }
+            }
+        }
+        let exp = ExposureMap {
+            width: w,
+            height: h,
+            poses: 4,
+            counts: vec![counts],
+            hidden: vec![fill.iter().map(|&v| v > 127).collect()],
+            ..Default::default()
+        };
+        let ids = vec!["face".to_string()];
+        let r_smooth = evaluate_layer_band_continuity(
+            &ids,
+            &[vis.clone()],
+            &[fill.clone()],
+            &exp,
+            &[Some(smooth_tex)],
+            w,
+            h,
+        );
+        assert_eq!(r_smooth.samples_total, 8 * h);
+        assert!(r_smooth.delta_e_mean.unwrap() < 1e-6);
+        assert!(r_smooth.seam_gradient_jump_de.unwrap() < 1e-6);
+
+        let r_disc = evaluate_layer_band_continuity(
+            &ids,
+            &[vis],
+            &[fill],
+            &exp,
+            &[Some(disc_tex)],
+            w,
+            h,
+        );
+        assert_eq!(r_disc.samples_total, 8 * h);
+        assert!(r_disc.delta_e_mean.unwrap() > 20.0);
+        assert!(r_disc.seam_gradient_jump_de.unwrap() > 20.0);
+    }
+}
+
+/// Per-part continuity metrics for layered inputs (`--from-layers`) inside the exposed hidden band.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerBandPartReport {
+    pub id: String,
+    pub samples: usize,
+    pub visible_strip_px: usize,
+    pub delta_e_mean: f64,
+    pub delta_e_p95: f64,
+    pub seam_pairs: usize,
+    pub seam_gradient_jump_de: Option<f64>,
+}
+
+/// Aggregated layer exposure-band continuity report (read-only evaluation for `--from-layers`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerBandContinuityReport {
+    pub version: &'static str,
+    pub samples_total: usize,
+    pub delta_e_mean: Option<f64>,
+    pub delta_e_p95: Option<f64>,
+    pub seam_gradient_jump_de: Option<f64>,
+    pub parts: Vec<LayerBandPartReport>,
+}
+
+/// Deterministic read-only continuity metric for `--from-layers`: compares exposed hidden texels
+/// (`fillMask > 127 && exposed`) against the nearest adjacent inner visible strip (up to 8px inside
+/// `visible > 127`) of the same part, plus the 4-neighbour seam boundary ΔE00 jump.
+pub fn evaluate_layer_band_continuity(
+    ids: &[String],
+    visible: &[Vec<u8>],
+    fills: &[Vec<u8>],
+    exposure: &ExposureMap,
+    textures: &[Option<Vec<u8>>],
+    w: usize,
+    h: usize,
+) -> LayerBandContinuityReport {
+    const STRIP_DEPTH_PX: u16 = 8;
+    let n = w * h;
+    let mut parts = Vec::new();
+    let mut samples_total = 0usize;
+    let mut sum_de = 0.0f64;
+    let mut sum_p95 = 0.0f64;
+    let mut sum_jump = 0.0f64;
+    let mut jump_pairs_total = 0usize;
+
+    for (p, id) in ids.iter().enumerate() {
+        let (Some(counts), Some(Some(tex))) = (exposure.counts.get(p), textures.get(p)) else {
+            continue;
+        };
+        if counts.len() < n || tex.len() < n * 4 || visible[p].len() < n || fills[p].len() < n {
+            continue;
+        }
+        let mut exposed_band = vec![false; n];
+        let mut exposed_idx = Vec::new();
+        for i in 0..n {
+            if fills[p][i] > 127 && counts[i] > 0 && tex[i * 4 + 3] > 127 {
+                exposed_band[i] = true;
+                exposed_idx.push(i);
+            }
+        }
+        if exposed_idx.is_empty() {
+            continue;
+        }
+        // Build inner visible strip: visible pixels within STRIP_DEPTH_PX of the exposed hidden band.
+        let mut strip = vec![false; n];
+        let mut dist = vec![u16::MAX; n];
+        let mut q = VecDeque::new();
+        let mut strip_px = 0usize;
+        for i in 0..n {
+            if visible[p][i] > 127 && tex[i * 4 + 3] > 127 && neighbors4(i, w, h).any(|j| exposed_band[j]) {
+                strip[i] = true;
+                dist[i] = 1;
+                strip_px += 1;
+                q.push_back(i);
+            }
+        }
+        while let Some(i) = q.pop_front() {
+            let d = dist[i];
+            if d >= STRIP_DEPTH_PX {
+                continue;
+            }
+            for j in neighbors4(i, w, h) {
+                if visible[p][j] > 127 && tex[j * 4 + 3] > 127 && dist[j] == u16::MAX {
+                    dist[j] = d + 1;
+                    strip[j] = true;
+                    strip_px += 1;
+                    q.push_back(j);
+                }
+            }
+        }
+        if strip_px == 0 {
+            // Fallback: use all opaque visible pixels of the part.
+            for i in 0..n {
+                if visible[p][i] > 127 && tex[i * 4 + 3] > 127 {
+                    strip[i] = true;
+                    strip_px += 1;
+                }
+            }
+        }
+        if strip_px == 0 {
+            continue;
+        }
+        let near = nearest_source(&strip, w, h);
+        let mut des = Vec::with_capacity(exposed_idx.len());
+        let mut seam_jumps = Vec::new();
+        for &i in &exposed_idx {
+            let j = near[i];
+            if j < 0 {
+                continue;
+            }
+            let j = j as usize;
+            let li = lab32([tex[i * 4], tex[i * 4 + 1], tex[i * 4 + 2]]);
+            let lj = lab32([tex[j * 4], tex[j * 4 + 1], tex[j * 4 + 2]]);
+            des.push(de32(li, lj));
+            for nb in neighbors4(i, w, h) {
+                if visible[p][nb] > 127 && tex[nb * 4 + 3] > 127 {
+                    let lnb = lab32([tex[nb * 4], tex[nb * 4 + 1], tex[nb * 4 + 2]]);
+                    seam_jumps.push(de32(li, lnb));
+                }
+            }
+        }
+        if des.is_empty() {
+            continue;
+        }
+        des.sort_by(|a, b| a.total_cmp(b));
+        let mean_de = des.iter().sum::<f64>() / des.len() as f64;
+        let p95_de = quantile(&des, 0.95);
+        let seam_pairs = seam_jumps.len();
+        let seam_gradient_jump_de = if seam_pairs > 0 {
+            let s = seam_jumps.iter().sum::<f64>();
+            sum_jump += s;
+            jump_pairs_total += seam_pairs;
+            Some(s / seam_pairs as f64)
+        } else {
+            None
+        };
+        samples_total += des.len();
+        sum_de += mean_de * des.len() as f64;
+        sum_p95 += p95_de * des.len() as f64;
+        parts.push(LayerBandPartReport {
+            id: id.clone(),
+            samples: des.len(),
+            visible_strip_px: strip_px,
+            delta_e_mean: mean_de,
+            delta_e_p95: p95_de,
+            seam_pairs,
+            seam_gradient_jump_de,
+        });
+    }
+
+    LayerBandContinuityReport {
+        version: FIDELITY_VERSION,
+        samples_total,
+        delta_e_mean: (samples_total > 0).then(|| sum_de / samples_total as f64),
+        delta_e_p95: (samples_total > 0).then(|| sum_p95 / samples_total as f64),
+        seam_gradient_jump_de: (jump_pairs_total > 0).then(|| sum_jump / jump_pairs_total as f64),
+        parts,
+    }
 }

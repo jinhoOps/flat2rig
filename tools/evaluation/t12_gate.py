@@ -88,7 +88,7 @@ def main() -> None:
     lines = [
         "# T12 5대 모션·이음새 + 원본감 자동 검증 보고서",
         "",
-        "| 데이터셋 | 경로(provider) | 1 정지(alpha>2 / mouth>5) | 2 얼굴-목 holes | 3 눈 누출(화면/기하/틈) | 4 머리카락 holes | 5 이중 선화(교차/평행) | 6 원본감 ΔE00(정답 / 홀드아웃) | PARAM_DEFS | 자동 게이트 상태 |",
+        "| 데이터셋 | 경로(provider) | 1 정지(alpha>2 / mouth>5) | 2 얼굴-목 holes | 3 눈 누출(화면/기하/틈) | 4 머리카락 holes | 5 이중 선화(교차/평행) | 6 원본감 ΔE00(정답 / 홀드아웃 / 레이어연속) | PARAM_DEFS | 자동 게이트 상태 |",
         "| --- | --- | --- | ---: | --- | ---: | --- | --- | :---: | --- |",
     ]
 
@@ -110,7 +110,8 @@ def main() -> None:
         if ef.get("available"):
             t_de = f"{ef['truthMeanDe00']:.2f}" if ef.get("truthMeanDe00") is not None else "—"
             h_de = f"{ef['holdoutMeanDe00']:.2f}" if ef.get("holdoutMeanDe00") is not None else "—"
-            fid_s = f"{t_de} / {h_de}"
+            lb_de = f"{ef['layerBandMeanDe00']:.2f}" if ef.get("layerBandMeanDe00") is not None else "—"
+            fid_s = f"{t_de} / {h_de} / {lb_de}"
         else:
             fid_s = "미측정"
         pr_s = "유지" if pr.get("preserved") else "축소"

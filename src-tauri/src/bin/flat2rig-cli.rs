@@ -302,10 +302,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     const USAGE: &str = "Usage: flat2rig-cli [--proportion auto|ld|sd] [--uncoupled] [--legacy-eye] [--no-lineart] [--pose-renders] [--eval-holdout] [--eval-truth DIR] [--stage full|base_silhouette|features_overlay|clothes_overlay|hair_overlay|base_body] INPUT.png OUTPUT_DIR [MODEL.onnx] [LANDMARKS.json] | --from-layers LAYER_DIR [--uncoupled] [--legacy-eye] [--pose-renders] OUTPUT_DIR [LANDMARKS.json] | --analyze [--full] INPUT.png [OUTPUT.json]";
     let input = if let Some(dir) = from_layers {
         // Finished part layers: segmentation and hidden-area synthesis do not run, so the flags
-        // that only steer them (or re-run them for evaluation) do not apply.
-        if proportion.is_some() || stage.is_some() || eval.any() {
+        // that only steer them do not apply. `--eval-truth` and `--eval-holdout` (layer-band) are supported.
+        if proportion.is_some() || stage.is_some() {
             return Err(
-                "--from-layers cannot be combined with --proportion, --stage, --eval-holdout or --eval-truth".into(),
+                "--from-layers cannot be combined with --proportion or --stage".into(),
             );
         }
         if positional.is_empty() || positional.len() > 2 {
@@ -477,8 +477,10 @@ fn load_truth(dir: &std::path::Path, w: u32, h: u32) -> Result<TruthSet, Box<dyn
 /// T14: fidelity report (`stats.json` `fidelity`) and comparison images in `OUTPUT/fidelity/`.
 /// The holdout pass re-runs the same proposal under `with_eval_holdout`; its textures are only
 /// compared, never written as parts.
+#[allow(clippy::too_many_arguments)]
 fn run_fidelity<F>(
     eval: &EvalOptions,
+    is_layers: bool,
     output: &std::path::Path,
     proposed: &flat2rig_lib::analysis::parts::PartsProposalOutput,
     propose: &F,
@@ -491,11 +493,12 @@ where
 {
     let (w, h) = img.dimensions();
     let (wu, hu) = (w as usize, h as usize);
+    let n = wu * hu;
     let fid_dir = output.join("fidelity");
     std::fs::create_dir_all(&fid_dir)?;
     let mut fid = serde_json::Map::new();
     fid.insert("spec".into(), fidelity::metrics_spec());
-    if eval.holdout {
+    if eval.holdout && !is_layers {
         let t_h = std::time::Instant::now();
         let plan = fidelity::build_holdout_plan(
             &proposed.part_ids,
@@ -571,6 +574,30 @@ where
                 "parts": parts,
             }),
         );
+    }
+    if is_layers || eval.holdout {
+        let product_tex: Vec<Option<Vec<u8>>> = (0..proposed.part_ids.len())
+            .map(|i| decode_texture_raw(proposed.textures.get(i).and_then(|o| o.as_deref())))
+            .collect();
+        let fills: Vec<Vec<u8>> = (0..proposed.part_ids.len())
+            .map(|i| {
+                proposed
+                    .fill_masks
+                    .get(i)
+                    .and_then(|o| o.clone())
+                    .unwrap_or_else(|| vec![0u8; n])
+            })
+            .collect();
+        let lb = fidelity::evaluate_layer_band_continuity(
+            &proposed.part_ids,
+            &proposed.masks,
+            &fills,
+            exposure,
+            &product_tex,
+            wu,
+            hu,
+        );
+        fid.insert("layerBand".into(), serde_json::to_value(lb)?);
     }
     fid.insert("imageDir".into(), json!("fidelity"));
     Ok(serde_json::Value::Object(fid))
@@ -1309,10 +1336,11 @@ fn run_pipeline(
         stats["analysisImage"] = json!("composite.png");
     }
     stats["elapsedMs"] = json!(start.elapsed().as_millis());
-    if eval.any() {
+    if eval.any() || layers.is_some() {
         // T14 (evaluation only): nothing below changes the product outputs computed above.
         stats["fidelity"] = run_fidelity(
             eval,
+            layers.is_some(),
             &output,
             &proposed,
             &propose,
