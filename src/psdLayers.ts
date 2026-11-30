@@ -17,7 +17,7 @@
  * - Anything the rules are not sure about stays unassigned (`target: null`) for the user to pick.
  */
 import { readPsd, type Layer, type Psd } from "ag-psd";
-import { PART_DEFS } from "./types";
+import { inferPartRole, PART_DEFS, type PartRole } from "./types";
 import {
   applySeeThroughAlphaFloor,
   correctSeeThroughDrawOrder,
@@ -324,7 +324,7 @@ export interface LayerMapping {
 
 export interface MappingWarning {
   path: string;
-  kind: "blend" | "clip-base-hidden" | "draw-order" | "split";
+  kind: "blend" | "clip-base-hidden" | "draw-order" | "split" | "variant";
   message: string;
 }
 
@@ -657,6 +657,7 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
     if (!m.target && m.include) m.note = m.note ?? "미지정: 파츠를 골라 주세요";
     mappings.push(m);
   }
+  warnings.push(...detectVariantGroups(psd, mappings));
   warnings.push(...drawOrderWarnings(psd, mappings));
   const seeThroughOrder = psd.seeThrough
     ? correctSeeThroughDrawOrder(rawPartOrder(psd, mappings))
@@ -668,6 +669,268 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
     warnings,
     ...(seeThroughOrder ? { seeThroughOrder } : {}),
   };
+}
+
+const VARIANT_ELIGIBLE_ROLES = new Set<PartRole>([
+  "hands",
+  "clothes",
+  "accessory",
+  "hat",
+  "body",
+]);
+
+interface ParsedVariantToken {
+  stem: string;
+  stemKey: string;
+  variant: string;
+  side: string;
+  kind: "alpha" | "num";
+}
+
+function parseVariantToken(name: string, allowDigit: boolean): ParsedVariantToken | null {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  let body = trimmed;
+  let side = "";
+  const sepSide = /(?:[_\-\s]+([LR])|[_\-\s]*(左|右|[<>]))$/.exec(trimmed);
+  if (sepSide) {
+    side = sepSide[1] ?? sepSide[2] ?? "";
+    body = trimmed.slice(0, sepSide.index).trim();
+  } else {
+    const attachedSide = /(?<=[^A-Z_\-\s])([LR])$/.exec(trimmed);
+    if (attachedSide) {
+      side = attachedSide[1];
+      body = trimmed.slice(0, attachedSide.index).trim();
+    }
+  }
+  if (!body) return null;
+
+  // Exclude L and R from letter variants so L/R limbs/eyes are never flagged as variants.
+  let rawStem: string | null = null;
+  let variant: string | null = null;
+  let kind: "alpha" | "num" | null = null;
+
+  const sepAlpha = /^(.+?)[_\-\s]+([A-KM-QS-Z])$/.exec(body);
+  if (sepAlpha) {
+    rawStem = sepAlpha[1];
+    variant = sepAlpha[2];
+    kind = "alpha";
+  } else {
+    const attAlpha = /^(.*?[^A-Z_\-\s])([A-KM-QS-Z])$/.exec(body);
+    if (attAlpha) {
+      rawStem = attAlpha[1];
+      variant = attAlpha[2];
+      kind = "alpha";
+    } else if (allowDigit) {
+      const sepNum = /^(.+?)[_\-\s]+([1-9])$/.exec(body);
+      if (sepNum) {
+        rawStem = sepNum[1];
+        variant = sepNum[2];
+        kind = "num";
+      } else {
+        const attNum = /^(.*?[^\d_\-\s])([1-9])$/.exec(body);
+        if (attNum) {
+          rawStem = attNum[1];
+          variant = attNum[2];
+          kind = "num";
+        }
+      }
+    }
+  }
+  if (!rawStem || !variant || !kind) return null;
+
+  const stripped = rawStem.replace(/\s*[（(][^）)]*[）)]\s*$/, "").trim();
+  const stem = stripped.length > 0 ? stripped : rawStem.trim();
+  if (!stem) return null;
+  return {
+    stem,
+    stemKey: stem.replace(/\s+/g, " ").toLowerCase(),
+    variant,
+    side,
+    kind,
+  };
+}
+
+/**
+ * Detects alternate variant sibling folders (e.g. `腕A`/`腕B`, `Arm 1`/`Arm 2`) and flat sibling
+ * letter-variant layers (e.g. `手A_R`/`手B_R`/`手（振り）B_R`), keeping the first variant
+ * included and excluding 2nd+ variants by default while guarding against L/R pairs.
+ */
+export function detectVariantGroups(psd: ParsedPsd, mappings: LayerMapping[]): MappingWarning[] {
+  const mapByPath = new Map(mappings.map((m) => [m.path, m]));
+  const warnings: MappingWarning[] = [];
+  const excludedGroups = new Set<string>();
+  const hasExcludedAncestor = (path: string) => {
+    for (const g of excludedGroups) {
+      if (path.startsWith(`${g}/`)) return true;
+    }
+    return false;
+  };
+
+  // Pass 1: sibling variant folders (`isGroup === true`), shallowest depth first.
+  const groupsByParent = new Map<string | null, PsdLayerNode[]>();
+  const sortedGroups = psd.nodes
+    .filter((n) => n.isGroup && !n.effectiveHidden && !n.guide)
+    .sort((a, b) => a.depth - b.depth);
+  for (const g of sortedGroups) {
+    const list = groupsByParent.get(g.parentPath) ?? [];
+    list.push(g);
+    groupsByParent.set(g.parentPath, list);
+  }
+
+  for (const siblings of groupsByParent.values()) {
+    interface GroupCandidate {
+      group: PsdLayerNode;
+      parsed: ParsedVariantToken;
+      descLayers: PsdLayerNode[];
+      targets: Set<string>;
+      primaryTarget: string;
+    }
+    const buckets = new Map<string, GroupCandidate[]>();
+    for (const group of siblings) {
+      if (hasExcludedAncestor(group.path)) continue;
+      const parsed = parseVariantToken(group.name, true);
+      if (!parsed) continue;
+      const prefix = `${group.path}/`;
+      const descLayers = psd.layers.filter((l) => {
+        if (!l.path.startsWith(prefix) || l.effectiveHidden || l.guide) return false;
+        const m = mapByPath.get(l.path);
+        return Boolean(m?.include && m.target);
+      });
+      if (!descLayers.length) continue;
+
+      const targetAlpha = new Map<string, number>();
+      let allEligible = true;
+      for (const l of descLayers) {
+        const t = mapByPath.get(l.path)!.target!;
+        for (const concrete of expandTarget(t)) {
+          if (!VARIANT_ELIGIBLE_ROLES.has(inferPartRole(concrete))) {
+            allEligible = false;
+            break;
+          }
+          targetAlpha.set(concrete, (targetAlpha.get(concrete) ?? 0) + l.alphaSum);
+        }
+        if (!allEligible) break;
+      }
+      if (!allEligible || targetAlpha.size === 0) continue;
+
+      let primaryTarget = "";
+      let bestAlpha = -1;
+      for (const [t, a] of targetAlpha) {
+        if (a > bestAlpha) {
+          bestAlpha = a;
+          primaryTarget = t;
+        }
+      }
+      const key = `${parsed.stemKey}\0${parsed.side}\0${parsed.kind}`;
+      const list = buckets.get(key) ?? [];
+      list.push({
+        group,
+        parsed,
+        descLayers,
+        targets: new Set(targetAlpha.keys()),
+        primaryTarget,
+      });
+      buckets.set(key, list);
+    }
+
+    for (const cands of buckets.values()) {
+      // Partition into connected clusters that share at least one mapped target.
+      const visited = new Array<boolean>(cands.length).fill(false);
+      for (let i = 0; i < cands.length; i++) {
+        if (visited[i]) continue;
+        const cluster: GroupCandidate[] = [cands[i]];
+        const clusterTargets = new Set(cands[i].targets);
+        visited[i] = true;
+        let expanded = true;
+        while (expanded) {
+          expanded = false;
+          for (let j = 0; j < cands.length; j++) {
+            if (visited[j]) continue;
+            if ([...cands[j].targets].some((t) => clusterTargets.has(t))) {
+              visited[j] = true;
+              cluster.push(cands[j]);
+              for (const t of cands[j].targets) clusterTargets.add(t);
+              expanded = true;
+            }
+          }
+        }
+        const variants = [...new Set(cluster.map((c) => c.parsed.variant))].sort((a, b) =>
+          a.localeCompare(b, "en", { numeric: true }),
+        );
+        if (variants.length < 2) continue;
+        const keepVariant = variants[0];
+        const kept = cluster.find((c) => c.parsed.variant === keepVariant)!;
+        for (const c of cluster) {
+          if (c.parsed.variant === keepVariant) continue;
+          excludedGroups.add(c.group.path);
+          for (const l of c.descLayers) {
+            const m = mapByPath.get(l.path)!;
+            m.include = false;
+            m.note = `대체 변형 그룹(${c.group.name}) — 기본 제외(필요 시 체크)`;
+          }
+          warnings.push({
+            path: c.group.path,
+            kind: "variant",
+            message: `${c.group.name}: 대체 변형 그룹(${kept.group.name} 유지) — 기본 제외(필요 시 체크)`,
+          });
+        }
+      }
+    }
+  }
+
+  // Pass 2: flat sibling letter-variant pixel layers (digit suffixes excluded to protect numbered parts).
+  const layersByParent = new Map<string | null, PsdLayerNode[]>();
+  for (const node of psd.layers) {
+    if (node.effectiveHidden || node.guide || hasExcludedAncestor(node.path)) continue;
+    const m = mapByPath.get(node.path);
+    if (!m?.include || !m.target) continue;
+    const list = layersByParent.get(node.parentPath) ?? [];
+    list.push(node);
+    layersByParent.set(node.parentPath, list);
+  }
+
+  for (const siblings of layersByParent.values()) {
+    interface LayerCandidate {
+      node: PsdLayerNode;
+      mapping: LayerMapping;
+      parsed: ParsedVariantToken;
+    }
+    const buckets = new Map<string, LayerCandidate[]>();
+    for (const node of siblings) {
+      const m = mapByPath.get(node.path)!;
+      if (!m.target) continue;
+      const concrete = expandTarget(m.target);
+      if (!concrete.every((id) => VARIANT_ELIGIBLE_ROLES.has(inferPartRole(id)))) continue;
+      const parsed = parseVariantToken(node.name, false);
+      if (!parsed) continue;
+      const key = `${parsed.stemKey}\0${parsed.side}\0${m.target}`;
+      const list = buckets.get(key) ?? [];
+      list.push({ node, mapping: m, parsed });
+      buckets.set(key, list);
+    }
+
+    for (const list of buckets.values()) {
+      const variants = [...new Set(list.map((c) => c.parsed.variant))].sort((a, b) =>
+        a.localeCompare(b, "en", { numeric: true }),
+      );
+      if (variants.length < 2) continue;
+      const keepVariant = variants[0];
+      const kept = list.find((c) => c.parsed.variant === keepVariant)!;
+      for (const c of list) {
+        if (c.parsed.variant === keepVariant) continue;
+        c.mapping.include = false;
+        c.mapping.note = `대체 변형 그룹(${c.node.name}) — 기본 제외(필요 시 체크)`;
+        warnings.push({
+          path: c.node.path,
+          kind: "variant",
+          message: `${c.node.name}: 대체 변형(${kept.node.name} 유지) — 기본 제외(필요 시 체크)`,
+        });
+      }
+    }
+  }
+
+  return warnings;
 }
 
 /** Bottom → top part order implied by `mappings` (without building pixels). */
@@ -690,15 +953,22 @@ export function rawPartOrder(psd: ParsedPsd, mappings: readonly LayerMapping[]):
 function drawOrderWarnings(psd: ParsedPsd, mappings: LayerMapping[]): MappingWarning[] {
   const out: MappingWarning[] = [];
   const pos = new Map<string, number>();
+  let faceOrder = -1;
+  let faceBestAlpha = -1;
   psd.layers.forEach((n, i) => {
     const m = mappings[i];
     if (!m.include || !m.target) return;
-    for (const id of expandTarget(m.target)) pos.set(id, Math.max(pos.get(id) ?? -1, n.order));
+    for (const id of expandTarget(m.target)) {
+      pos.set(id, Math.max(pos.get(id) ?? -1, n.order));
+      if (id === "face" && n.alphaSum > faceBestAlpha) {
+        faceBestAlpha = n.alphaSum;
+        faceOrder = n.order;
+      }
+    }
   });
-  const face = pos.get("face");
-  if (face !== undefined) {
+  if (faceOrder >= 0) {
     for (const [id, o] of pos) {
-      if (o < face && /^(eye|brow|mouth|acc_glasses|face_detail)/.test(id))
+      if (o < faceOrder && /^(eye|brow|mouth|acc_glasses|face_detail)/.test(id))
         out.push({
           path: id,
           kind: "draw-order",

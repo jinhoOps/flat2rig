@@ -905,23 +905,41 @@ export const HAIR_ROLE_META: Record<
   },
 };
 
+function stripZBandSuffix(id: string): {
+  baseId: string;
+  band?: "overlay" | "back";
+  bandIndex?: number;
+} {
+  const m = /_(overlay|back)(?:_(\d+))?$/.exec(id);
+  if (!m) return { baseId: id };
+  const baseId = id.slice(0, m.index);
+  // Keep canonical `hair_back` / `hair_back_2` intact (`_back` is part of the hair role, not a Z-band suffix).
+  if (!baseId || (baseId === "hair" && m[1] === "back")) return { baseId: id };
+  return {
+    baseId,
+    band: m[1] as "overlay" | "back",
+    bandIndex: m[2] ? Number(m[2]) : undefined,
+  };
+}
+
 export function inferPartRole(id: string, explicitRole?: PartRole): PartRole {
   if (explicitRole) return explicitRole;
-  if (id.startsWith("hair_side_L")) return "hair_side_L";
-  if (id.startsWith("hair_side_R")) return "hair_side_R";
-  if (id.startsWith("hair_side")) return "hair_side_L";
-  if (id.startsWith("hair_back")) return "hair_back";
-  if (id.startsWith("hair")) return "hair_front";
-  if (id === "hat" || id.startsWith("hat_")) return "hat";
-  if (id.startsWith("acc_") || id.startsWith("accessory")) return "accessory";
-  if (id === "clothes_hands" || id === "hands" || id.startsWith("hands_")) return "hands";
-  if (id === "body") return "body";
-  if (id === "clothes" || id.startsWith("clothes_")) return "clothes";
-  if (id === "neck") return "neck";
-  if (id === "face" || id === "face_detail") return "face";
-  if (id.startsWith("eye")) return "eye";
-  if (id.startsWith("brow")) return "brow";
-  if (id.startsWith("mouth")) return "mouth";
+  const norm = stripZBandSuffix(id).baseId;
+  if (norm.startsWith("hair_side_L")) return "hair_side_L";
+  if (norm.startsWith("hair_side_R")) return "hair_side_R";
+  if (norm.startsWith("hair_side")) return "hair_side_L";
+  if (norm.startsWith("hair_back")) return "hair_back";
+  if (norm.startsWith("hair")) return "hair_front";
+  if (norm === "hat" || norm.startsWith("hat_")) return "hat";
+  if (norm.startsWith("acc_") || norm.startsWith("accessory")) return "accessory";
+  if (norm === "clothes_hands" || norm === "hands" || norm.startsWith("hands_")) return "hands";
+  if (norm === "body") return "body";
+  if (norm === "clothes" || norm.startsWith("clothes_")) return "clothes";
+  if (norm === "neck") return "neck";
+  if (norm === "face" || norm === "face_detail") return "face";
+  if (norm.startsWith("eye")) return "eye";
+  if (norm.startsWith("brow")) return "brow";
+  if (norm.startsWith("mouth")) return "mouth";
   return "other";
 }
 
@@ -1003,6 +1021,26 @@ export function describeDynamicPart(id: string): {
   color: string;
   role: PartRole;
 } {
+  const zBand = stripZBandSuffix(id);
+  if (zBand.band) {
+    const known = [...PART_DEFS, ...PARENT_PART_DEFS].find((d) => d[0] === zBand.baseId);
+    const base = known
+      ? { name: known[1], group: known[2], color: known[3] }
+      : describeDynamicPart(zBand.baseId);
+    const num = zBand.bandIndex && zBand.bandIndex > 1 ? ` ${zBand.bandIndex}` : "";
+    const name =
+      zBand.baseId === "face" && zBand.band === "overlay"
+        ? `얼굴 상단 (오버레이${num})`
+        : zBand.band === "overlay"
+          ? `${base.name} (오버레이${num})`
+          : `${base.name} (뒤${num})`;
+    return {
+      name,
+      group: base.group,
+      color: base.color,
+      role: inferPartRole(id),
+    };
+  }
   if (id === "face_detail") {
     return {
       name: "얼굴 디테일 (볼터치·코)",

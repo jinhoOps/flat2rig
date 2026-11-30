@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
 import { initializeCanvas, writePsdUint8Array, type Layer, type BlendMode } from "ag-psd";
@@ -395,7 +396,7 @@ describe("B1 layered PSD — building parts", () => {
     expect(face[(3 * 10 + 5) * 4]).toBe(255);
   });
 
-  it("merges several layers into one part in PSD order and stacks parts by their topmost layer", () => {
+  it("merges several layers into one part when splitInterleaved=false and splits Z-bands by default", () => {
     const bytes = psdBytes(4, 1, [
       rect("카라 뒤", 0, 0, 4, 1, [10, 10, 10, 255]),
       rect("목", 1, 0, 3, 1, [200, 150, 120, 255]),
@@ -403,13 +404,22 @@ describe("B1 layered PSD — building parts", () => {
     ]);
     const psd = parsePsd(bytes);
     const s = suggestMapping(psd);
-    const built = buildLayerParts(psd, s.mappings, { midlineX: 2 });
-    expect(built.parts.map((p) => p.id)).toEqual(["neck", "clothes"]);
-    const clothes = built.parts[1];
+
+    const unsplit = buildLayerParts(psd, s.mappings, { midlineX: 2, splitInterleaved: false });
+    expect(unsplit.parts.map((p) => p.id)).toEqual(["neck", "clothes"]);
+    const clothes = unsplit.parts[1];
     expect(clothes.layers).toEqual(["/카라 뒤", "/카라 앞"]);
     // Top layer of the part wins at x = 0.
     expect([...clothes.rgba.subarray(0, 4)]).toEqual([250, 250, 250, 255]);
-    expect(built.interleaved).toEqual([{ id: "clothes", between: ["neck"] }]);
+    expect(unsplit.interleaved).toEqual([{ id: "clothes", between: ["neck"] }]);
+
+    const split = buildLayerParts(psd, s.mappings, { midlineX: 2 });
+    expect(split.parts.map((p) => p.id)).toEqual(["clothes", "neck", "clothes_overlay"]);
+    expect(split.parts[0].layers).toEqual(["/카라 뒤"]);
+    expect(split.parts[2].layers).toEqual(["/카라 앞"]);
+    expect(split.parts[2]).toMatchObject({ basePartId: "clothes", role: "clothes" });
+    expect(split.interleaved).toEqual([]);
+    expect(split.maskSum.matches).toBe(true);
   });
 
   it("clips to a base in the same part and keeps own alpha when the base is in another part", () => {
@@ -491,5 +501,178 @@ describe("B1 layered PSD — building parts", () => {
     const b = buildLayerParts(psd, suggestMapping(psd).mappings, { midlineX: 2, width: 2, height: 1 });
     const full = partCanvasRgba(b.parts[0], 2, 1);
     expect([...full]).toEqual([255, 0, 0, 128, 0, 0, 255, 255]);
+  });
+});
+
+describe("Track A — variant detection, Z-band roles & split-band blends", () => {
+  it("detects sibling variant folders (腕A/腕B, 腕_A/腕_B, Arm 1/Arm 2, 衣装A/衣装B, 옷A/옷B) and keeps 1st only", () => {
+    const bytes = psdBytes(200, 100, [
+      rect("얼굴", 60, 10, 140, 60),
+      group("腕A", [rect("手", 20, 60, 40, 80)]),
+      group("腕B", [rect("手", 20, 60, 40, 80)]),
+      group("腕_A", [rect("手", 160, 60, 180, 80)]),
+      group("腕_B", [rect("手", 160, 60, 180, 80)]),
+      group("Arm 1", [rect("팔", 30, 60, 45, 85)]),
+      group("Arm 2", [rect("팔", 30, 60, 45, 85)]),
+      group("衣装A", [rect("服", 70, 60, 130, 95)]),
+      group("衣装B", [rect("服", 70, 60, 130, 95)]),
+      group("옷A", [rect("상의", 75, 65, 125, 95)]),
+      group("옷B", [rect("상의", 75, 65, 125, 95)]),
+      // Single variant folder and hidden 2nd variant folder must NOT be excluded.
+      group("HatA", [rect("모자", 70, 0, 130, 15)]),
+      group("CloakA", [rect("옷", 65, 60, 135, 95)]),
+      group("CloakB", [rect("옷", 65, 60, 135, 95)], { hidden: true }),
+    ]);
+    const s = suggestMapping(parsePsd(bytes));
+    expect(byName(s.mappings, "/腕A/手").include).toBe(true);
+    expect(byName(s.mappings, "/腕B/手").include).toBe(false);
+    expect(byName(s.mappings, "/腕B/手").note).toContain("대체 변형 그룹(腕B)");
+    expect(byName(s.mappings, "/腕_A/手").include).toBe(true);
+    expect(byName(s.mappings, "/腕_B/手").include).toBe(false);
+    expect(byName(s.mappings, "/Arm 1/팔").include).toBe(true);
+    expect(byName(s.mappings, "/Arm 2/팔").include).toBe(false);
+    expect(byName(s.mappings, "/衣装A/服").include).toBe(true);
+    expect(byName(s.mappings, "/衣装B/服").include).toBe(false);
+    expect(byName(s.mappings, "/옷A/상의").include).toBe(true);
+    expect(byName(s.mappings, "/옷B/상의").include).toBe(false);
+    expect(byName(s.mappings, "/HatA/모자").include).toBe(true);
+    expect(byName(s.mappings, "/CloakA/옷").include).toBe(true);
+    const variantWarnings = s.warnings.filter((w) => w.kind === "variant");
+    expect(variantWarnings.map((w) => w.path)).toEqual(["/腕B", "/腕_B", "/Arm 2", "/衣装B", "/옷B"]);
+  });
+
+  it("excludes flat letter variants (手A_R vs 手B_R/手（振り）B_R) and never flags L/R or numbered lashes", () => {
+    const bytes = psdBytes(200, 100, [
+      rect("얼굴", 60, 10, 140, 60),
+      // Flat letter variants (Haru style)
+      rect("手A_R", 20, 60, 35, 80),
+      rect("手B_R", 25, 60, 40, 80),
+      rect("手（振り）B_R", 30, 50, 45, 70),
+      // L/R pairs must NEVER be treated as variants
+      group("ArmL", [rect("팔", 150, 60, 175, 85)]),
+      group("ArmR", [rect("팔", 25, 60, 50, 85)]),
+      group("腕左", [rect("손", 150, 65, 170, 85)]),
+      group("腕右", [rect("손", 30, 65, 50, 85)]),
+      group("눈<", [rect("속눈썹", 70, 30, 90, 35)]),
+      group("눈>", [rect("속눈썹", 110, 30, 130, 35)]),
+      rect("目L", 115, 32, 125, 38),
+      rect("目R", 75, 32, 85, 38),
+      // Side-separated identical variant letters must NOT pair L with R
+      group("ArmA_L", [rect("팔", 155, 60, 175, 85)]),
+      group("ArmA_R", [rect("팔", 25, 60, 45, 85)]),
+      // Numbered eyelash layers must NEVER be treated as variants
+      rect("上まつげ1R", 70, 28, 90, 30),
+      rect("上まつげ2R", 70, 29, 90, 31),
+    ]);
+    const s = suggestMapping(parsePsd(bytes));
+    expect(byName(s.mappings, "/手A_R").include).toBe(true);
+    expect(byName(s.mappings, "/手B_R").include).toBe(false);
+    expect(byName(s.mappings, "/手（振り）B_R").include).toBe(false);
+    expect(byName(s.mappings, "/ArmL/팔").include).toBe(true);
+    expect(byName(s.mappings, "/ArmR/팔").include).toBe(true);
+    expect(byName(s.mappings, "/腕左/손").include).toBe(true);
+    expect(byName(s.mappings, "/腕右/손").include).toBe(true);
+    expect(byName(s.mappings, "/눈</속눈썹").include).toBe(true);
+    expect(byName(s.mappings, "/눈>/속눈썹").include).toBe(true);
+    expect(byName(s.mappings, "/目L").include).toBe(true);
+    expect(byName(s.mappings, "/目R").include).toBe(true);
+    expect(byName(s.mappings, "/ArmA_L/팔").include).toBe(true);
+    expect(byName(s.mappings, "/ArmA_R/팔").include).toBe(true);
+    expect(byName(s.mappings, "/上まつげ1R").include).toBe(true);
+    expect(byName(s.mappings, "/上まつげ2R").include).toBe(true);
+    const variantWarnings = s.warnings.filter((w) => w.kind === "variant");
+    expect(variantWarnings.map((w) => w.path)).toEqual(["/手B_R", "/手（振り）B_R"]);
+  });
+
+  const HARU_PSD = "C:/Users/kjh/orca/flat2rig/ref/haru_greeter_ja/haru_受付スーツ_インポート_t07.psd";
+  it.skipIf(!fs.existsSync(HARU_PSD))("excludes Haru Arm B (7 layers) while keeping Arm A (6 layers)", () => {
+    const psd = parsePsd(new Uint8Array(fs.readFileSync(HARU_PSD)), "haru.psd");
+    const s = suggestMapping(psd);
+    for (const p of ["/手A_R", "/肩A_R", "/腕A_R", "/手A_L", "/肩A_L", "/腕A_L"]) {
+      expect(byName(s.mappings, p).include, p).toBe(true);
+    }
+    for (const p of ["/肩B_R", "/肩B_L", "/手B_L", "/腕B_L", "/手（振り）B_R", "/手B_R", "/腕B_R"]) {
+      const m = byName(s.mappings, p);
+      expect(m.include, p).toBe(false);
+      expect(m.note).toContain("대체 변형");
+    }
+    expect(s.warnings.filter((w) => w.kind === "variant")).toHaveLength(7);
+    expect(byName(s.mappings, "/上まつげ1R").include).toBe(true);
+    expect(byName(s.mappings, "/上まつげ5L").include).toBe(true);
+    expect(byName(s.mappings, "/下まつげ1L").include).toBe(true);
+  });
+
+  it("normalizes _overlay/_back suffixes in inferPartRole and describeDynamicPart while preserving hair_back", () => {
+    expect(inferPartRole("face_overlay")).toBe("face");
+    expect(inferPartRole("face_overlay_2")).toBe("face");
+    expect(inferPartRole("clothes_back")).toBe("clothes");
+    expect(inferPartRole("clothes_back_3")).toBe("clothes");
+    expect(inferPartRole("clothes_inner_back")).toBe("clothes");
+    expect(inferPartRole("hair_front_overlay")).toBe("hair_front");
+    expect(inferPartRole("hands_back")).toBe("hands");
+    expect(inferPartRole("neck_back")).toBe("neck");
+    expect(inferPartRole("hair_back")).toBe("hair_back");
+    expect(inferPartRole("hair_back_2")).toBe("hair_back");
+    expect(inferPartRole("hair_back_overlay")).toBe("hair_back");
+
+    expect(describeDynamicPart("face_overlay")).toMatchObject({
+      name: "얼굴 상단 (오버레이)",
+      group: "얼굴",
+      role: "face",
+    });
+    expect(describeDynamicPart("clothes_back")).toMatchObject({
+      name: "의상 (뒤)",
+      group: "몸",
+      role: "clothes",
+    });
+    expect(describeDynamicPart("clothes_back_2")).toMatchObject({
+      name: "의상 (뒤 2)",
+      group: "몸",
+      role: "clothes",
+    });
+    expect(describeDynamicPart("hair_front_overlay")).toMatchObject({
+      name: "앞머리 (오버레이)",
+      group: "앞옆머리",
+      role: "hair_front",
+    });
+  });
+
+  it("promotes multiply/linear-dodge split bands without a normal base and warns honestly on screen blends", () => {
+    const makePsd = (overlayLayer: Layer) =>
+      parsePsd(
+        psdBytes(4, 2, [
+          rect("얼굴", 0, 0, 4, 2, [200, 200, 200, 255]),
+          rect("눈동자>", 1, 0, 3, 2, [40, 60, 160, 255]),
+          overlayLayer,
+        ]),
+      );
+
+    // 1) multiply -> blendMode: "multiply"
+    const psdMul = makePsd(rect("홍조", 0, 0, 4, 2, [128, 128, 128, 255], { blendMode: "multiply" }));
+    const sugMul = suggestMapping(psdMul);
+    const builtMul = buildLayerParts(psdMul, sugMul.mappings, { midlineX: 2 });
+    const faceOvMul = builtMul.parts.find((p) => p.id === "face_overlay")!;
+    expect(faceOvMul.blendMode).toBe("multiply");
+    expect(builtMul.warnings?.some((w) => w.includes("face_overlay") && w.includes("multiply"))).toBe(true);
+    expect(builtMul.maskSum.matches).toBe(true);
+    // At x = 0 (over face [200,200,200]): multiply(200, 128) = 100
+    expect(builtMul.composite[0]).toBe(Math.round((200 * 128) / 255));
+
+    // 2) linear dodge -> blendMode: "additive"
+    const psdAdd = makePsd(rect("홍조", 0, 0, 4, 2, [30, 20, 10, 255], { blendMode: "linear dodge" }));
+    const sugAdd = suggestMapping(psdAdd);
+    const builtAdd = buildLayerParts(psdAdd, sugAdd.mappings, { midlineX: 2 });
+    const faceOvAdd = builtAdd.parts.find((p) => p.id === "face_overlay")!;
+    expect(faceOvAdd.blendMode).toBe("additive");
+    expect(builtAdd.warnings?.some((w) => w.includes("face_overlay") && w.includes("additive"))).toBe(true);
+    expect(builtAdd.composite[0]).toBe(230);
+
+    // 3) screen -> NOT promoted and NOT silently rewritten to normal
+    const psdScr = makePsd(rect("홍조", 0, 0, 4, 2, [50, 50, 50, 255], { blendMode: "screen" }));
+    const sugScr = suggestMapping(psdScr);
+    const builtScr = buildLayerParts(psdScr, sugScr.mappings, { midlineX: 2 });
+    const faceOvScr = builtScr.parts.find((p) => p.id === "face_overlay")!;
+    expect(faceOvScr.blendMode).toBeUndefined();
+    expect(builtScr.warnings?.some((w) => w.includes("face_overlay") && w.includes("screen"))).toBe(true);
   });
 });

@@ -35,6 +35,7 @@ import {
   splitEyelashUpperLower,
   type EyelashSplitResult,
 } from "./seethrough";
+import { inferPartRole, type BlendMode, type PartRole } from "./types";
 
 /** Same long-side rule as `readImage` (illustration input). */
 export const WORK_MAX_SIDE = 2048;
@@ -49,6 +50,9 @@ export function workingSize(width: number, height: number, maxSide = WORK_MAX_SI
 
 export interface BuiltLayerPart {
   id: string;
+  basePartId?: string;
+  role?: PartRole;
+  blendMode?: BlendMode;
   /** Source layer paths, bottom → top (a `{S}` split layer appears in both sides' lists). */
   layers: string[];
   /** Topmost source layer order (the part's position in the stack). */
@@ -59,6 +63,11 @@ export interface BuiltLayerPart {
   width: number;
   height: number;
   rgba: Uint8ClampedArray;
+}
+
+export interface SplitBandInfo {
+  baseId: string;
+  bands: string[];
 }
 
 export interface LayerPartsBuild {
@@ -76,6 +85,10 @@ export interface LayerPartsBuild {
   maskSum: MaskSumCheck;
   /** Parts whose layers are interleaved with another part's layers in the PSD. */
   interleaved: { id: string; between: string[] }[];
+  /** Parts split across multiple non-contiguous Z-bands to resolve cross-role occlusion. */
+  splitBands?: SplitBandInfo[];
+  /** Build-time warnings (e.g. split-band blend mode promotion or unsupported non-normal blend). */
+  warnings?: string[];
   /** Layers whose clip base is in another part or excluded (kept own alpha). */
   clipKeptOwnAlpha: string[];
   /** `{S}` layers split into L/R: component counts per side. */
@@ -430,21 +443,72 @@ export interface BuildOptions {
   midlineX: number;
   /** Optional explicit bottom → top part order (e.g. See-through depth-order correction). */
   partOrder?: readonly string[];
+  /** Auto-split non-contiguous Z-bands when interleaved cross-role layers overlap (default true). */
+  splitInterleaved?: boolean;
 }
 
-/** Groups included, assigned layers into parts (bottom → top by topmost layer, or `partOrder`). */
+export interface PlannedPart {
+  id: string;
+  basePartId?: string;
+  paths: string[];
+  order: number;
+  splitPaths: Set<string>;
+  lashPaths: Set<string>;
+}
+
+const FEATURE_ROLES = new Set<PartRole>(["eye", "mouth", "brow"]);
+
+function layersOverlap(psd: ParsedPsd, a: PsdLayerNode, b: PsdLayerNode): boolean {
+  if (a.effectiveOpacity <= 0 || b.effectiveOpacity <= 0) return false;
+  const pxA = psd.pixels.get(a.path);
+  const pxB = psd.pixels.get(b.path);
+  if (!pxA || !pxB) return false;
+  const x0 = Math.max(pxA.left, pxB.left);
+  const y0 = Math.max(pxA.top, pxB.top);
+  const x1 = Math.min(pxA.left + pxA.width, pxB.left + pxB.width);
+  const y1 = Math.min(pxA.top + pxA.height, pxB.top + pxB.height);
+  if (x1 <= x0 || y1 <= y0) return false;
+  for (let y = y0; y < y1; y++) {
+    const ay = y - pxA.top;
+    const by = y - pxB.top;
+    for (let x = x0; x < x1; x++) {
+      const aAlpha = pxA.rgba[(ay * pxA.width + (x - pxA.left)) * 4 + 3];
+      if (aAlpha === 0) continue;
+      if (pxA.mask && maskAt(pxA, x, y) === 0) continue;
+      const bAlpha = pxB.rgba[(by * pxB.width + (x - pxB.left)) * 4 + 3];
+      if (bAlpha === 0) continue;
+      if (pxB.mask && maskAt(pxB, x, y) === 0) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+function allocBandId(baseId: string, kind: "overlay" | "back", offset: number, usedIds: Set<string>): string {
+  let n = offset;
+  while (true) {
+    const candidate = n <= 1 ? `${baseId}_${kind}` : `${baseId}_${kind}_${n}`;
+    if (!usedIds.has(candidate)) {
+      usedIds.add(candidate);
+      return candidate;
+    }
+    n++;
+  }
+}
+
+/** Groups included, assigned layers into parts (bottom → top by topmost layer, or `partOrder`),
+ * auto-splitting interleaved cross-role Z-bands when `splitInterleaved` is enabled. */
 export function planParts(
   psd: ParsedPsd,
   mappings: readonly LayerMapping[],
   partOrder?: readonly string[],
-) {
+  splitInterleaved = true,
+): PlannedPart[] {
   const byPath = new Map(psd.layers.map((n) => [n.path, n]));
-  const parts = new Map<
-    string,
-    { id: string; paths: string[]; order: number; splitPaths: Set<string>; lashPaths: Set<string> }
-  >();
+  const rawParts = new Map<string, PlannedPart>();
+  const includedEntries: { node: PsdLayerNode; partIds: string[] }[] = [];
   const addPartPath = (id: string, path: string, order: number, split: boolean, lash: boolean) => {
-    const e = parts.get(id) ?? {
+    const e = rawParts.get(id) ?? {
       id,
       paths: [],
       order: -1,
@@ -455,20 +519,116 @@ export function planParts(
     e.order = Math.max(e.order, order);
     if (split) e.splitPaths.add(path);
     if (lash) e.lashPaths.add(path);
-    parts.set(id, e);
+    rawParts.set(id, e);
   };
   for (const m of mappings) {
     const node = byPath.get(m.path);
     if (!node || !m.include || !m.target || !psd.pixels.has(m.path)) continue;
     const split = m.target.includes("{S}");
     const lash = Boolean(m.lashSplit && /^eye(?:\{S\}|[LR])_upper$/.test(m.target));
+    const partIds: string[] = [];
     for (const id of expandTarget(m.target)) {
+      partIds.push(id);
       addPartPath(id, m.path, node.order, split, lash);
-      if (lash) addPartPath(id.replace(/_upper$/, "_lower"), m.path, node.order, split, true);
+      if (lash) {
+        const lowerId = id.replace(/_upper$/, "_lower");
+        partIds.push(lowerId);
+        addPartPath(lowerId, m.path, node.order, split, true);
+      }
+    }
+    includedEntries.push({ node, partIds });
+  }
+  includedEntries.sort((a, b) => a.node.order - b.node.order);
+  for (const e of rawParts.values()) e.paths.sort((a, b) => byPath.get(a)!.order - byPath.get(b)!.order);
+
+  const hasExplicitNonSplitOrder = Boolean(
+    partOrder &&
+      partOrder.length > 0 &&
+      !partOrder.some((id) => /_(?:overlay|back)(?:_\d+)?$/.test(id) && !/^hair_back(?:_\d+)?$/.test(id)),
+  );
+  const shouldSplit = splitInterleaved && !hasExplicitNonSplitOrder;
+
+  let list: PlannedPart[];
+  if (!shouldSplit) {
+    list = [...rawParts.values()];
+  } else {
+    let featureMinOrder = Infinity;
+    for (const inc of includedEntries) {
+      if (inc.partIds.some((id) => FEATURE_ROLES.has(inferPartRole(id)))) {
+        featureMinOrder = Math.min(featureMinOrder, inc.node.order);
+      }
+    }
+    const usedIds = new Set(rawParts.keys());
+    list = [];
+    for (const e of rawParts.values()) {
+      if (e.paths.length < 2) {
+        list.push(e);
+        continue;
+      }
+      const partRole = inferPartRole(e.id);
+      const partSideless = sideless(e.id);
+      const runs: string[][] = [[e.paths[0]]];
+      for (let k = 1; k < e.paths.length; k++) {
+        const prevOrder = byPath.get(e.paths[k - 1])!.order;
+        const nextPath = e.paths[k];
+        const nextOrder = byPath.get(nextPath)!.order;
+        const currentRun = runs[runs.length - 1];
+        let mustSplit = false;
+        for (const inc of includedEntries) {
+          if (inc.node.order <= prevOrder) continue;
+          if (inc.node.order >= nextOrder) break;
+          const crossRole = inc.partIds.some(
+            (qId) => sideless(qId) !== partSideless && inferPartRole(qId) !== partRole,
+          );
+          if (!crossRole) continue;
+          if (currentRun.some((lp) => layersOverlap(psd, byPath.get(lp)!, inc.node))) {
+            mustSplit = true;
+            break;
+          }
+        }
+        if (mustSplit) runs.push([nextPath]);
+        else currentRun.push(nextPath);
+      }
+      if (runs.length === 1) {
+        list.push(e);
+        continue;
+      }
+      const alphaSums = runs.map((run) => run.reduce((s, p) => s + byPath.get(p)!.alphaSum, 0));
+      const maxOrders = runs.map((run) => Math.max(...run.map((p) => byPath.get(p)!.order)));
+      let primaryIdx = 0;
+      const pickLargest = (indices: number[]) => {
+        let best = indices[0];
+        for (const idx of indices) if (alphaSums[idx] > alphaSums[best]) best = idx;
+        return best;
+      };
+      if (e.id === "face") {
+        const below = runs.map((_, r) => r).filter((r) => maxOrders[r] < featureMinOrder);
+        primaryIdx = below.length > 0 ? pickLargest(below) : pickLargest(runs.map((_, r) => r));
+      } else {
+        primaryIdx = pickLargest(runs.map((_, r) => r));
+      }
+      const bandIds = new Array<string>(runs.length);
+      bandIds[primaryIdx] = e.id;
+      for (let r = primaryIdx - 1; r >= 0; r--) {
+        bandIds[r] = allocBandId(e.id, "back", primaryIdx - r, usedIds);
+      }
+      for (let r = primaryIdx + 1; r < runs.length; r++) {
+        bandIds[r] = allocBandId(e.id, "overlay", r - primaryIdx, usedIds);
+      }
+      for (let r = 0; r < runs.length; r++) {
+        const runPaths = runs[r];
+        list.push({
+          id: bandIds[r],
+          basePartId: e.id,
+          paths: runPaths,
+          order: maxOrders[r],
+          splitPaths: new Set(runPaths.filter((p) => e.splitPaths.has(p))),
+          lashPaths: new Set(runPaths.filter((p) => e.lashPaths.has(p))),
+        });
+      }
     }
   }
-  const list = [...parts.values()];
-  for (const e of list) e.paths.sort((a, b) => byPath.get(a)!.order - byPath.get(b)!.order);
+
   if (partOrder && partOrder.length > 0) {
     const rank = new Map(partOrder.map((id, idx) => [id, idx]));
     list.sort(
@@ -493,20 +653,41 @@ function sideless(id: string) {
   return id.replace(/^(eye|brow)[LR]/, "$1{S}").replace(/^hair_side_[LR]/, "hair_side_{S}");
 }
 
-/** Parts whose layer span contains another part's layer (part-level stack ≠ PSD stack). */
-function findInterleaved(psd: ParsedPsd, plan: ReturnType<typeof planParts>) {
+/** Parts whose layer span contains an overlapping different-role part's layer. */
+function findInterleaved(psd: ParsedPsd, plan: readonly PlannedPart[]) {
   const byPath = new Map(psd.layers.map((n) => [n.path, n]));
-  const owner = new Map<number, string>();
-  for (const p of plan) for (const path of p.paths) owner.set(byPath.get(path)!.order, p.id);
+  const ownersByOrder = new Map<number, { id: string; node: PsdLayerNode }[]>();
+  for (const p of plan) {
+    for (const path of p.paths) {
+      const node = byPath.get(path)!;
+      const list = ownersByOrder.get(node.order) ?? [];
+      list.push({ id: p.id, node });
+      ownersByOrder.set(node.order, list);
+    }
+  }
   const out: { id: string; between: string[] }[] = [];
   for (const p of plan) {
-    const orders = p.paths.map((path) => byPath.get(path)!.order);
-    const lo = Math.min(...orders),
-      hi = Math.max(...orders);
+    if (p.paths.length < 2) continue;
+    const pNodes = p.paths.map((path) => byPath.get(path)!).sort((a, b) => a.order - b.order);
+    const pRole = inferPartRole(p.id);
+    const pSideless = sideless(p.id);
     const between = new Set<string>();
-    for (let o = lo + 1; o < hi; o++) {
-      const id = owner.get(o);
-      if (id && id !== p.id && sideless(id) !== sideless(p.id)) between.add(id);
+    for (let k = 1; k < pNodes.length; k++) {
+      const prevOrder = pNodes[k - 1].order;
+      const nextOrder = pNodes[k].order;
+      const lowerNodes = pNodes.slice(0, k);
+      for (let o = prevOrder + 1; o < nextOrder; o++) {
+        for (const q of ownersByOrder.get(o) ?? []) {
+          if (
+            q.id !== p.id &&
+            sideless(q.id) !== pSideless &&
+            inferPartRole(q.id) !== pRole &&
+            lowerNodes.some((ln) => layersOverlap(psd, ln, q.node))
+          ) {
+            between.add(q.id);
+          }
+        }
+      }
     }
     if (between.size) out.push({ id: p.id, between: [...between] });
   }
@@ -514,8 +695,37 @@ function findInterleaved(psd: ParsedPsd, plan: ReturnType<typeof planParts>) {
 }
 
 /** Interleaved parts for a mapping, without building pixels (mapping screen). */
-export function interleavedParts(psd: ParsedPsd, mappings: readonly LayerMapping[]) {
-  return findInterleaved(psd, planParts(psd, mappings));
+export function interleavedParts(psd: ParsedPsd, mappings: readonly LayerMapping[], splitInterleaved = true) {
+  return findInterleaved(psd, planParts(psd, mappings, undefined, splitInterleaved));
+}
+
+function blendPartCompositePixel(
+  dst: Uint8ClampedArray | Uint8Array,
+  k: number,
+  r: number,
+  g: number,
+  b: number,
+  a8: number,
+  blendMode?: BlendMode,
+) {
+  if (!blendMode || blendMode === "normal") {
+    blendStraightPixel(dst, k, r, g, b, a8);
+    return;
+  }
+  const sa = f(a8 / 255);
+  if (sa <= 0) return;
+  const da = f(dst[k + 3] / 255);
+  const inv = f(1 - sa);
+  const outA = f(sa + f(da * inv));
+  if (outA <= 1e-6) return;
+  const mode = blendMode === "multiply" ? "multiply" : "linear dodge";
+  for (let c = 0; c < 3; c++) {
+    const cs = (c === 0 ? r : c === 1 ? g : b) / 255;
+    const cb = dst[k + c] / 255;
+    const premul = (1 - da) * sa * cs + (1 - sa) * da * cb + sa * da * blendChannel(mode, cb, cs);
+    dst[k + c] = Math.min(255, Math.max(0, roundHalfAway((premul / outA) * 255)));
+  }
+  dst[k + 3] = Math.min(255, Math.max(0, roundHalfAway(f(outA * 255))));
 }
 
 /** Builds part RGBA crops, visible / hidden masks and the composite. */
@@ -535,7 +745,7 @@ export function buildLayerParts(
     sy = H / psd.height;
   const byPath = new Map(psd.layers.map((x) => [x.path, x]));
   const mapByPath = new Map(mappings.map((m) => [m.path, m]));
-  const plan = planParts(psd, mappings, options.partOrder);
+  const plan = planParts(psd, mappings, options.partOrder, options.splitInterleaved ?? true);
   const splitCache = new Map<string, ReturnType<typeof splitComponentsLR>>();
   const lashCache = new Map<string, EyelashSplitResult>();
   const hasLashSplit = plan.some((e) => e.lashPaths.size > 0);
@@ -549,6 +759,7 @@ export function buildLayerParts(
   const splits: LayerPartsBuild["splits"] = [];
   const parts: BuiltLayerPart[] = [];
   const keptOwn = new Set<string>();
+  const buildWarnings: string[] = [];
   plan.forEach((entry, idx) => {
     onProgress?.(idx, plan.length, entry.id);
     const side = partSide(entry.id);
@@ -582,6 +793,22 @@ export function buildLayerParts(
       }
       return piece;
     });
+    let partBlendMode: BlendMode | undefined;
+    if (entry.basePartId !== undefined && entry.id !== entry.basePartId && pieces.length > 0 && pieces[0].fold) {
+      const allFolded = pieces.every((p) => p.fold);
+      const modes = [...new Set(pieces.map((p) => p.blend))];
+      if (allFolded && modes.length === 1 && (modes[0] === "multiply" || modes[0] === "linear dodge")) {
+        partBlendMode = modes[0] === "multiply" ? "multiply" : "additive";
+        for (const p of pieces) p.fold = false;
+        buildWarnings.push(
+          `${entry.id}: 분할 밴드에 normal 베이스가 없어 ${modes[0]} 블렌드를 파츠 blendMode="${partBlendMode}"로 승격했습니다(Cubism PSD 내보내기는 normal만 지원).`,
+        );
+      } else {
+        buildWarnings.push(
+          `${entry.id}: 분할 밴드의 ${modes.join(", ")} 블렌드는 normal 베이스가 없어 단일 파츠 blendMode로 승격할 수 없습니다(normal로 자동 변환하지 않음).`,
+        );
+      }
+    }
     const c = compositePart(pieces, psd.width, psd.height);
     for (const p of c.keptOwn) keptOwn.add(p);
     const scaled =
@@ -611,7 +838,19 @@ export function buildLayerParts(
       }
     }
     if (entry.lashPaths.size > 0 && !hasOpaque) return;
-    parts.push({ id: entry.id, layers: entry.paths, order: entry.order, left: l, top: t, width: cw, height: ch, rgba });
+    parts.push({
+      id: entry.id,
+      ...(entry.basePartId ? { basePartId: entry.basePartId } : {}),
+      role: inferPartRole(entry.id),
+      ...(partBlendMode ? { blendMode: partBlendMode } : {}),
+      layers: entry.paths,
+      order: entry.order,
+      left: l,
+      top: t,
+      width: cw,
+      height: ch,
+      rgba,
+    });
   });
   onProgress?.(plan.length, plan.length, "가시/숨은 영역 분리");
   const alphas = parts.map((p) => {
@@ -627,11 +866,27 @@ export function buildLayerParts(
       for (let x = 0; x < p.width; x++) {
         const s = (y * p.width + x) * 4;
         if (p.rgba[s + 3] > 0)
-          blendStraightPixel(composite, ((y + p.top) * W + x + p.left) * 4, p.rgba[s], p.rgba[s + 1], p.rgba[s + 2], p.rgba[s + 3]);
+          blendPartCompositePixel(
+            composite,
+            ((y + p.top) * W + x + p.left) * 4,
+            p.rgba[s],
+            p.rgba[s + 1],
+            p.rgba[s + 2],
+            p.rgba[s + 3],
+            p.blendMode,
+          );
       }
     }
   }
   const maskSum = maskSumCheck(masks, (i) => composite[i * 4 + 3], n);
+  const bandMap = new Map<string, string[]>();
+  for (const p of parts) {
+    if (!p.basePartId) continue;
+    const list = bandMap.get(p.basePartId) ?? [];
+    list.push(p.id);
+    bandMap.set(p.basePartId, list);
+  }
+  const splitBands: SplitBandInfo[] = [...bandMap.entries()].map(([baseId, bands]) => ({ baseId, bands }));
   return {
     width: W,
     height: H,
@@ -643,6 +898,8 @@ export function buildLayerParts(
     composite,
     maskSum,
     interleaved: findInterleaved(psd, plan),
+    ...(splitBands.length ? { splitBands } : {}),
+    ...(buildWarnings.length ? { warnings: buildWarnings } : {}),
     clipKeptOwnAlpha: [...keptOwn],
     splits,
     midlineX: options.midlineX,

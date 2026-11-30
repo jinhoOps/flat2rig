@@ -186,7 +186,8 @@ export function partsFromLayerBuild(build: LayerPartsBuild): Part[] {
       name: meta.name,
       group: meta.group,
       color: meta.color,
-      role: inferPartRole(bp.id),
+      role: bp.role ?? inferPartRole(bp.id),
+      ...(bp.blendMode && bp.blendMode !== "normal" ? { blendMode: bp.blendMode } : {}),
       visible: true,
       status: "draft",
       mask: build.masks[i],
@@ -216,7 +217,10 @@ export function layerSourceRecord(session: PsdSession, build: LayerPartsBuild): 
       ...(m.note ? { note: m.note } : {}),
     };
   });
-  const warnings = session.suggestion.warnings.map((w) => w.message);
+  const warnings = [
+    ...session.suggestion.warnings.map((w) => w.message),
+    ...(build.warnings ?? []),
+  ];
   if (session.psd.seeThrough) {
     const rawOrder = planParts(session.psd, session.mappings).map((p) => p.id);
     const plan = correctSeeThroughDrawOrder(rawOrder);

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -14,6 +15,7 @@ import {
   withRebuiltLayerParts,
 } from "../src/layerProject";
 import { partCanvasRgba } from "../src/layerParts";
+import { describeDynamicPart } from "../src/types";
 import { loadProject, saveProject } from "../src/io";
 import { effectiveMask } from "../src/engine";
 import PsdMappingPanel from "../src/workspace/PsdMappingPanel";
@@ -302,4 +304,116 @@ describe("B1 mapping screen and layer panel", () => {
     expect(html).toContain("레이어 없음");
     expect(html).toContain("레이어 PSD"); // provenance label of layer parts
   });
+});
+
+describe("Track A — Z-band interleaving split & variant exclusion", () => {
+  it("splits synthetic interleaved face (base below eyes/mouth, multiply face_overlay above) and round-trips", async () => {
+    const bytes = writePsdUint8Array(
+      {
+        width: 40,
+        height: 40,
+        children: [
+          rect("얼굴", 5, 5, 35, 35, [240, 210, 190, 255]),
+          rect("입안", 16, 26, 24, 30, [150, 40, 50, 255]),
+          rect("눈흰자>", 24, 14, 31, 19, [255, 255, 255, 255]),
+          rect("눈동자>", 25, 14, 30, 19, [40, 70, 180, 255]),
+          rect("홍조", 10, 20, 30, 24, [255, 128, 128, 255], { blendMode: "multiply" }),
+        ],
+      },
+      { noBackground: true },
+    );
+    const session = await openPsdSession(bytes, "interleaved-face.psd");
+    const build = buildPsdParts(session);
+    const project = projectFromLayerBuild(session, build);
+    const ids = project.parts.map((p) => p.id);
+    expect(ids).toEqual(["face", "mouth_inner", "eyeL_white", "eyeL_iris", "face_overlay"]);
+    expect(build.interleaved).toEqual([]);
+    expect(build.maskSum.matches).toBe(true);
+
+    const eyeWhite = project.parts.find((p) => p.id === "eyeL_white")!;
+    const eyeIris = project.parts.find((p) => p.id === "eyeL_iris")!;
+    const mouthInner = project.parts.find((p) => p.id === "mouth_inner")!;
+    expect(eyeWhite.mask.some((v) => v > 0)).toBe(true);
+    expect(eyeIris.mask.some((v) => v > 0)).toBe(true);
+    expect(mouthInner.mask.some((v) => v > 0)).toBe(true);
+
+    const faceOverlay = project.parts.find((p) => p.id === "face_overlay")!;
+    expect(faceOverlay.role).toBe("face");
+    expect(faceOverlay.blendMode).toBe("multiply");
+    expect(project.layerSource!.warnings.some((w) => w.includes("face_overlay") && w.includes("multiply"))).toBe(true);
+
+    const saved = await saveProject(project);
+    const reloaded = loadProject(saved);
+    expect(reloaded.parts.map((p) => p.id)).toEqual(ids);
+    expect(reloaded.parts.find((p) => p.id === "face_overlay")?.blendMode).toBe("multiply");
+    expect(reloaded.parts.find((p) => p.id === "face_overlay")?.role).toBe("face");
+  });
+
+  const HARU_PSD = "C:/Users/kjh/orca/flat2rig/ref/haru_greeter_ja/haru_受付スーツ_インポート_t07.psd";
+  it.skipIf(!fs.existsSync(HARU_PSD))(
+    "splits real Haru PSD face into face + face_overlay so eyes & mouth stay visible and excludes Arm B",
+    async () => {
+      const bytes = new Uint8Array(fs.readFileSync(HARU_PSD));
+      const session = await openPsdSession(bytes, "haru.psd");
+      for (const p of ["/手A_R", "/肩A_R", "/腕A_R", "/手A_L", "/肩A_L", "/腕A_L"]) {
+        expect(session.mappings.find((m) => m.path === p)?.include, p).toBe(true);
+      }
+      for (const p of ["/肩B_R", "/肩B_L", "/手B_L", "/腕B_L", "/手（振り）B_R", "/手B_R", "/腕B_R"]) {
+        expect(session.mappings.find((m) => m.path === p)?.include, p).toBe(false);
+      }
+      const build = buildPsdParts(session);
+      const project = projectFromLayerBuild(session, build);
+      const ids = project.parts.map((p) => p.id);
+      const idx = (id: string) => ids.indexOf(id);
+
+      expect(idx("face")).toBeGreaterThanOrEqual(0);
+      expect(idx("face_overlay")).toBeGreaterThan(idx("eyeL_lower"));
+      expect(idx("face")).toBeLessThan(idx("mouth_inner"));
+      expect(idx("face")).toBeLessThan(idx("eyeL_white"));
+      expect(idx("face")).toBeLessThan(idx("eyeR_white"));
+
+      const faceOverlay = project.parts.find((p) => p.id === "face_overlay")!;
+      expect(faceOverlay.role).toBe("face");
+      expect(describeDynamicPart("face_overlay").name).toBe("얼굴 상단 (오버레이)");
+
+      for (const id of ["eyeL_white", "eyeR_white", "eyeL_iris", "eyeR_iris", "mouth_upper", "mouth_lower", "mouth_inner"]) {
+        const part = project.parts.find((p) => p.id === id);
+        expect(part?.mask.some((v) => v > 0), `${id} visible mask`).toBe(true);
+      }
+      expect(build.interleaved).toEqual([]);
+      expect(build.maskSum.matches).toBe(true);
+    },
+    60000,
+  );
+
+  const HIMIKAN_PSD = "C:/Users/kjh/orca/flat2rig/ref/Himikan Live2D 입문강좌용 모델.psd";
+  it.skipIf(!fs.existsSync(HIMIKAN_PSD))(
+    "splits real Himikan PSD clothes & hair_front while keeping mouth_upper/mouth_lower/clothes_inner intact",
+    async () => {
+      const bytes = new Uint8Array(fs.readFileSync(HIMIKAN_PSD));
+      const session = await openPsdSession(bytes, "himikan.psd");
+      const build = buildPsdParts(session);
+      const ids = build.parts.map((p) => p.id);
+      const idx = (id: string) => ids.indexOf(id);
+
+      expect(idx("clothes_back")).toBeGreaterThanOrEqual(0);
+      expect(idx("clothes_back")).toBeLessThan(idx("neck"));
+      expect(idx("neck")).toBeLessThan(idx("clothes"));
+
+      expect(ids).toContain("mouth_upper");
+      expect(ids).toContain("mouth_lower");
+      expect(ids).toContain("clothes_inner");
+      expect(ids).not.toContain("mouth_upper_overlay");
+      expect(ids).not.toContain("mouth_lower_overlay");
+      expect(ids).not.toContain("clothes_inner_overlay");
+
+      expect(idx("hair_front")).toBeLessThan(idx("hair_side_L"));
+      expect(idx("hair_front")).toBeLessThan(idx("hair_side_R"));
+      expect(idx("hair_front_overlay")).toBeGreaterThan(idx("hair_side_R"));
+      expect(build.parts).toHaveLength(24);
+      expect(build.interleaved).toEqual([]);
+      expect(build.maskSum.matches).toBe(true);
+    },
+    60000,
+  );
 });

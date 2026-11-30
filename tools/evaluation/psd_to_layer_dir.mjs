@@ -4,7 +4,7 @@
  * using the exact B1 + B5 TypeScript pipeline (`parsePsd` -> `suggestMapping` -> `buildLayerParts`).
  *
  * Usage:
- *   node tools/evaluation/psd_to_layer_dir.mjs --psd <path> --out <dir> [--max-edge 1024] [--apply-seethrough-order true|false] [--inspect]
+ *   node tools/evaluation/psd_to_layer_dir.mjs --psd <path> --out <dir> [--max-edge 1024] [--apply-seethrough-order true|false] [--split-interleaved true|false] [--inspect]
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -23,6 +23,7 @@ function parseArgs(argv) {
     out: null,
     maxEdge: 0,
     applySeeThroughOrder: true,
+    splitInterleaved: true,
     inspect: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -37,6 +38,10 @@ function parseArgs(argv) {
       opts.applySeeThroughOrder = argv[++i] !== "false";
     } else if (a.startsWith("--apply-seethrough-order=")) {
       opts.applySeeThroughOrder = a.slice("--apply-seethrough-order=".length) !== "false";
+    } else if (a === "--split-interleaved") {
+      opts.splitInterleaved = argv[++i] !== "false";
+    } else if (a.startsWith("--split-interleaved=")) {
+      opts.splitInterleaved = a.slice("--split-interleaved=".length) !== "false";
     } else if (a === "--inspect") {
       opts.inspect = true;
     } else {
@@ -45,7 +50,7 @@ function parseArgs(argv) {
   }
   if (!opts.psd) {
     throw new Error(
-      "Usage: node tools/evaluation/psd_to_layer_dir.mjs --psd <path> [--out <dir>] [--max-edge <n>] [--apply-seethrough-order true|false] [--inspect]",
+      "Usage: node tools/evaluation/psd_to_layer_dir.mjs --psd <path> [--out <dir>] [--max-edge <n>] [--apply-seethrough-order true|false] [--split-interleaved true|false] [--inspect]",
     );
   }
   if (!opts.out && !opts.inspect) {
@@ -119,6 +124,7 @@ async function main() {
   const byPath = new Map(psd.layers.map((l) => [l.path, l]));
 
   const blendWarnings = suggestion.warnings.filter((w) => w.kind === "blend");
+  const variantWarnings = suggestion.warnings.filter((w) => w.kind === "variant");
   const excluded = [];
   const unmappedParts = [];
   for (const m of suggestion.mappings) {
@@ -130,6 +136,7 @@ async function main() {
         blendMode: node ? effectiveBlend(node) : "normal",
         hidden: Boolean(node?.effectiveHidden),
         guide: Boolean(node?.guide),
+        variantExcluded: Boolean(m.note?.includes("대체 변형")),
         alphaSum: Math.round(node?.alphaSum ?? 0),
         note: m.note ?? "excluded",
       });
@@ -160,8 +167,9 @@ async function main() {
           midlineSource: suggestion.midlineSource,
           missingDefaultParts: missingDefaults,
           blendWarnings: blendWarnings.map((w) => ({ path: w.path, message: w.message })),
+          variantWarnings: variantWarnings.map((w) => ({ path: w.path, message: w.message })),
           otherWarnings: suggestion.warnings
-            .filter((w) => w.kind !== "blend")
+            .filter((w) => w.kind !== "blend" && w.kind !== "variant")
             .map((w) => ({ kind: w.kind, path: w.path, message: w.message })),
           seeThroughOrder: suggestion.seeThroughOrder ?? null,
           mapped: suggestion.mappings
@@ -200,6 +208,7 @@ async function main() {
     height: size.height,
     midlineX: suggestion.midlineX,
     partOrder,
+    splitInterleaved: opts.splitInterleaved,
   });
 
   const outDir = path.resolve(opts.out);
@@ -220,12 +229,24 @@ async function main() {
     height: built.height,
     parts: partsMap,
     order,
+    partMeta: built.parts.map((part) => ({
+      id: part.id,
+      ...(part.basePartId ? { basePartId: part.basePartId } : {}),
+      ...(part.role ? { role: part.role } : {}),
+      order: part.order,
+      ...(part.blendMode ? { blendMode: part.blendMode } : {}),
+      layers: part.layers,
+    })),
     sourcePsd: psdPath.replace(/\\/g, "/"),
     seeThrough: psd.seeThrough,
     applySeeThroughOrderFix: Boolean(opts.applySeeThroughOrder && suggestion.seeThroughOrder?.changed),
+    splitInterleaved: opts.splitInterleaved,
+    splitBands: built.splitBands ?? [],
     midlineX: suggestion.midlineX,
     midlineSource: suggestion.midlineSource,
     blendWarnings: blendWarnings.map((w) => ({ path: w.path, message: w.message })),
+    variantWarnings: variantWarnings.map((w) => ({ path: w.path, message: w.message })),
+    buildWarnings: built.warnings ?? [],
     excluded,
     unmappedParts,
     missingDefaultParts: missingDefaults,
@@ -245,7 +266,10 @@ async function main() {
           order,
           seeThrough: psd.seeThrough,
           applySeeThroughOrderFix: manifest.applySeeThroughOrderFix,
+          splitInterleaved: manifest.splitInterleaved,
+          splitBands: manifest.splitBands,
           blendWarnings: blendWarnings.length,
+          variantWarnings: variantWarnings.length,
           unmappedParts: unmappedParts.length,
           missingDefaultParts: missingDefaults,
         },
