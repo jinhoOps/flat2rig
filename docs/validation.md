@@ -1007,3 +1007,51 @@ T15 패스(합성 1회당; 평가 실행은 홀드아웃 합성 포함 2회)와 
   - 기존 단일 이미지 자동 분리(PNG/JPG 열기 · 샘플 체험 · 내장 ONNX 모델 관리)는 상단 `실험` 메뉴와 시작 화면 접이식 `실험 기능` 섹션으로 격리했고, 단일 이미지 자동 분리로 생성된 프로젝트에는 `1 준비` 탭 상단에 레이어 PSD / See-through 전환 권장 안내 배너를 표시(드래그·붙여넣기 및 오프라인 폴백/CLI 회귀 테스트 유지).
 - **검증**: `npx tsc --noEmit` (오류 0), `npm test` (**10 files, 193 passed**, `isExperimentalAutoProject` 단위 테스트 포함), `npm run build` (`tsc -b && vite build` 성공).
 - **미검증**: Tauri WebView2 실화면 GUI 상호작용 (`미검증`).
+
+---
+
+## 2026-11-30 Wave 1 통합 · WebView2 60fps · 다중 PSD T12 · T11b′ · v0.3 방법론 검증
+
+- **대상 커밋**: `386969b`(W1 WebView2 E2E·벤치) · `20268d9`(W2 다중 PSD·일본어 휴리스틱·`layerBand`) · `9bd9931`(W3 `HAIR_BACK_NECK_*` 및 `T11b′` UI) · `f464cab`(W4 v0.3 방법론 제안서·프로토타입) · `f4bc6c9`(rAF 직접 루프·2패스 WebGL `multiply`) · `05217af`(WebGL 지연 초기화 수정·`hasHiddenArea` 캐시).
+- **코드·테스트 게이트**:
+  - Rust(`9bd9931`, 이후 Rust 코드 미변경): `cargo test --manifest-path src-tauri/Cargo.toml --lib` **101/101 통과**, `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` **경고 0**.
+  - TypeScript/웹(`05217af`): `npx tsc --noEmit` **오류 0**, `npm test` **10 files, 198 passed**, `npm run build` 성공.
+  - 네이티브 바이너리(`05217af`): `src-tauri/target/debug/flat2rig.exe`, `src-tauri/target/release/flat2rig.exe`, `src-tauri/target/release/flat2rig-cli.exe` 빌드 완료.
+- **실제 Windows WebView2 E2E (`npm run test:native`, Release `flat2rig.exe` on `05217af`)**:
+  - `passed: true`, `exceptions: []`.
+  - B1(`Himikan` 59레이어 → 22파츠, 눈 4종·입 7종·표정 8종·노출 히트맵/단독 보기), B6(`himikan_art_pc_saved.psd` 다시 가져오기 0 변경/22 유지), B5(`seethrough_check_install` IPC + `sutteang` B5 `eyeL_white`↔`eyeL_iris` 순서 보정), B7(`실험` 메뉴 격리 + 단일 이미지 ONNX `18`파츠/`1,581`정점/`12`포즈/`neighbor` `16,384 B`/모델 `5/5`) 검증 완료.
+  - WebGL 2패스 `multiply` 홍조·닫힌 눈·입 7종·B5 슞뗑 우측 홍채 복원·`T11b′` 노출 히트맵 스크린샷 `4`종(`artifacts/native-smoke/{himikan-expressions,himikan-adjust-mouth,himikan-exposure-ui,sutteang-b5-webview2}.png`) 육안 확인 완료. 비차단 UI 메모: 시작 화면 `SPAN.tiny-label:STEP 1` `10px`.
+- **WebView2 60초 연속 재생 성능 (`npm run bench:native`, Release `flat2rig.exe`)**:
+  - 환경: Windows 11 x64 (`win32 10.0.26300`), AMD Ryzen 5 5600X (12스레드), 31.9 GB RAM, `ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)`.
+
+| 측정 시점 (커밋) | Case A: Himikan 1024px (`683×1024`, 22파츠) | Case B: Himikan 2048px (`1365×2048`, 22파츠) | 힙 추이 (`0s → 30s → 60s`) | 비고 |
+| --- | --- | --- | --- | --- |
+| W1 기준선 (`386969b`) | 5.53 FPS · `p95=293.6ms` | 1.54 FPS · `p95=1,253.8ms` | — | `glDraw=0` (CPU 폴백) + React 상태 주기 렌더 |
+| 중간 (`f4bc6c9`) | 10.54 FPS · `p95=133.4ms` | 2.85 FPS · `p95=453.4ms` | — | 60Hz rAF 직접 루프·WebGL `multiply`, `scratch.gl === null` 가드 버그 잔존 |
+| **최종 (`05217af`)** | **74.94 FPS** (`4,497`f) · **`p50=13.3ms / p95=13.4ms / p99=13.5ms / max=66.7ms`** (`>33ms: 1f`, **`passP95Le33ms: true`**) | **74.83 FPS** (`4,490`f) · **`p50=13.3ms / p95=13.4ms / p99=13.5ms / max=146.8ms`** (`>33ms: 1f`, **`passP95Le33ms: true`**) | 1024px `111.6→61.2→81.9 MB` / 2048px `376.9→226.4→248.4 MB` | `glAttempted`로 `1 준비→4 재생` WebGL 정상 초기화 + `hasHiddenArea` `WeakMap` 캐시 |
+
+- **병합 10개 데이터셋 통합 T12 게이트 (`artifacts/t12-combined/REPORT.md` & `summary.json`, Release `flat2rig-cli.exe`)**:
+  - 입력 경로: 레이어 5종(`artifacts/w2-eval/layers/{himikan-b1,haru-psd,sutteang-psd,st-himikan-b5,st-sutteang-b5}`, `himikan-b1`은 `--eval-truth artifacts/t14/himikan-truth`), 단일 이미지 5종(`artifacts/v1/himikan-composite.png`, `ref/sutteang/KakaoTalk_20261114_132504352.png`, `artifacts/w2-eval/inputs/default-ritteang.png`, `ref/sutteang/sd/1_1788090404179.png`, `ref/sutteang/sd/2_1788090415376.png`, `--eval-holdout`).
+
+| 데이터셋 | 경로 (`provider`) | 1 정지 (`alpha>2 / mouth>5`) | 2 얼굴-목 `holes` | 3 눈 누출 (화면/기하/틈) | 4 머리카락 `holes` | 5 이중 선화 | 6 원본감 ΔE00 (`정답 / 홀드아웃 / 레이어연속`) | `PARAM_DEFS` | 상태 |
+| --- | --- | --- | ---: | --- | ---: | --- | --- | :---: | --- |
+| `himikan-b1` | `layers` (22) | 0 / 0 | 32 | 0 / 92 / 45 | **444** (W2 `772`, -42.5%) | 0 / 0 | **0.01** / — / 3.19 | 유지 | `defects_found` |
+| `haru-psd` | `layers` (25) | 0 / 0 | 33 | 0 / 0 / 0 | 106 | 0 / 0 | — / — / 5.64 | 유지 | `defects_found` |
+| `sutteang-psd` | `layers` (21) | 0 / 425 | 45 | 4 / 123 / 261 | 20,580 | 0 / 0 | — / — / 4.18 | 유지 | `defects_found` |
+| `st-himikan-b5` | `layers` (16) | 0 / 0 | 5 | 36 / 42 / 1,389 | **227** (W2 `495`, -54.1%) | 0 / 0 | — / — / 2.88 | 유지 | `defects_found` |
+| `st-sutteang-b5` | `layers` (17) | 3 / 0 | 11 | **48 / 78 / 67** | **1,749** (W2 `1,884`) | 0 / 0 | — / — / 4.98 | 유지 | `defects_found` |
+| `default-himikan` | `mobilesam` (24) | 0 / 8 | 0 | 431 / 784 / 0 | **41** (W2 `83`, -50.6%) | 0 / 0 | **4.90 / 6.33** / 14.49 | 유지 | `defects_found` |
+| `default-sutteang` | `mobilesam` (25) | 2 / 429 | 3 | 452 / 771 / 180 | 952 | 0 / 0 | — / 7.06 / 8.52 | 유지 | `defects_found` |
+| `default-ritteang` | `mobilesam` (24) | 0 / 456 | 58 | 4,714 / 6,057 / 423 | 10,963 | 0 / 0 | — / 11.01 / 14.08 | 유지 | `defects_found` |
+| `default-sd1` | `mobilesam` (23) | 0 / 19 | 0 | 127 / 399 / 79 | 617 | 0 / 0 | — / 11.96 / 21.01 | 유지 | `defects_found` |
+| `default-sd2` | `mobilesam` (21) | 0 / 0 | 0 | 279 / 307 / 0 | 0 | 0 / 0 | — / 13.35 / 9.73 | 유지 | `defects_found` |
+
+- **다중 PSD · PhotoCraft · `T11b′` · W4 방법론 진단 요약**:
+  - **Haru PSD PhotoCraft 확인**: `ref/haru_greeter_ja/haru_受付スーツ_インポート_t07.psd` PhotoCraft MCP 열기 성공(`2400×4500`, `81`레이어, 전부 `Normal`, 경고 `[]`). `artifacts/t12-combined/runs/haru-psd/motion_turn.png` 육안 점검에서 볼 홍조·하이라이트(`頬_通常`/`頬_染め`/`顔hi_R/L`/`照れ線`)가 눈·입 위에 놓여 `face` 병합 시 눈·입을 가리는 **레이어 인터리빙(Wall 1)** 과 양팔 변형(`腕A`/`腕B`) 동시 노출을 실측 확인(`psdLayers.ts` `draw-order` 경고로 이미 노출됨).
+  - **T11b′ UI (`9bd9931`)**: `ExposureWarningsPanel.tsx`(이음새/노출 구멍 위치 목록·단독 선택 연동) 및 `Viewport.tsx` `textureViewMode`(`visible` vs `effective` 비교) 구현 및 `tests/workspace.test.tsx` + WebView2 `test:native` 확인.
+  - **W4 구조적 한계 진단 및 차세대 프로토타입 (`f464cab`, `docs/next-methodology-proposal.md`, `tools/experiments/proto_seam_budget_skinning.py`)**: 연결 요소(`Island`) 없는 전역 `deform`과 2단계 순차 결합(Wall 1~3)의 한계를 규명하고, 역바이스(inverse-bilinear) 렌더 + 동적 `D_max` 이음새 예산 + Robin 스프링 + Lipschitz 구배 클램핑 프로토타입 검증: `himikan-truth` 5극단 포즈 접힘 `0`건(`minDet +0.43..+0.82` vs 기준선 `-0.88`), 이음새 구멍 `-26.9%..-67.9%`; `sutteang` 가로 어깨 전단 찢김 해소(`minDet -1.89 → -0.13..-0.35`, `hairSign:+++` 구멍 `-30.4%`).
+- **명시적 `미검증` 항목**:
+  - 실제 Live2D Cubism Editor에서의 `.psd` / `.csv` 직접 가져오기 (`미검증`)
+  - 신규 사용자 3인 15분 사용성 테스트 (`미검증`)
+  - 미설치 클린 Windows PC에서의 `.msi` 설치 및 자동 업데이트 실행 (`미검증`)
+  - 원화별 최종 사람 감성·품질 육안 승인 판정 (`미검증`)

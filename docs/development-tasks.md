@@ -129,7 +129,7 @@
 - Windows에서 장시간 반복 재생 후 메모리 증가·리소스 누수·물리 시간차 급증을 확인한다. 성능 목표는 작업 캔버스 긴 변 1,024px, 캐릭터 1개, 60초 재생에서 프레임 시간 p95≤33ms다. 대상 CPU/GPU·파츠 수·해상도를 기록한다. 2,048px는 별도 측정하고 실패 시 화면 미리보기 해상도를 낮추는 선택을 제공한다.
 - 신규 사용자 3명의 15분 내 완료 목표를 측정한다. 자동 결과만의 성공과 보정 후 성공, 막힌 단계·소요 시간을 분리한다.
 
-완료: 검사 결과, 비교 이미지, 수동 확인 범위, 남은 제한을 함께 제출한다. 실제 실행하지 못한 항목(추가 독립 원화 3장 확보, 신규 사용자 3인 테스트, 클린 Windows `.msi` 설치/자동 업데이트, 실제 Cubism Editor `.psd` 가져오기, `2048px` 60초 측정)은 `미검증`으로 남긴다. 새 제품 MVP의 통과 조건에 실제 Cubism 가져오기를 포함하지 않지만 기존 PSD 지원을 검증 없이 확대하지 않는다.
+완료: 검사 결과, 비교 이미지, 수동 확인 범위, 남은 제한을 함께 제출한다. `2026-11-30` (`05217af`) 기준 Windows WebView2 네이티브 E2E(`test:native`)와 `1024px`/`2048px` 60초 실시간 재생 성능(`bench:native`: 74.94/74.83 FPS, `p95=13.4ms`, 힙 누수 없음), 다중 PSD·단일 이미지 10종 결합 T12 게이트(`artifacts/t12-combined/`)를 검증 완료했다. 실제 실행하지 못한 항목(신규 사용자 3인 테스트, 클린 Windows `.msi` 설치/자동 업데이트, 실제 Cubism Editor `.psd` 가져오기, 최종 사람 감성 육안 판정)은 `미검증`으로 남긴다. 새 제품 MVP의 통과 조건에 실제 Cubism 가져오기를 포함하지 않지만 기존 PSD 지원을 검증 없이 확대하지 않는다.
 
 ---
 
@@ -163,8 +163,9 @@
   - B3 완료(`f627a40`): 덮개식(cover-style)·분리식(stretch-style) 입 자동 감지(`derive_mouth_frame`/`deriveMouthFrame`) 및 개구부 클램프 변형(`deform_with_shapes`/`deform`), 정지 `mouth_inner` 원화 보존(`raster.rs`·`render.ts`), Rust↔TS 일치(`tests/fixtures/mouth-rig-parity.json`). Himikan 정지 포즈 `dE00 > 5` `130→98`(입 영역 차이 `0`), `mouth=1` 턱·목 관통 해소, 실 ONNX `default` 회귀 0. WebView2 실화면 7종 입 모양 UI 확인 `미검증`.
   - B6 완료(`63ca24d` + `c01da75`): 프로젝트 schema v4(`art.psd` + `rig.json` + 바이너리 `source`/`original`/`masks`) 저장/읽기, v3 하위 호환, 외부 편집 `art.psd` 변경 분석/적용(`projectReimport.ts`, `splitVisibleFill` 불변식, 비지원 블렌드 거부), 앱 UI 내보내기·다시 가져오기 경고 모달(`ArtPsdReimportModal.tsx`, 가시 영역 변경 확인/비지원 블렌드 차단) 및 PSD/v4 속도 개선(Himikan 1365×2048 22파츠 `buildPsdParts` 867ms + `partsFromLayerBuild` 2,495ms ≈ 3.4s, `loadV4` 61,216ms→2,475ms). PhotoCraft MCP 실 왕복 확인(`art.psd` 열기/저장 후 22레이어 무손실 재가져오기 + `cubism_export.psd` 31레이어 열기 경고 0). WebView2 실화면·Cubism 가져오기는 `미검증`.
   - B7 완료(`496c607`): 레이어 PSD + See-through 분해를 앱 기본 워크플로우로 전면 배치하고, 기존 단일 이미지 자동 분리(T9·T10·T15) 경로는 상단 `실험` 메뉴, 시작 화면 접이식 `<details>`(`실험 기능 · 내장 단일 이미지 자동 분리`), 및 `1 준비` 탭 안내 배너(`isExperimentalAutoProject`)로 격리(오프라인 폴백·CLI·기존 테스트 보존). WebView2 실화면 `미검증`.
-  - T12 자동 검증 게이트 완료(`0f39df2`, 사람 육안·WebView2·Cubism `미검증`): CLI `stats.t12Gate`(`src-tauri/src/rig/gate.rs`) + 집계 스크립트(`tools/evaluation/t12_gate.py`) 구현, 6종 데이터셋(`himikan-truth`, `st-himikan`, `st-sutteang`, `default-himikan/ritteang/sutteang`) 전수 실행 및 잔여 이음새·눈·원본감 미통과 항목 정직 보고(`artifacts/t12/REPORT.md`).
-- T11a 잔여(스크린샷·보고서)는 B1과 함께 마무리한다. T11b′(보기·경고)는 B6 이후 필요 시.
+  - T12 자동 검증 게이트 완료(`0f39df2` → W2 다중 PSD·일본어 휴리스틱·`layerBand` `20268d9` → 병합 10종 재실행 `artifacts/t12-combined/REPORT.md`): 5종 레이어(`himikan-b1`, `haru-psd`, `sutteang-psd`, `st-himikan-b5`, `st-sutteang-b5`) + 5종 단일 이미지(`default-himikan/sutteang/ritteang/sd1/sd2`) 전수 실행 및 잔여 결함·`Haru` 인터리빙 정직 보고.
+  - WebView2 실화면·60fps·`T11b′`·W4 방법론 완료(`386969b`, `9bd9931`, `f464cab`, `f4bc6c9`, `05217af`): `npm run test:native` B1–B7 통과(예외 0), `npm run bench:native` 60초 1024px `74.94 FPS`/`p95=13.4ms`·2048px `74.83 FPS`/`p95=13.4ms` 통과, `T11b′` 노출 경고 패널·가시/유효 텍스처 토글 구현, 차세대 `v0.3` Auto-Glue + Lipschitz 스키닝 제안서([next-methodology-proposal.md](next-methodology-proposal.md)) 및 프로토타입(`tools/experiments/proto_seam_budget_skinning.py`) 작성.
+  - 잔여 `미검증`: 실제 Live2D Cubism Editor `.psd` 가져오기, 신규 사용자 3인 사용성 테스트, 미설치 클린 PC `.msi` 설치, 최종 사람 감성 육안 승인 판정.
 - 위 "방향 전환" 절의 G1a(LaMa)는 2D 일러스트 전용이 아니라서 중단했다(사용자 조건: 2D 일러스트 전용·레퍼런스 검증 사례가 있는 모델만).
 - 모든 작업은 테스트 통과 체크포인트마다 커밋한다.
 
