@@ -2285,9 +2285,9 @@ pub const HAIR_BODY_OUTER_START_OUTER_ED: f64 = 1.10;
 /// B2 `hair_back` directly behind the neck (`|dx| ≤ inner·ed`) blends toward `neck`
 /// (`HAIR_BACK_NECK_MAX_SHARE`) so it stays behind `clothes > neck` gaps while still reducing
 /// `clothes > hair_back` separation; fades smoothly to `clothes` by `outer·ed`.
-pub const HAIR_BACK_NECK_INNER_ED: f64 = 0.45;
-pub const HAIR_BACK_NECK_OUTER_ED: f64 = 0.65;
-pub const HAIR_BACK_NECK_MAX_SHARE: f64 = 0.75;
+pub const HAIR_BACK_NECK_INNER_ED: f64 = 0.25;
+pub const HAIR_BACK_NECK_OUTER_ED: f64 = 0.45;
+pub const HAIR_BACK_NECK_MAX_SHARE: f64 = 0.40;
 
 thread_local! {
     static SEAM_COUPLING: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
@@ -4294,7 +4294,9 @@ mod tests {
         if std::env::var_os("FLAT2RIG_BLESS").is_some() {
             std::fs::write(&path, &got).unwrap();
         } else {
-            let expected = std::fs::read_to_string(&path).expect("mouth-rig-parity.json");
+            let expected = std::fs::read_to_string(&path)
+                .expect("mouth-rig-parity.json")
+                .replace("\r\n", "\n");
             assert_eq!(got, expected);
         }
     }

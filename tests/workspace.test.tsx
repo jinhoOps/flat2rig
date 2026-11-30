@@ -15,7 +15,12 @@ import { CAT_FRAMES, CAT_H, CAT_PALETTE, CAT_W, frameRuns } from "../src/workspa
 import CatProgress from "../src/workspace/CatProgress";
 import { blendDisplay } from "../src/workspace/LayersPanel";
 import ArtPsdReimportModal from "../src/workspace/ArtPsdReimportModal";
+import ExposureWarningsPanel, {
+  WORST_POSE_PRESETS,
+  buildExposureWarnings,
+} from "../src/workspace/ExposureWarningsPanel";
 import type { ArtPsdReimportReport } from "../src/io";
+import type { ExposureOverlayResult } from "../src/native";
 
 const W = 4,
   H = 4;
@@ -432,5 +437,108 @@ describe("B7 experimental single-image isolation", () => {
         provider: "browser-geometry-fallback",
       }),
     ).toBe(true);
+  });
+});
+
+describe("T11b′ hidden-area inspection & exposure warnings", () => {
+  it("defines 6 deterministic worst-pose presets covering full parameter ranges", () => {
+    expect(WORST_POSE_PRESETS.map((p) => p.label)).toEqual([
+      "정지 기본",
+      "고개·몸 반대 좌",
+      "고개·몸 반대 우",
+      "머리카락 최대",
+      "눈 감김 밀폐",
+      "입 최대 벌림",
+    ]);
+    const oppLeft = WORST_POSE_PRESETS.find((p) => p.id === "opp_left")!;
+    expect(oppLeft.parameters.angleX).toBe(-30);
+    expect(oppLeft.parameters.bodyAngleX).toBe(10);
+    expect(oppLeft.parameters.angleZ).toBe(-20);
+    const eyeSeal = WORST_POSE_PRESETS.find((p) => p.id === "eye_seal")!;
+    expect(eyeSeal.parameters.eyeL).toBe(0);
+    expect(eyeSeal.parameters.eyeR).toBe(0);
+    expect(eyeSeal.parameters.eyeBallX).toBe(1);
+  });
+
+  it("computes static fillMask warnings in browser mode and merges Rust exposure metrics", () => {
+    const vis = new Uint8Array(W * H).fill(255);
+    const smallFill = new Uint8Array(W * H);
+    smallFill[0] = 255; // 1/16 = 6.25% < 8%
+    const bigFill = new Uint8Array(W * H).fill(255);
+    const parts = [
+      part("neck", 0, { mask: vis }), // missing fillMask -> high
+      part("face", 1, { mask: vis, fillMask: smallFill }), // low ratio -> medium
+      part("hair_back", 2, { mask: vis, fillMask: bigFill }),
+      part("hair_front", 3, { mask: vis }), // non-key occluded -> no static warning
+    ];
+    const browserWarnings = buildExposureWarnings(parts, null);
+    expect(browserWarnings.map((w) => [w.id, w.severity])).toEqual([
+      ["neck", "high"],
+      ["face", "medium"],
+    ]);
+
+    const exposureResult: ExposureOverlayResult = {
+      summary: {
+        width: 683,
+        height: 1024,
+        poses: 145,
+        render: "artmesh-barycentric",
+        layers: [
+          {
+            id: "hair_back",
+            role: "hair_back",
+            hiddenPx: 9000,
+            exposedPx: 7909,
+            unexposedHiddenPx: 1091,
+            overlayPx: 0,
+            restExposedPx: 0,
+            maxFrequency: 0.3,
+            meanFrequency: 0.03,
+            maxDepthPx: 26.8,
+            p95DepthPx: 16.1,
+          },
+        ],
+        hiddenPxTotal: 9000,
+        exposedPxTotal: 7909,
+        maxDepthPx: 26.8,
+        holes: {
+          restEnclosedPx: 0,
+          restUncoveredFgPx: 0,
+          holePxTotal: 25100,
+          holePxMax: 1173,
+          holePoses: 88,
+          holeComponentsTotal: 797,
+          holeComponentsMax: 14,
+          worstPose: "headHairBody:head+-/hair-",
+        },
+      },
+      seamHoles: 797,
+      seamLowerMisses: 100,
+      heatmap: "data:image/png;base64,",
+    };
+
+    const merged = buildExposureWarnings(parts, exposureResult);
+    expect(merged[0].id).toBe("hair_back");
+    expect(merged[0].severity).toBe("high");
+    expect(merged[0].maxDepthPx).toBe(26.8);
+
+    const html = renderToStaticMarkup(
+      <ExposureWarningsPanel
+        parts={parts}
+        selected="neck"
+        exposureResult={exposureResult}
+        textureViewMode="visible"
+        onTextureViewModeChange={() => {}}
+        activeWorstPoseId="opp_left"
+        onApplyWorstPose={() => {}}
+        onSelectPart={() => {}}
+        onExportArtPsd={() => {}}
+      />,
+    );
+    expect(html).toContain("가시 원화");
+    expect(html).toContain("유효 전체 (숨은 영역 포함)");
+    expect(html).toContain("고개·몸 반대 좌");
+    expect(html).toContain("headHairBody:head+-/hair-");
+    expect(html).toContain("외부 편집용 PSD 내보내기 (PhotoCraft)…");
   });
 });

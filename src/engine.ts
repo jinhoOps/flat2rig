@@ -2172,9 +2172,9 @@ export const HAIR_BODY_BAND_X_RATIO = 1.15;
 export const HAIR_BODY_OUTER_START_INNER_ED = 0.7;
 export const HAIR_BODY_OUTER_START_OUTER_ED = 1.1;
 /** B2 `hair_back` directly behind the neck blends toward `neck`, fading to `clothes`. */
-export const HAIR_BACK_NECK_INNER_ED = 0.45;
-export const HAIR_BACK_NECK_OUTER_ED = 0.65;
-export const HAIR_BACK_NECK_MAX_SHARE = 0.75;
+export const HAIR_BACK_NECK_INNER_ED = 0.25;
+export const HAIR_BACK_NECK_OUTER_ED = 0.45;
+export const HAIR_BACK_NECK_MAX_SHARE = 0.40;
 
 /** B2: smoothed top line of the torso layers (roles `body` / `clothes` / `hands`, effective alpha
  * ≥ 128, canvas `y ≥ mouth.y`) per `TORSO_FRAME_BIN_ED`-wide column relative to `hf.originX`.

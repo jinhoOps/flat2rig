@@ -43,6 +43,8 @@ interface Props {
   compareDiff?: boolean;
   wire: boolean;
   solo: boolean;
+  /** T11b′: rest-mode texture inspection ("visible" = mask only, "effective" = mask ∪ fillMask). */
+  textureViewMode?: "visible" | "effective";
   preview: boolean;
   playing: boolean;
   cleanStage?: boolean;
@@ -544,6 +546,32 @@ export default function Viewport(props: Props) {
       bw.workTintCtx.putImageData(tintImg, x0, y0);
     }
   };
+  const visibleOnlyTextures = useMemo(() => {
+    if (preview || props.textureViewMode !== "visible") return null;
+    const out = new Map<string, HTMLCanvasElement>();
+    for (const part of p.parts) {
+      const src = partTextures.get(part.id);
+      if (!src) continue;
+      if (!part.fillMask) {
+        out.set(part.id, src);
+        continue;
+      }
+      const c = canvas(p.width, p.height);
+      const cctx = c.getContext("2d")!;
+      cctx.drawImage(src, 0, 0);
+      const img = cctx.getImageData(0, 0, p.width, p.height);
+      const data = img.data;
+      for (let i = 0; i < part.mask.length; i++) {
+        const k = i * 4 + 3;
+        if (data[k] > part.mask[i]) data[k] = part.mask[i];
+      }
+      cctx.putImageData(img, 0, 0);
+      out.set(part.id, c);
+    }
+    return out;
+  }, [preview, props.textureViewMode, p.parts, p.width, p.height, partTextures]);
+  const activePartTextures = visibleOnlyTextures ?? partTextures;
+
   useEffect(() => {
     const el = element.current;
     if (!el || brushWork.current) return;
@@ -569,7 +597,7 @@ export default function Viewport(props: Props) {
       ctx,
       project: p,
       evaluated,
-      partTextures,
+      partTextures: activePartTextures,
       meshes: fallbackMeshes,
       substituteTextures: subTextures,
       sourceImage: source,
@@ -586,7 +614,7 @@ export default function Viewport(props: Props) {
     drawOverlays(ctx, tint, cursor);
   }, [
     p,
-    partTextures,
+    activePartTextures,
     subTextures,
     source,
     parameters,

@@ -1798,3 +1798,187 @@
   color: var(--ink-secondary);
   line-height: 1.4;
 }
+
+/* T11b′ Hidden-Area Inspection & Exposure Warnings Panel */
+.ew-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ws-line);
+}
+.ew-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ew-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.ew-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--ws-well);
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid var(--ws-line);
+}
+.ew-segmented button {
+  font-size: 11px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.ew-segmented button.active {
+  background: var(--ws-surface);
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+.ew-pose-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.ew-pose-btn {
+  font-size: 11px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+  text-align: center;
+}
+.ew-pose-btn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+}
+.ew-pose-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft, rgba(37, 99, 235, 0.08));
+  font-weight: 600;
+}
+.ew-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.ew-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: var(--ws-well);
+  border: 1px solid var(--ws-line);
+}
+.ew-metric span {
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+.ew-metric strong {
+  font-size: 11.5px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ew-empty {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding: 6px 8px;
+  background: var(--ws-well);
+  border-radius: 5px;
+}
+.ew-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.ew-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.ew-row.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+.ew-row-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.ew-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.ew-row.sev-high .ew-badge {
+  background: rgba(201, 55, 44, 0.12);
+  color: #b42318;
+}
+.ew-row.sev-medium .ew-badge {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+.ew-row.sev-low .ew-badge {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+.ew-part-name {
+  font-size: 11.5px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.ew-hidden-count {
+  font-size: 10px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+.ew-reason {
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+}
+.ew-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  background: var(--ws-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.ew-export-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}

@@ -147,6 +147,10 @@ import { BrandMark } from "./brand/Brand";
 import BrandLoop from "./brand/BrandLoop";
 import CatProgress from "./workspace/CatProgress";
 import ArtPsdReimportModal from "./workspace/ArtPsdReimportModal";
+import ExposureWarningsPanel, {
+  type TextureViewMode,
+  type WorstPosePreset,
+} from "./workspace/ExposureWarningsPanel";
 import PsdMappingPanel from "./workspace/PsdMappingPanel";
 import SeeThroughModal from "./workspace/SeeThroughModal";
 import {
@@ -333,6 +337,8 @@ export default function App() {
     image: HTMLImageElement;
     result: ExposureOverlayResult;
   } | null>(null);
+  const [textureViewMode, setTextureViewMode] = useState<TextureViewMode>("effective");
+  const [activeWorstPoseId, setActiveWorstPoseId] = useState<string | null>(null);
   const [detailMode, setDetailMode] = useState<"detail" | "parent">("detail");
   const [templateMode, setTemplateMode] = useState(true);
   const [hairSplit, setHairSplit] = useState(true);
@@ -2471,6 +2477,7 @@ export default function App() {
                 compareDiff={compareDiff}
                 wire={wire}
                 solo={solo}
+                textureViewMode={textureViewMode}
                 preview={preview}
                 playing={playing}
                 cleanStage={tab === "play"}
@@ -3510,6 +3517,47 @@ export default function App() {
                           </label>
                         )}
                       </div>
+                      {tab === "prepare" && (
+                        <div className="ew-segmented" role="group" aria-label="텍스처 보기 모드" style={{ marginBottom: 8 }}>
+                          <button
+                            type="button"
+                            className={textureViewMode === "visible" ? "active" : ""}
+                            aria-pressed={textureViewMode === "visible"}
+                            onClick={() => setTextureViewMode("visible")}
+                          >
+                            가시 원화
+                          </button>
+                          <button
+                            type="button"
+                            className={textureViewMode === "effective" ? "active" : ""}
+                            aria-pressed={textureViewMode === "effective"}
+                            onClick={() => setTextureViewMode("effective")}
+                          >
+                            유효 전체 (숨은 영역 포함)
+                          </button>
+                        </div>
+                      )}
+                      {tab === "advanced" && project && (
+                        <ExposureWarningsPanel
+                          parts={project.parts}
+                          selected={selected}
+                          exposureResult={
+                            exposureData?.parts === project.parts ? exposureData.result : null
+                          }
+                          busy={!!busy}
+                          textureViewMode={textureViewMode}
+                          onTextureViewModeChange={setTextureViewMode}
+                          activeWorstPoseId={activeWorstPoseId}
+                          onApplyWorstPose={(preset: WorstPosePreset) => {
+                            setParameters({ ...preset.parameters });
+                            setPlaying(false);
+                            setAdvancedPreview(true);
+                            setActiveWorstPoseId(preset.id);
+                          }}
+                          onSelectPart={(id) => setSelected(id)}
+                          onExportArtPsd={exportArtPsdForEdit}
+                        />
+                      )}
                       <div className="two-buttons">
                         <button disabled={!!busy} onClick={fillPart}>
                           <Sparkles size={14} />
