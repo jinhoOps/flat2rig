@@ -360,7 +360,7 @@ pub fn extract_islands_for_mask(part_id: &str, mask: &[u8], w: usize, h: usize) 
     }
 
     // Resolve all roots and recompute merged full-resolution stats.
-    let mut merged_stats: HashMap<usize, RawCompStats> = HashMap::new();
+    let mut merged_stats: BTreeMap<usize, RawCompStats> = BTreeMap::new();
     for cell in &mut raw_labels {
         if *cell != 0 {
             *cell = uf_find(&mut parent, *cell);

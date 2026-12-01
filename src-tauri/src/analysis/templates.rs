@@ -2285,7 +2285,7 @@ fn collect_cluster_modes<F: Fn(usize) -> bool>(
     min_sep: f64,
     pred: F,
 ) -> Vec<[u8; 3]> {
-    let mut bins: HashMap<(u8, u8, u8), (usize, [u64; 3])> = HashMap::new();
+    let mut bins: BTreeMap<(u8, u8, u8), (usize, [u64; 3])> = BTreeMap::new();
     for i in 0..n {
         if !pred(i) {
             continue;
@@ -3542,7 +3542,7 @@ fn extract_outfit_sublayers(
 
     // 2. Multi-tone garment clustering (`clothes`, `clothes_inner`, `clothes_outer`, `clothes_collar`, `clothes_acc`).
     let mut interior_px = Vec::new();
-    let mut bins: HashMap<(u8, u8, u8), (usize, [u64; 3])> = HashMap::new();
+    let mut bins: BTreeMap<(u8, u8, u8), (usize, [u64; 3])> = BTreeMap::new();
     for (i, &ca) in clothes_vis.iter().enumerate() {
         if ca == 0 {
             continue;
@@ -3710,7 +3710,7 @@ fn extract_outfit_sublayers(
     let total_cl: usize = final_counts.iter().sum();
 
     let mut taken_names: Vec<String> = Vec::new();
-    let mut extra_masks: HashMap<String, Vec<u8>> = HashMap::new();
+    let mut extra_masks: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut cc_seen = vec![false; n];
     for &k in &valid_ks {
         if k == primary_k || final_counts[k] < min_cluster_px {

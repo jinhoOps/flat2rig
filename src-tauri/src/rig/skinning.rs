@@ -11,7 +11,7 @@
 //!   protect upper eye/brow/bangs zones in head-local coordinates, refine `Hair <-> Hair` seams
 //!   bilaterally across two Gauss-Seidel passes, and preserve free tip amplitude (`s >= 0.40`).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Instant;
 
 use glam::DVec2;
@@ -2378,11 +2378,11 @@ pub fn solve_rig_skinning(
         let (up_role, lo_role) = (entry.upper_role, entry.lower_role);
 
         // Deduplicate hits per (side, island, local_cell) within this seam: keeps max (wt, r_rig, r_sway).
-        type SeamCellMap = HashMap<(usize, usize), (usize, usize, f64, f64, f64)>;
-        let mut up_cells: SeamCellMap = HashMap::new();
-        let mut lo_cells: SeamCellMap = HashMap::new();
-        let mut hh_pairs: HashMap<(usize, usize, usize, usize), HairSeamCellContact> =
-            HashMap::new();
+        type SeamCellMap = BTreeMap<(usize, usize), (usize, usize, f64, f64, f64)>;
+        let mut up_cells: SeamCellMap = BTreeMap::new();
+        let mut lo_cells: SeamCellMap = BTreeMap::new();
+        let mut hh_pairs: BTreeMap<(usize, usize, usize, usize), HairSeamCellContact> =
+            BTreeMap::new();
 
         let record_hits = |map: &mut SeamCellMap,
                            grids: &[IslandGrid],
@@ -2619,8 +2619,8 @@ pub fn solve_rig_skinning(
                     (lo, l, &lo_cells)
                 };
                 // Track best 2-cell ring sway stamp on occluded under_torso lower hair_back cells.
-                let mut ring_sway_cells: HashMap<(usize, usize), (usize, usize, f64, f64)> =
-                    HashMap::new();
+                let mut ring_sway_cells: BTreeMap<(usize, usize), (usize, usize, f64, f64)> =
+                    BTreeMap::new();
                 for (&(ii, li), &(gx, gy, wt, r_rig, r_sway)) in hair_cells {
                     if is_head_lock_at(hair_role, gx, gy) {
                         continue;
@@ -2936,7 +2936,7 @@ pub fn solve_rig_skinning(
             lam_s: Vec<f64>,
             rhs_s: Vec<[f64; 3]>,
         }
-        let mut saved: HashMap<(usize, usize), Pass1Springs> = HashMap::new();
+        let mut saved: BTreeMap<(usize, usize), Pass1Springs> = BTreeMap::new();
         for (p, grids_p) in part_grids.iter().enumerate() {
             for (ii, g) in grids_p.iter().enumerate() {
                 if touched[p][ii] {
@@ -3258,6 +3258,50 @@ mod tests {
         }
         let glued = build_rig_meshes(&ids, &masks, &masks, &lm, w, h, true);
         assert!(glued.iter().all(|m| m.skin_weights.is_some()));
+    }
+
+    #[test]
+    fn solving_twice_gives_the_same_bits() {
+        let (w, h) = (256usize, 256usize);
+        let lm = lm_256();
+        let ids: Vec<String> =
+            ["hair_back", "neck", "clothes", "face", "hair_side_L", "hair_front"].map(String::from).to_vec();
+        let rects = [
+            (64, 192, 30, 230),
+            (114, 142, 170, 215),
+            (72, 184, 200, 248),
+            (84, 172, 50, 190),
+            (168, 196, 60, 228),
+            (76, 172, 32, 96),
+        ];
+        let masks: Vec<Vec<u8>> = rects
+            .iter()
+            .map(|&(x0, x1, y0, y1)| {
+                let mut m = vec![0u8; w * h];
+                for y in y0..y1 {
+                    m[y * w + x0..y * w + x1].fill(255);
+                }
+                m
+            })
+            .collect();
+        let mut visible = masks.clone();
+        for p in 0..masks.len() {
+            for upper in &masks[p + 1..] {
+                for (v, u) in visible[p].iter_mut().zip(upper) {
+                    if *u > 0 {
+                        *v = 0;
+                    }
+                }
+            }
+        }
+        // Every map instance gets its own hash seed, so an unordered iteration shows up here.
+        let first = build_rig_meshes(&ids, &visible, &masks, &lm, w, h, true);
+        for _ in 0..3 {
+            let again = build_rig_meshes(&ids, &visible, &masks, &lm, w, h, true);
+            for (a, b) in first.iter().zip(&again) {
+                assert_eq!(a.skin_weights, b.skin_weights);
+            }
+        }
     }
 
     #[test]

@@ -14,7 +14,7 @@ use crate::inference;
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, VecDeque};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1740,7 +1740,7 @@ fn find_torso_seeds(
         sum_g: f64,
         sum_b: f64,
     }
-    let mut bins: HashMap<(u8, u8, u8), ColorBin> = HashMap::new();
+    let mut bins: BTreeMap<(u8, u8, u8), ColorBin> = BTreeMap::new();
     let mut macro_px_in_box = 0usize;
     for y in (cl_y0..cl_y1).step_by(2) {
         let row = y * w;
@@ -1900,7 +1900,7 @@ fn find_torso_seeds(
     let collar_y0 = ((landmarks.chin.y + hh * 0.24).floor() as usize).min(h);
     let collar_y1 = ((landmarks.chin.y + hh * 0.95).ceil() as usize).min(h);
     type CollarSwatchEntry = (usize, [f64; 3], [Option<(f64, PromptInput)>; 2]);
-    let mut collar_swatches: HashMap<(u8, u8, u8), CollarSwatchEntry> = HashMap::new();
+    let mut collar_swatches: BTreeMap<(u8, u8, u8), CollarSwatchEntry> = BTreeMap::new();
     for y in collar_y0..collar_y1 {
         let row = y * w;
         let fy = y as f64;
