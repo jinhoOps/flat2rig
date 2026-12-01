@@ -10,7 +10,7 @@
 //! - [`compute_hair_geodesic`]: 4-connected per-island geodesic distance `s in [0, 1]` seeded
 //!   from top scalp pixels and face-adjacent root pixels.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use glam::DVec2;
 use serde::Serialize;
@@ -660,20 +660,33 @@ pub fn measure_seam_underlap_budget(
         .map(|p| SkinFrameContext::new(lm, p))
         .collect();
 
-    let mut chamfer_cache: HashMap<usize, Vec<f32>> = HashMap::new();
+    // Parts of one role move on the same rigid basis, so a thin Z-band (`face_overlay`) is backed by
+    // its siblings under the same upper part (`face`): the art below the edge is their union.
+    let part_roles: BTreeMap<usize, PartRole> = graph
+        .seams
+        .iter()
+        .flat_map(|s| [(s.upper, s.upper_role), (s.lower, s.lower_role)])
+        .collect();
+    let mut chamfer_cache: HashMap<Vec<usize>, Vec<f32>> = HashMap::new();
     let mut entries = Vec::with_capacity(graph.seams.len());
 
     for seam in &graph.seams {
-        let lower_dist = chamfer_cache.entry(seam.lower).or_insert_with(|| {
+        let support: Vec<usize> = part_roles
+            .iter()
+            .filter(|&(&p, &role)| p == seam.lower || (p < seam.upper && role == seam.lower_role))
+            .map(|(&p, _)| p)
+            .collect();
+        let lower_dist = chamfer_cache.entry(support).or_insert_with_key(|support| {
             let mut active = vec![false; gw * gh];
-            let mask = &effective_masks[seam.lower];
-            for y in 0..h {
-                let gy = y / step;
-                let row = y * w;
-                let grow = gy * gw;
-                for x in 0..w {
-                    if mask[row + x] > 0 {
-                        active[grow + x / step] = true;
+            for mask in support.iter().map(|&p| &effective_masks[p]) {
+                for y in 0..h {
+                    let gy = y / step;
+                    let row = y * w;
+                    let grow = gy * gw;
+                    for x in 0..w {
+                        if mask[row + x] > 0 {
+                            active[grow + x / step] = true;
+                        }
                     }
                 }
             }

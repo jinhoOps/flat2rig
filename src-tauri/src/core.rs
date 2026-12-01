@@ -705,7 +705,8 @@ pub fn art_mesh_for_part_islands(
             &owned
         }
     };
-    if pis.islands.len() <= 1 {
+    // Eyes, brows and mouths keep their local formulas, so their meshes stay as they were.
+    if pis.islands.len() <= 1 || is_local_facial_part(part_id) {
         let mut mesh = art_mesh_for_part(mask, w, h, density, part_id, lm);
         mesh.vertex_islands = if mesh.vertices.is_empty() {
             None

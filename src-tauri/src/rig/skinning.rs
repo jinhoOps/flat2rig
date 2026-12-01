@@ -11,7 +11,7 @@
 //!   protect upper eye/brow/bangs zones in head-local coordinates, refine `Hair <-> Hair` seams
 //!   bilaterally across two Gauss-Seidel passes, and preserve free tip amplitude (`s >= 0.40`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 
 use glam::DVec2;
@@ -30,7 +30,17 @@ use crate::rig::seams::{pose_envelope, SeamGraph};
 /// Minimum allowed posed-to-rest triangle Jacobian determinant `det(J)` across extreme poses.
 pub const MIN_JACOBIAN_DET: f64 = 0.25;
 /// Maximum passes for the local per-triangle Jacobian barrier.
-const BARRIER_MAX_PASSES: usize = 80;
+/// Gaussian relaxation passes before the edge-gradient projection takes over.
+const BARRIER_MAX_PASSES: usize = 20;
+/// Rounds of the edge-gradient projection; the local limit shrinks by `PROJECTION_DECAY` each round,
+/// so the weights around a failing triangle go to a constant, which every basis maps without folding.
+const PROJECTION_MAX_ROUNDS: usize = 60;
+const PROJECTION_DECAY: f64 = 0.85;
+const PROJECTION_RINGS: usize = 3;
+const PROJECTION_SWEEPS: usize = 24;
+/// Triangles thinner than this (smallest altitude, px) are straightened instead of smoothed: no
+/// weight gradient that a needle can survive is visible, and smoothing it flattens its surroundings.
+const SLIVER_ALTITUDE_PX: f64 = 2.0;
 /// SOR over-relaxation factor on the 2D solver grid.
 const SOR_OMEGA: f64 = 1.60;
 
@@ -1543,7 +1553,213 @@ fn enforce_jacobian_barrier(
 
         (min_det, inverted, bad) = inspect_mesh_jacobians(mesh, weights, ctxs, ctx_has_sway);
     }
+    if !bad.is_empty() {
+        let (m, i, rounds) = project_weight_gradients(mesh, weights, pinned_rigid, ctxs, ctx_has_sway);
+        (min_det, inverted) = (m, i);
+        passes += rounds;
+    }
     (min_det, inverted, passes)
+}
+
+/// Scales the difference of one weight group (`rigid` = channels 0..3, else sway 3..6) across an
+/// edge down to `limit`. Moving along the difference keeps the rigid channels a convex combination.
+/// A pinned endpoint stays; its neighbour takes the whole correction.
+fn project_edge(
+    weights: &mut [[f64; 6]],
+    a: usize,
+    b: usize,
+    rigid: bool,
+    limit: f64,
+    pinned: &[bool],
+) {
+    let range = if rigid { 0..3 } else { 3..6 };
+    let dist = range
+        .clone()
+        .map(|c| (weights[a][c] - weights[b][c]).abs())
+        .fold(0.0f64, f64::max);
+    if dist <= limit {
+        return;
+    }
+    let (fa, fb) = match (rigid && pinned[a], rigid && pinned[b]) {
+        (true, true) => return,
+        (true, false) => (0.0, 1.0),
+        (false, true) => (1.0, 0.0),
+        (false, false) => (0.5, 0.5),
+    };
+    let k = 1.0 - limit / dist;
+    for c in range {
+        let d = weights[a][c] - weights[b][c];
+        weights[a][c] -= fa * k * d;
+        weights[b][c] += fb * k * d;
+    }
+}
+
+/// Makes the weights of a thin triangle linear along its longest edge, which leaves no gradient across
+/// the thin direction. Returns false when the triangle is not a sliver or its middle vertex is pinned.
+fn straighten_sliver(mesh: &Mesh, weights: &mut [[f64; 6]], t: &[usize; 3], pinned: &[bool]) -> bool {
+    let d = |a: usize, b: usize| {
+        let (p, q) = (mesh.vertices[a], mesh.vertices[b]);
+        (p.x - q.x).hypot(p.y - q.y)
+    };
+    let sides = [(t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1])];
+    let &(a, b, mid) = sides
+        .iter()
+        .max_by(|x, y| d(x.0, x.1).total_cmp(&d(y.0, y.1)))
+        .expect("three sides");
+    let base = d(a, b).max(1e-9);
+    let (pa, pb, pm) = (mesh.vertices[a], mesh.vertices[b], mesh.vertices[mid]);
+    if tri_signed_area2(pa, pb, pm).abs() / base >= SLIVER_ALTITUDE_PX || pinned[mid] {
+        return false;
+    }
+    let u = (((pm.x - pa.x) * (pb.x - pa.x) + (pm.y - pa.y) * (pb.y - pa.y)) / (base * base))
+        .clamp(0.0, 1.0);
+    let (wa, wb) = (weights[a], weights[b]);
+    for (dst, (&x, &y)) in weights[mid].iter_mut().zip(wa.iter().zip(&wb)) {
+        *dst = (1.0 - u) * x + u * y;
+    }
+    true
+}
+
+/// Last barrier stage: bounds the per-edge weight gradient around failing triangles against the
+/// local basis displacement and tightens that bound until no triangle is below the threshold.
+fn project_weight_gradients(
+    mesh: &Mesh,
+    weights: &mut [[f64; 6]],
+    pinned_rigid: &[bool],
+    ctxs: &[SkinFrameContext],
+    ctx_has_sway: &[bool],
+) -> (f64, usize, usize) {
+    let n = mesh.vertices.len();
+    let tris = mesh.triangles.as_chunks::<3>().0;
+    let mut edges: Vec<(usize, usize)> = tris
+        .iter()
+        .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let mut adj = vec![Vec::new(); n];
+    for &(a, b) in &edges {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    // Largest basis displacement each weight group can interpolate across, per vertex.
+    let mut d_rig = vec![1.0f64; n];
+    let mut d_sway = vec![1.0f64; n];
+    for ctx in ctxs {
+        for (vi, &v) in mesh.vertices.iter().enumerate() {
+            let b = ctx.eval_bases(v);
+            d_rig[vi] = d_rig[vi]
+                .max((b.head - b.torso).length())
+                .max((b.head - b.neck).length())
+                .max((b.neck - b.torso).length());
+            d_sway[vi] = d_sway[vi]
+                .max(b.d_front.length())
+                .max(b.d_side.length())
+                .max(b.d_back.length());
+        }
+    }
+    let len: Vec<f64> = edges
+        .iter()
+        .map(|&(a, b)| {
+            let (p, q) = (mesh.vertices[a], mesh.vertices[b]);
+            (p.x - q.x).hypot(p.y - q.y)
+        })
+        .collect();
+
+    let mut scale = vec![1.0f64; n];
+    let mut rounds = 0usize;
+    let (mut min_det, mut inverted, mut bad) =
+        inspect_mesh_jacobians(mesh, weights, ctxs, ctx_has_sway);
+    while !bad.is_empty() && rounds < PROJECTION_MAX_ROUNDS {
+        rounds += 1;
+        let mut near = vec![false; n];
+        let mut front: Vec<usize> = Vec::new();
+        for &(ti, _, _) in &bad {
+            // Slivers that keep failing (chains of needles) fall through to the gradient limit.
+            if !straighten_sliver(mesh, weights, &tris[ti], pinned_rigid) || rounds.is_multiple_of(8) || rounds > 24 {
+                front.extend(tris[ti]);
+            }
+        }
+        for &v in &front {
+            near[v] = true;
+        }
+        for _ in 0..PROJECTION_RINGS {
+            let mut next = Vec::new();
+            for &v in &front {
+                for &u in &adj[v] {
+                    if !near[u] {
+                        near[u] = true;
+                        next.push(u);
+                    }
+                }
+            }
+            front = next;
+        }
+        for (s, &hit) in scale.iter_mut().zip(&near) {
+            if hit {
+                *s *= PROJECTION_DECAY;
+            }
+        }
+        for _ in 0..PROJECTION_SWEEPS {
+            for (&(a, b), &l) in edges.iter().zip(&len) {
+                let s = scale[a].min(scale[b]);
+                if s >= 1.0 {
+                    continue;
+                }
+                let lim = 0.5 * s * l;
+                project_edge(weights, a, b, true, lim / d_rig[a].max(d_rig[b]), pinned_rigid);
+                project_edge(weights, a, b, false, lim / d_sway[a].max(d_sway[b]), pinned_rigid);
+            }
+        }
+        for w in weights.iter_mut() {
+            clamp_and_renormalize(w);
+        }
+        (min_det, inverted, bad) = inspect_mesh_jacobians(mesh, weights, ctxs, ctx_has_sway);
+    }
+    if bad.is_empty() {
+        return (min_det, inverted, rounds);
+    }
+
+    // Islands the projection could not settle go towards one constant rigid weight without sway,
+    // which every basis maps without folding. Other islands are left alone.
+    let island_of = |v: usize| {
+        mesh.vertex_islands
+            .as_deref()
+            .and_then(|a| a.get(v).copied())
+            .unwrap_or(0)
+    };
+    let failing: BTreeSet<u16> = bad.iter().map(|&(ti, _, _)| island_of(tris[ti][0])).collect();
+    let members: Vec<Vec<usize>> = failing
+        .iter()
+        .map(|&isl| (0..n).filter(|&v| island_of(v) == isl).collect())
+        .collect();
+    let start = weights.to_vec();
+    for t in [0.25, 0.5, 0.75, 1.0] {
+        rounds += 1;
+        for verts in &members {
+            let mut target = [0.0f64; 6];
+            if verts.iter().any(|&v| pinned_rigid[v]) {
+                target[0] = 1.0;
+            } else {
+                for &v in verts {
+                    for (dst, &w) in target[..3].iter_mut().zip(&start[v]) {
+                        *dst += w / verts.len() as f64;
+                    }
+                }
+            }
+            for &v in verts {
+                for c in 0..6 {
+                    weights[v][c] = (1.0 - t) * start[v][c] + t * target[c];
+                }
+            }
+        }
+        (min_det, inverted, bad) = inspect_mesh_jacobians(mesh, weights, ctxs, ctx_has_sway);
+        if bad.is_empty() {
+            break;
+        }
+    }
+    (min_det, inverted, rounds)
 }
 
 /// Computes tip sway amplitude retention ratio (`skinned / free`) on free hair tips (`s >= 0.65`)
@@ -2267,7 +2483,7 @@ pub fn solve_rig_skinning(
                     );
                     part_grids[hair_idx][ii].add_sway(
                         li,
-                        5.0 * r_sway.max(0.4) * wt,
+                        5.0 * r_sway * wt,
                         [0.0, 0.0, 0.0],
                         true,
                     );
@@ -3079,6 +3295,58 @@ mod tests {
             crate::core::deform_with_shapes(meshes[0].vertices[v_test], "hair_back", &lm, &pose, None);
         assert!((p_off.x - p_ana.x).abs() < 1e-12 && (p_off.y - p_ana.y).abs() < 1e-12);
         let _ = p_auto;
+    }
+
+    /// A pinned head row next to a full torso row (the cliff an eye-core pin makes on a tilted head)
+    /// and a needle triangle must both end without a fold, and the pins must stay on the head.
+    #[test]
+    fn barrier_settles_a_pinned_weight_cliff_and_a_needle_without_moving_pins() {
+        let lm = lm_256();
+        let (cols, rows, cell) = (9usize, 13usize, 8.0f64);
+        let mut vertices = Vec::new();
+        for y in 0..rows {
+            for x in 0..cols {
+                vertices.push(Point { x: 60.0 + x as f64 * cell, y: 60.0 + y as f64 * cell });
+            }
+        }
+        let mut triangles = Vec::new();
+        for y in 0..rows - 1 {
+            for x in 0..cols - 1 {
+                let a = y * cols + x;
+                triangles.extend([a, a + 1, a + cols, a + 1, a + cols + 1, a + cols]);
+            }
+        }
+        // Needle on the right edge, its middle vertex carrying an unrelated weight.
+        let edge = 6 * cols + cols - 1;
+        let p = vertices[edge];
+        vertices.push(Point { x: p.x + 0.2, y: p.y + 0.5 * cell });
+        triangles.extend([edge, vertices.len() - 1, edge + cols]);
+        let n = vertices.len();
+        let mesh = Mesh {
+            uv: vertices.clone(),
+            vertices,
+            triangles,
+            skin_weights: None,
+            vertex_islands: None,
+        };
+        let pinned: Vec<bool> = (0..n).map(|v| v < 6 * cols).collect();
+        let mut weights: Vec<[f64; 6]> = (0..n)
+            .map(|v| if pinned[v] { [1.0, 0.0, 0.0, 0.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0, 0.0, 0.8, 0.0] })
+            .collect();
+        weights[n - 1] = [0.5, 0.5, 0.0, 0.9, 0.0, 0.0];
+        let poses = barrier_extreme_poses();
+        let ctxs: Vec<SkinFrameContext> = poses.iter().map(|p| SkinFrameContext::new(&lm, p)).collect();
+        let sway = vec![true; ctxs.len()];
+        assert!(inspect_mesh_jacobians(&mesh, &weights, &ctxs, &sway).1 > 0);
+
+        let (min_det, inverted, _) =
+            enforce_jacobian_barrier(&mesh, &mut weights, &pinned, &ctxs, &sway, 256);
+        assert_eq!(inverted, 0);
+        assert!(min_det >= MIN_JACOBIAN_DET, "minDet {min_det}");
+        for (w, &pin) in weights.iter().zip(&pinned) {
+            assert!((w[0] + w[1] + w[2] - 1.0).abs() < 1e-9);
+            assert!(!pin || (w[0] - 1.0).abs() < 1e-9);
+        }
     }
 
     #[test]
