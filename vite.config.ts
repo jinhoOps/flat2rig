@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
@@ -10,6 +10,8 @@ export default defineConfig({
     // Large evaluation outputs, the Rust crate and reference art are not app sources.
     watch: { ignored: ["**/artifacts/**", "**/src-tauri/**", "**/ref/**", "**/tools/**"] },
   },
+  // Old copies of the suite live under artifacts/; only the tracked tests count.
+  test: { include: ["tests/**/*.test.{ts,tsx}"] },
   optimizeDeps: { entries: ["index.html", "brand.html"] },
   build: {
     target: "es2022",
