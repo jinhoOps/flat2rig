@@ -42,6 +42,9 @@ const PROJECTION_SWEEPS: usize = 24;
 /// Triangles thinner than this (smallest altitude, px) are straightened instead of smoothed: no
 /// weight gradient that a needle can survive is visible, and smoothing it flattens its surroundings.
 const SLIVER_ALTITUDE_PX: f64 = 2.0;
+const SLIVER_ROUNDS: usize = 16;
+const LOCAL_MAX_PASSES: usize = 80;
+const LOCAL_PULL: f64 = 0.15;
 /// SOR over-relaxation factor on the 2D solver grid.
 const SOR_OMEGA: f64 = 1.60;
 
@@ -1414,7 +1417,39 @@ fn enforce_jacobian_barrier(
     let mut passes = 0usize;
     let (mut min_det, mut inverted, mut bad) =
         inspect_mesh_jacobians(mesh, weights, ctxs, ctx_has_sway);
-    while !bad.is_empty() && passes < BARRIER_MAX_PASSES {
+    // Needles first: smoothing around one wipes the seam weights of a whole neighbourhood.
+    for _ in 0..SLIVER_ROUNDS {
+        let mut changed = false;
+        for &(ti, _, _) in &bad {
+            changed |= straighten_sliver(mesh, weights, &tris[ti], pinned_rigid);
+        }
+        if !changed {
+            break;
+        }
+        (min_det, inverted, bad) = inspect_mesh_jacobians(mesh, weights, ctxs, ctx_has_sway);
+    }
+    // Then pull each failing triangle's own weights together, which spreads only as far as it must.
+    while !bad.is_empty() && passes < LOCAL_MAX_PASSES {
+        passes += 1;
+        for &(ti, _, has_sway) in &bad {
+            let t = tris[ti];
+            let channels = if has_sway { 0..6 } else { 0..3 };
+            for c in channels {
+                let avg = (weights[t[0]][c] + weights[t[1]][c] + weights[t[2]][c]) / 3.0;
+                for &v in &t {
+                    if c >= 3 || !pinned_rigid[v] {
+                        weights[v][c] += LOCAL_PULL * (avg - weights[v][c]);
+                    }
+                }
+            }
+        }
+        for w in weights.iter_mut() {
+            clamp_and_renormalize(w);
+        }
+        (min_det, inverted, bad) = inspect_mesh_jacobians(mesh, weights, ctxs, ctx_has_sway);
+    }
+    let local_passes = passes;
+    while !bad.is_empty() && passes < local_passes + BARRIER_MAX_PASSES {
         passes += 1;
 
         let sigma = ((6.0 + (passes as f64) * 2.2) * scale).min(52.0 * scale);
