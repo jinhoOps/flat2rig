@@ -84,13 +84,6 @@ export function unbase64(value: string) {
   const text = atob(value);
   return Uint8Array.from(text, (c) => c.charCodeAt(0));
 }
-export async function chooseModel() {
-  return open({
-    title: "U2Net / U2NetP ONNX 모델 선택",
-    multiple: false,
-    filters: [{ name: "U2Net model", extensions: ["onnx"] }],
-  });
-}
 export async function separateNative(
   pixels: Uint8ClampedArray,
   width: number,
@@ -169,6 +162,7 @@ export async function separateNative(
 export interface RigPart {
   id: string;
   mesh: Mesh;
+  /** Per-parameter poses for `rig-draft.json`; empty unless requested. */
   samples: { parameter: string; value: number; vertices: Point[] }[];
   quality?: MeshQualityReport;
 }
@@ -548,6 +542,7 @@ export async function buildRig(
   height: number,
   landmarks: Landmarks,
   autoGlue: boolean,
+  withSamples = false,
 ): Promise<RigPart[]> {
   if (desktop) {
     const rig = await invoke<(RigPart & { skinWeightsB64?: string | null })[]>("build_rig", {
@@ -560,6 +555,7 @@ export async function buildRig(
       height,
       landmarks,
       autoGlue,
+      withSamples,
     });
     return rig.map(({ skinWeightsB64, ...part }) =>
       skinWeightsB64
@@ -580,17 +576,19 @@ export async function buildRig(
     return {
       id: part.id,
       mesh,
-      samples: PARAM_DEFS.flatMap((def) =>
-        [...new Set([def.previewMin, def.value, def.previewMax])].map(
-          (value) => ({
-            parameter: def.key,
-            value,
-            vertices: mesh.vertices.map((p) =>
-              deform(p, part, landmarks, { ...REST, [def.key]: value }),
+      samples: !withSamples
+        ? []
+        : PARAM_DEFS.flatMap((def) =>
+            [...new Set([def.previewMin, def.value, def.previewMax])].map(
+              (value) => ({
+                parameter: def.key,
+                value,
+                vertices: mesh.vertices.map((p) =>
+                  deform(p, part, landmarks, { ...REST, [def.key]: value }),
+                ),
+              }),
             ),
-          }),
-        ),
-      ),
+          ),
       quality: checkMeshQuality(mesh, eff, width, height, part, landmarks),
     };
   });
@@ -703,19 +701,6 @@ export async function fillOcclusionNative(
   };
 }
 
-export async function fillNative(
-  data: Uint8ClampedArray,
-  mask: Uint8Array,
-  width: number,
-  height: number,
-  radius: number,
-) {
-  const occ = await fillOcclusionNative(data, mask, width, height, radius);
-  return {
-    data: occ.data,
-    mask: occ.combinedMask,
-  };
-}
 export async function saveFile(
   name: string,
   bytes: Uint8Array,

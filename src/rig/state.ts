@@ -1,11 +1,9 @@
 import {
   clampParameters,
-  type BlendMode,
   type ExpressionPreset,
   type Parameters,
   type PlaybackSettings,
   type Project,
-  type RegionHandleRange,
   type RigProfile,
   type ShapeHandleValues,
   type ShapePreset,
@@ -268,21 +266,6 @@ export function updateRigProfileFields(
   return { ...project, rigProfile: nextProfile };
 }
 
-export function setSafeBound(
-  project: Project,
-  key: keyof Parameters,
-  range: RegionHandleRange,
-): Project {
-  const safeMin = Math.min(range.min, range.max);
-  const safeMax = Math.max(range.min, range.max);
-  return updateRigProfileFields(project, {
-    safeBounds: {
-      ...project.rigProfile.safeBounds,
-      [key]: { min: safeMin, max: safeMax },
-    },
-  });
-}
-
 export function updateExpressionPreset(
   project: Project,
   expressionId: string,
@@ -405,18 +388,5 @@ export function updatePlayback(
       defaultExpressionId,
       blinkIntervalSec,
     },
-  };
-}
-
-export function setPartBlendMode(
-  project: Project,
-  partId: string,
-  blendMode: BlendMode,
-): Project {
-  return {
-    ...project,
-    parts: project.parts.map((p) =>
-      p.id === partId ? { ...p, blendMode } : p,
-    ),
   };
 }

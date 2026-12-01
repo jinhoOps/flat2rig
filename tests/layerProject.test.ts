@@ -15,8 +15,8 @@ import {
   withRebuiltLayerParts,
 } from "../src/layerProject";
 import { partCanvasRgba } from "../src/layerParts";
-import { describeDynamicPart } from "../src/types";
-import { loadProject, saveProject } from "../src/io";
+import { describeDynamicPart, type Project } from "../src/types";
+import { handoff, loadProject, saveProject } from "../src/io";
 import { effectiveMask } from "../src/engine";
 import PsdMappingPanel from "../src/workspace/PsdMappingPanel";
 import LayersPanel from "../src/workspace/LayersPanel";
@@ -414,4 +414,40 @@ describe("Track A — Z-band interleaving split & variant exclusion", () => {
     },
     60000,
   );
+});
+
+describe("handoff origin notes", () => {
+  it("names only the steps that ran for this project", () => {
+    const base = {
+      name: "x",
+      width: 8,
+      height: 8,
+      originalWidth: 8,
+      originalHeight: 8,
+      provider: "layers",
+      parts: [],
+      landmarkProvenance: {
+        eyeL: "manual",
+        eyeR: "estimated",
+        mouth: "estimated",
+        chin: "estimated",
+        crown: "estimated",
+      },
+    };
+    const layered = handoff(
+      {
+        ...base,
+        layerSource: { file: "art.psd", seeThrough: true, missingDefaultParts: ["body"] },
+      } as unknown as Project,
+      false,
+    );
+    expect(layered).not.toMatch(/MobileSAM|YOLOv3|HRNet/);
+    expect(layered).toContain("art.psd");
+    expect(layered).toContain("See-through");
+    expect(layered).toContain("만들지 않은 기본 파츠: body");
+    expect(layered).toContain("eyeL=manual");
+    const single = handoff({ ...base, provider: "mobilesam" } as unknown as Project, false);
+    expect(single).toMatch(/YOLOv3[\s\S]*MobileSAM/);
+    expect(single).not.toContain("입력 레이어 PSD");
+  });
 });

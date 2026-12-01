@@ -21,7 +21,6 @@ export interface EnvelopePose {
 
 type ParamKey = keyof Parameters;
 
-export const POSE_ENVELOPE_VERSION: number = envelopeDoc.version;
 
 export const POSE_ENVELOPE_RANGES: Readonly<Record<ParamKey, readonly [number, number]>> =
   Object.fromEntries(

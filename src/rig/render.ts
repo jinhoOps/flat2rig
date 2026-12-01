@@ -70,50 +70,6 @@ export function ensureRenderScratch(
   return scratch;
 }
 
-export function drawTexturedTriangle(
-  ctx: CanvasRenderingContext2D,
-  texture: HTMLCanvasElement,
-  src: Point[],
-  dst: Point[],
-) {
-  const [a, b, c] = src;
-  const [p, q, r] = dst;
-  const det = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
-  if (Math.abs(det) < 0.01) return;
-  const aa = (p.x * (b.y - c.y) + q.x * (c.y - a.y) + r.x * (a.y - b.y)) / det;
-  const bb = (p.y * (b.y - c.y) + q.y * (c.y - a.y) + r.y * (a.y - b.y)) / det;
-  const cc = (p.x * (c.x - b.x) + q.x * (a.x - c.x) + r.x * (b.x - a.x)) / det;
-  const dd = (p.y * (c.x - b.x) + q.y * (a.x - c.x) + r.y * (b.x - a.x)) / det;
-  const ee =
-    (p.x * (b.x * c.y - c.x * b.y) +
-      q.x * (c.x * a.y - a.x * c.y) +
-      r.x * (a.x * b.y - b.x * a.y)) /
-    det;
-  const ff =
-    (p.y * (b.x * c.y - c.x * b.y) +
-      q.y * (c.x * a.y - a.x * c.y) +
-      r.y * (a.x * b.y - b.x * a.y)) /
-    det;
-  const sx0 = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x)) - 3);
-  const sy0 = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y)) - 3);
-  const sx1 = Math.min(texture.width, Math.ceil(Math.max(a.x, b.x, c.x)) + 3);
-  const sy1 = Math.min(texture.height, Math.ceil(Math.max(a.y, b.y, c.y)) + 3);
-  const sw = sx1 - sx0;
-  const sh = sy1 - sy0;
-  if (sw <= 0 || sh <= 0) return;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(p.x, p.y);
-  ctx.lineTo(q.x, q.y);
-  ctx.lineTo(r.x, r.y);
-  ctx.closePath();
-  ctx.clip();
-  ctx.transform(aa, bb, cc, dd, ee, ff);
-  ctx.drawImage(texture, sx0, sy0, sw, sh, sx0, sy0, sw, sh);
-  ctx.restore();
-}
-
 const SUBPIXEL = 256;
 
 function isTopLeftEdge(ax: number, ay: number, bx: number, by: number): boolean {

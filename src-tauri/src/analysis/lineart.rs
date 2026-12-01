@@ -412,7 +412,7 @@ impl Bx {
 }
 
 /// Exact squared Euclidean distance transform (Felzenszwalb–Huttenlocher) to the `src` pixels.
-/// Pixels without any source get ≥ `EDT_NONE` (1e9).
+/// Pixels without any source get ≥ 1e9.
 pub fn edt_sq(bw: usize, bh: usize, src: &[bool]) -> Vec<f32> {
     // f64 with a finite "infinity" keeps q² exact in the parabola intersections.
     const INF: f64 = 1e10;
@@ -473,9 +473,6 @@ pub fn edt_sq(bw: usize, bh: usize, src: &[bool]) -> Vec<f32> {
     }
     f.into_iter().map(|d| d as f32).collect()
 }
-
-/// Squared distances at or above this mean "no source pixel".
-pub const EDT_NONE: f32 = 1e9;
 
 /// Square-window erosion (`all` = true) or dilation of a boolean grid (separable).
 fn morph(b: &[bool], bw: usize, bh: usize, r: usize, erode: bool) -> Vec<bool> {

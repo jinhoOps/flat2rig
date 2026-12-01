@@ -11,10 +11,6 @@ pub struct AffineTransform2D {
 }
 
 impl AffineTransform2D {
-    pub fn identity() -> Self {
-        Self::from_daffine2(DAffine2::IDENTITY)
-    }
-
     pub fn from_daffine2(t: DAffine2) -> Self {
         let cols = t.matrix2.to_cols_array();
         Self {
@@ -46,9 +42,6 @@ impl AffineTransform2D {
         Some(m.inverse().transform_point2(DVec2::new(x, y)).to_array())
     }
 
-    pub fn compose(self, first: Self) -> Self {
-        Self::from_daffine2(self.to_daffine2() * first.to_daffine2())
-    }
 }
 
 /// Computes `DAffine2` mapping a source rectangle (`src_w x src_h`) to destination (`dst_w x dst_h`).
@@ -98,9 +91,6 @@ impl YoloResizeSpec {
         DAffine2::from_scale(DVec2::new(self.scale_x, self.scale_y))
     }
 
-    pub fn model_to_orig(self) -> DAffine2 {
-        self.orig_to_model().inverse()
-    }
 }
 
 /// Converts `[x1, y1, x2, y2]` box into `(center, scale)` matching `anime-face-detector`'s

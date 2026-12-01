@@ -369,10 +369,6 @@ pub fn mesh_for(mask: &[u8], w: usize, h: usize, density: usize) -> Mesh {
     mesh_for_with_anchors(mask, w, h, density, &[])
 }
 
-pub fn mesh_for_part(mask: &[u8], w: usize, h: usize, density: usize, lm: &Landmarks) -> Mesh {
-    art_mesh_for_part(mask, w, h, density, "face", lm)
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ArtMeshRole {
     Eyelid,
@@ -3397,7 +3393,6 @@ fn deform_uncoupled_with_shapes(
     };
     apply_body_sway(head_posed, body_pivot, hh, pose, body_follow).into()
 }
-/// Combines a part's strict visible mask with any separated occlusion fill mask.
 /// Straight-alpha "over" of one RGBA pixel onto `dst` (8-bit, rounded). The CLI effective
 /// composite and the T10 rest-invariance check of template synthesis use this one function.
 #[inline]
@@ -3420,6 +3415,7 @@ pub fn blend_straight_pixel(dst: &mut [u8], src: [u8; 4]) {
     dst[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
 }
 
+/// Combines a part's strict visible mask with any separated occlusion fill mask.
 pub fn effective_part_mask(visible_mask: &[u8], fill_mask: Option<&[u8]>) -> Vec<u8> {
     visible_mask
         .iter()
@@ -3648,11 +3644,6 @@ pub fn fill_occlusion(
         fill_region,
         warning,
     }
-}
-
-pub fn fill(data: &[u8], mask: &[u8], w: usize, h: usize, radius: usize) -> (Vec<u8>, Vec<u8>) {
-    let out = fill_occlusion(data, mask, w, h, radius, None);
-    (out.rgba, out.combined_mask)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -3895,7 +3886,7 @@ mod tests {
             }
         }
         let landmarks = lm();
-        let mesh = mesh_for_part(&mask, 64, 64, 14, &landmarks);
+        let mesh = art_mesh_for_part(&mask, 64, 64, 14, "face", &landmarks);
         let report = check_mesh_quality(&mesh, &mask, 64, 64, "face", &landmarks);
         assert!(report.triangle_count > 10);
         assert_eq!(report.hole_crossings, 0);
@@ -3931,11 +3922,9 @@ mod tests {
     fn fill_stays_inside_canvas_and_keeps_visible_separated() {
         let mut mask = vec![0; 9];
         mask[0] = 255;
-        let (data, expanded) = fill(&[255; 36], &mask, 3, 3, 1);
-        assert_eq!(expanded.iter().filter(|a| **a > 0).count(), 3);
-        assert_eq!(data.len(), 36);
-
         let occ = fill_occlusion(&[255; 36], &mask, 3, 3, 1, Some("eye_r"));
+        assert_eq!(occ.combined_mask.iter().filter(|a| **a > 0).count(), 3);
+        assert_eq!(occ.rgba.len(), 36);
         assert_eq!(occ.filled_pixels, 2);
         assert_eq!(occ.fill_kind, "neighbor");
         assert!(occ.warning.is_some());

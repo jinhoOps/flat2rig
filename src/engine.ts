@@ -15,35 +15,6 @@ import { POSE_ENVELOPE, type EnvelopePose } from "./rig/poseEnvelope";
 export const clamp = (v: number, a: number, b: number) =>
   Math.max(a, Math.min(b, v));
 
-/** Cover every texel in preview; transparent pixels keep holes transparent.
- * Exported topology remains the boundary-validated mesh from meshFor/Rust.
- */
-export function textureMesh(mask: Uint8Array, w: number, h: number): Mesh {
-  const box = bounds(mask, w, h);
-  if (!box) return { vertices: [], triangles: [], uv: [] };
-  const steps = 8,
-    vertices: Point[] = [],
-    triangles: number[] = [];
-  for (let y = 0; y <= steps; y++)
-    for (let x = 0; x <= steps; x++)
-      vertices.push({
-        x: box.left + (box.width * x) / steps,
-        y: box.top + (box.height * y) / steps,
-      });
-  for (let y = 0; y < steps; y++)
-    for (let x = 0; x < steps; x++) {
-      const a = y * (steps + 1) + x,
-        b = a + 1,
-        c = a + steps + 1,
-        d = c + 1;
-      triangles.push(a, b, c, b, d, c);
-    }
-  return {
-    vertices,
-    triangles,
-    uv: vertices.map((p) => ({ x: p.x / w, y: p.y / h })),
-  };
-}
 export function defaultLandmarks(w: number, h: number): Landmarks {
   return {
     eyeR: { x: w * 0.39, y: h * 0.31 },
@@ -2986,18 +2957,6 @@ export function expandFillSeparated(
       ? "경계 2px 침식 내삽(neighbor)으로 외곽선 번짐을 줄였으나 가려진 눈·입·머리카락 내부 디테일은 자동 복원되지 않습니다."
       : undefined,
   };
-}
-
-/** Local color diffusion only; provides small hidden-area drafts, not generative inpainting. */
-export function expandFill(
-  source: Uint8ClampedArray,
-  mask: Uint8Array,
-  w: number,
-  h: number,
-  radius: number,
-) {
-  const res = expandFillSeparated(source, mask, w, h, radius);
-  return { data: res.data, mask: res.combinedMask };
 }
 
 /**

@@ -1271,6 +1271,23 @@ export async function exportPsd(
     throw new Error("PSD 구조 검증 실패");
   return bytes;
 }
+/** Where landmarks and parts came from: only what actually ran for this project. */
+function originNotes(project: Project): string {
+  const src = project.layerSource;
+  if (!src)
+    return "- 얼굴 검출(YOLOv3)·28점 랜드마크(HRNetV2)에서 crown 좌표는 기하 추정값입니다.\n- 파츠 분리는 한 레이어당 한 파츠 원칙과 움직임·가림 영역 기준의 MobileSAM + 랜드마크 하이브리드 분할 또는 기하 폴백이며, 수동 보정(브러시·클릭 프롬프트) 및 검토 상태(status)와 출처(provenance)를 분리해 기록합니다.";
+  const marks = Object.entries(project.landmarkProvenance ?? {})
+    .map(([id, source]) => `${id}=${source}`)
+    .join(", ");
+  return [
+    `- 파츠는 입력 레이어 PSD(${src.file})의 레이어를 역할별로 묶은 것이며 자동 분리 모델은 사용하지 않았습니다. 수동 보정 및 검토 상태(status)와 출처(provenance)를 분리해 기록합니다.`,
+    ...(src.seeThrough
+      ? ["- 이 PSD는 외부 도구 See-through의 분해 결과로 판정됐습니다. 가려진 영역은 그 도구가 추정한 그림이므로 원화와 대조하세요."]
+      : []),
+    `- 레이어가 없어 만들지 않은 기본 파츠: ${src.missingDefaultParts.join(", ") || "없음"}`,
+    `- 랜드마크 출처: ${marks || "기록 없음"} (manual 외에는 추정값)`,
+  ].join("\n");
+}
 export function handoff(project: Project, csv: boolean) {
   const unresolved = project.parts.filter((p) => p.status !== "approved");
   const modelHashesText =
@@ -1279,7 +1296,7 @@ export function handoff(project: Project, csv: boolean) {
           .map(([k, v]) => `${k}=${v.slice(0, 12)}`)
           .join(", ")
       : project.modelHash || "사용하지 않음";
-  return `# ${project.name} — Cubism 작업 인계\n\n- 캔버스: ${project.width} × ${project.height}px (원본 ${project.originalWidth} × ${project.originalHeight})\n- 생성 경로: ${project.provider}\n- 모델 SHA-256: ${modelHashesText}\n- 좌표: 원본 작업 캔버스 좌상단 (0,0), X 오른쪽, Y 아래. 좌우는 캐릭터 기준.\n- 미확인 파츠: ${unresolved.map((p) => p.id + " (" + p.status + ")").join(", ") || "없음"}\n\n## 가져오기\n1. character_import.psd를 Cubism Editor에서 열어 새 모델을 만듭니다. 레이어 순서와 알파를 확인합니다.\n2. ${csv ? "parameters.csv는 불러온 Cubism CSV 샘플의 형식으로 생성했습니다. 백업 후 파라미터 일괄 설정에서 UTF-8로 가져오고, 전체 삭제 옵션은 끕니다. 실제 버전 호환성은 확인이 필요합니다." : "parameters-reference.csv는 참고용 목록입니다. 공식 가져오기 파일이 아닙니다. Cubism에서 파라미터를 수동 생성하거나 flat2rig에 Editor의 CSV 샘플을 불러오세요."}\n3. guides/landmarks.png와 rig-draft.json의 파츠별 ArtMesh 토폴로지 초안을 참고하여 Cubism Editor에서 ArtMesh와 디포머를 정리합니다. 자체 JSON은 Editor로 직접 가져오지 않습니다.\n4. 목을 피벗으로 HeadRotation → HeadXY → Eyes/Mouth/Hair 디포머를 구성합니다. 눈 흰자를 클리핑 대상으로 활용하되 원화에 맞게 조정합니다.\n5. 눈 개폐 0/1, 입 개폐 0/1, 머리 X/Y -10/0/10, Z -15/0/15의 변형 키를 수동으로 작성합니다. 전체 -30~30 품질은 보장하지 않습니다.\n6. 작은 조합 입력부터 구멍, 눈꺼풀 경계, 입 안 노출을 확인하고 가림 영역을 보완합니다.\n7. 머리카락 흔들림 변형 키를 먼저 만든 뒤 Cubism에서 물리를 설정하고 .cmo3로 저장합니다.\n\n## 알려진 한계\n- 얼굴 검출(YOLOv3)·28점 랜드마크(HRNetV2)에서 crown 좌표는 기하 추정값입니다.\n- 파츠 분리는 한 레이어당 한 파츠 원칙과 움직임·가림 영역 기준의 MobileSAM + 랜드마크 하이브리드 분할 또는 기하 폴백이며, 수동 보정(브러시·클릭 프롬프트) 및 검토 상태(status)와 출처(provenance)를 분리해 기록합니다.\n- 가림 보완(template / neighbor)은 가시 마스크(\`mask\`)와 분리(\`fillMask\`) 저장되며, 실루엣 템플릿 투영 및 모션용 예비 형상(눈동자·눈꺼풀·입안)은 자동 생성되지 않는 원화 부위를 보강한 초안이므로 필요시 수동 보정하세요.\n- 레이어 합성 모드는 normal · multiply · additive 3종으로 제한되며, 현재 PSD 내보내기는 normal만 지원합니다. multiply/additive는 실제 Cubism Editor 가져오기 검증 전까지 지원 표시나 조용한 normal 변환을 하지 않습니다.\n- PSD는 이미지 레이어와 오프셋만 전달합니다. ArtMesh, 키폼, 클리핑, 물리는 자동 적용되지 않습니다.\n- 레이어 숨김/솔로는 편집기 표시 보조입니다. 내보내기는 미해당 파츠를 제외한 전체 파츠를 표시합니다.\n- 자동 PSD 재읽기는 통과했으나 실제 Cubism Editor에서의 가져오기는 별도 검증해야 합니다.\n\n## 파츠\n${orderedEntries(project.parts).map(({ part: p }, i) => `${i}. ${p.id} — ${p.name} [검토:${p.status}, 출처:${p.provenance ?? "geometry"}, 보완:${p.fillKind ?? "none"}, 유형:${p.fillRegion ?? "미분류"}, 합성:${p.blendMode ?? "normal"}]`).join("\n")}\n\n공식 참고: https://docs.live2d.com/en/cubism-editor-manual/psd-import/\n`;
+  return `# ${project.name} — Cubism 작업 인계\n\n- 캔버스: ${project.width} × ${project.height}px (원본 ${project.originalWidth} × ${project.originalHeight})\n- 생성 경로: ${project.provider}\n- 모델 SHA-256: ${modelHashesText}\n- 좌표: 원본 작업 캔버스 좌상단 (0,0), X 오른쪽, Y 아래. 좌우는 캐릭터 기준.\n- 미확인 파츠: ${unresolved.map((p) => p.id + " (" + p.status + ")").join(", ") || "없음"}\n\n## 가져오기\n1. character_import.psd를 Cubism Editor에서 열어 새 모델을 만듭니다. 레이어 순서와 알파를 확인합니다.\n2. ${csv ? "parameters.csv는 불러온 Cubism CSV 샘플의 형식으로 생성했습니다. 백업 후 파라미터 일괄 설정에서 UTF-8로 가져오고, 전체 삭제 옵션은 끕니다. 실제 버전 호환성은 확인이 필요합니다." : "parameters-reference.csv는 참고용 목록입니다. 공식 가져오기 파일이 아닙니다. Cubism에서 파라미터를 수동 생성하거나 flat2rig에 Editor의 CSV 샘플을 불러오세요."}\n3. guides/landmarks.png와 rig-draft.json의 파츠별 ArtMesh 토폴로지 초안을 참고하여 Cubism Editor에서 ArtMesh와 디포머를 정리합니다. 자체 JSON은 Editor로 직접 가져오지 않습니다.\n4. 목을 피벗으로 HeadRotation → HeadXY → Eyes/Mouth/Hair 디포머를 구성합니다. 눈 흰자를 클리핑 대상으로 활용하되 원화에 맞게 조정합니다.\n5. 눈 개폐 0/1, 입 개폐 0/1, 머리 X/Y -10/0/10, Z -15/0/15의 변형 키를 수동으로 작성합니다. 전체 -30~30 품질은 보장하지 않습니다.\n6. 작은 조합 입력부터 구멍, 눈꺼풀 경계, 입 안 노출을 확인하고 가림 영역을 보완합니다.\n7. 머리카락 흔들림 변형 키를 먼저 만든 뒤 Cubism에서 물리를 설정하고 .cmo3로 저장합니다.\n\n## 알려진 한계\n${originNotes(project)}\n- 가림 보완(template / neighbor)은 가시 마스크(\`mask\`)와 분리(\`fillMask\`) 저장되며, 실루엣 템플릿 투영 및 모션용 예비 형상(눈동자·눈꺼풀·입안)은 자동 생성되지 않는 원화 부위를 보강한 초안이므로 필요시 수동 보정하세요.\n- 레이어 합성 모드는 normal · multiply · additive 3종으로 제한되며, 현재 PSD 내보내기는 normal만 지원합니다. multiply/additive는 실제 Cubism Editor 가져오기 검증 전까지 지원 표시나 조용한 normal 변환을 하지 않습니다.\n- PSD는 이미지 레이어와 오프셋만 전달합니다. ArtMesh, 키폼, 클리핑, 물리는 자동 적용되지 않습니다.\n- 레이어 숨김/솔로는 편집기 표시 보조입니다. 내보내기는 미해당 파츠를 제외한 전체 파츠를 표시합니다.\n- 자동 PSD 재읽기는 통과했으나 실제 Cubism Editor에서의 가져오기는 별도 검증해야 합니다.\n\n## 파츠\n${orderedEntries(project.parts).map(({ part: p }, i) => `${i}. ${p.id} — ${p.name} [검토:${p.status}, 출처:${p.provenance ?? "geometry"}, 보완:${p.fillKind ?? "none"}, 유형:${p.fillRegion ?? "미분류"}, 합성:${p.blendMode ?? "normal"}]`).join("\n")}\n\n공식 참고: https://docs.live2d.com/en/cubism-editor-manual/psd-import/\n`;
 }
 export async function exportBundle(
   project: Project,
@@ -1292,6 +1309,7 @@ export async function exportBundle(
       project.height,
       project.landmarks,
       usesAutoGlue(project),
+      true,
     );
   const ordered = orderedEntries(project.parts);
   const files: Zippable = {
@@ -1361,7 +1379,13 @@ export async function exportBundle(
           "Mouth",
           "HairFront / HairSide / HairBack",
         ],
-        parts: rig,
+        // Weight order per vertex; parts without `skinWeights` follow the parameter poses only.
+        skinChannels: ["head", "neck", "torso", "swayFront", "swaySide", "swayBack"],
+        parts: rig.map((p) =>
+          p.mesh.skinWeights
+            ? { ...p, mesh: { ...p.mesh, skinWeights: Array.from(p.mesh.skinWeights) } }
+            : p,
+        ),
       },
       null,
       2,
@@ -1844,15 +1868,4 @@ export function mergeStageParts(
     .map((entry, idx) => ({ ...entry.part, compositeOrder: idx }));
 
   return { parts: combined, preservedCount };
-}
-
-/**
- * Legacy helper preserving Stage-2 hair composition onto Stage-1 base layers.
- */
-export function mergeStage2HairParts(
-  baseParts: Part[],
-  hairParts: Part[],
-  preserveApproved = true,
-): { parts: Part[]; preservedCount: number } {
-  return mergeStageParts(baseParts, hairParts, "hair_overlay", preserveApproved);
 }

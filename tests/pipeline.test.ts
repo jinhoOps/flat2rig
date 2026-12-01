@@ -47,7 +47,6 @@ import {
   loadProject,
   isHairStageLayer,
   mergePreservedParts,
-  mergeStage2HairParts,
   mergeStageParts,
   newDynamicPart,
   newHairPart,
@@ -721,6 +720,7 @@ describe("persistent project and export contract", () => {
     const rig = JSON.parse(strFromU8(files["rig-draft.json"]));
     expect(rig.directlyImportableInCubism).toBe(false);
     expect(rig.parts.length).toBe(18);
+    expect(rig.parts.every((x: { samples: unknown[] }) => x.samples.length > 22)).toBe(true);
     expect(files["parameters-reference.csv"]).toBeDefined();
     expect(files["parameters.csv"]).toBeUndefined();
     expect(
@@ -1628,7 +1628,7 @@ describe("preserved part merging on regeneration", () => {
     expect(res.mask[49 * w + 51]).toBe(255);
   });
 
-  it("mergeStage2HairParts keeps Stage-1 bald base hole-free in fillMask and splices hair cleanly", () => {
+  it("mergeStageParts keeps Stage-1 bald base hole-free in fillMask and splices hair cleanly", () => {
     expect(isHairStageLayer("hair_front")).toBe(true);
     expect(isHairStageLayer("hair_side_L_2")).toBe(true);
     expect(isHairStageLayer("hat")).toBe(true);
@@ -1708,7 +1708,7 @@ describe("preserved part merging on regeneration", () => {
       },
     ];
 
-    const { parts: merged } = mergeStage2HairParts(baseParts, hairParts);
+    const { parts: merged } = mergeStageParts(baseParts, hairParts, "hair_overlay", true);
     expect(merged.map((p) => p.id)).toEqual([
       "hair_back",
       "clothes",

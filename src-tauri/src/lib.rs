@@ -698,8 +698,74 @@ async fn compute_exposure_map(
     .map_err(|e| e.to_string())?
 }
 
+/// One pose per parameter and key value, for `rig-draft.json`.
+fn parameter_samples(mesh: &core::Mesh, id: &str, landmarks: &core::Landmarks) -> Vec<Sample> {
+    let mut samples = Vec::new();
+    for (parameter, values) in [
+        ("angleX", vec![-10., 0., 10.]),
+        ("angleY", vec![-10., 0., 10.]),
+        ("angleZ", vec![-15., 0., 15.]),
+        ("eyeL", vec![0., 1.]),
+        ("eyeLSmile", vec![0., 1.]),
+        ("eyeR", vec![0., 1.]),
+        ("eyeRSmile", vec![0., 1.]),
+        ("eyeBallX", vec![-1., 0., 1.]),
+        ("eyeBallY", vec![-1., 0., 1.]),
+        ("browLY", vec![-1., 0., 1.]),
+        ("browLForm", vec![-1., 0., 1.]),
+        ("browRY", vec![-1., 0., 1.]),
+        ("browRForm", vec![-1., 0., 1.]),
+        ("mouthForm", vec![-1., 0., 1.]),
+        ("mouth", vec![0., 1.]),
+        ("bodyAngleX", vec![-10., 0., 10.]),
+        ("bodyAngleY", vec![-10., 0., 10.]),
+        ("bodyAngleZ", vec![-10., 0., 10.]),
+        ("breath", vec![0., 1.]),
+        ("hair", vec![-1., 0., 1.]),
+        ("hairSide", vec![-1., 0., 1.]),
+        ("hairBack", vec![-1., 0., 1.]),
+    ] {
+        for value in values {
+            let mut pose = core::Pose::default();
+            match parameter {
+                "angleX" => pose.angle_x = value,
+                "angleY" => pose.angle_y = value,
+                "angleZ" => pose.angle_z = value,
+                "eyeL" => pose.eye_l = value,
+                "eyeLSmile" => pose.eye_l_smile = value,
+                "eyeR" => pose.eye_r = value,
+                "eyeRSmile" => pose.eye_r_smile = value,
+                "eyeBallX" => pose.eye_ball_x = value,
+                "eyeBallY" => pose.eye_ball_y = value,
+                "browLY" => pose.brow_l_y = value,
+                "browLForm" => pose.brow_l_form = value,
+                "browRY" => pose.brow_r_y = value,
+                "browRForm" => pose.brow_r_form = value,
+                "mouthForm" => pose.mouth_form = value,
+                "mouth" => pose.mouth = value,
+                "bodyAngleX" => pose.body_angle_x = value,
+                "bodyAngleY" => pose.body_angle_y = value,
+                "bodyAngleZ" => pose.body_angle_z = value,
+                "breath" => pose.breath = value,
+                "hair" => pose.hair = value,
+                "hairSide" => pose.hair_side = value,
+                _ => pose.hair_back = value,
+            };
+            samples.push(Sample {
+                parameter: parameter.into(),
+                value,
+                vertices: core::deform_mesh_vertices_batch(
+                    mesh, id, landmarks, &pose, None,
+                ),
+            });
+        }
+    }
+    samples
+}
+
 /// `parts` must be bottom-to-top in composite order: the seam solver reads who covers whom.
-/// `auto_glue` is false for projects from single-image separation.
+/// `auto_glue` is false for projects from single-image separation. `with_samples` adds the
+/// per-parameter poses that only `rig-draft.json` carries; interactive rebuilds leave them out.
 #[tauri::command]
 async fn build_rig(
     parts: Vec<MeshInput>,
@@ -707,6 +773,7 @@ async fn build_rig(
     height: usize,
     landmarks: core::Landmarks,
     auto_glue: bool,
+    with_samples: bool,
 ) -> Result<Vec<RigPart>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let n = core::check_size(width, height)?;
@@ -741,66 +808,11 @@ async fn build_rig(
         for ((id, effective), mut mesh) in ids.into_iter().zip(&effs).zip(meshes) {
             let quality =
                 core::check_mesh_quality(&mesh, effective, width, height, &id, &landmarks);
-            let mut samples = Vec::new();
-            for (parameter, values) in [
-                ("angleX", vec![-10., 0., 10.]),
-                ("angleY", vec![-10., 0., 10.]),
-                ("angleZ", vec![-15., 0., 15.]),
-                ("eyeL", vec![0., 1.]),
-                ("eyeLSmile", vec![0., 1.]),
-                ("eyeR", vec![0., 1.]),
-                ("eyeRSmile", vec![0., 1.]),
-                ("eyeBallX", vec![-1., 0., 1.]),
-                ("eyeBallY", vec![-1., 0., 1.]),
-                ("browLY", vec![-1., 0., 1.]),
-                ("browLForm", vec![-1., 0., 1.]),
-                ("browRY", vec![-1., 0., 1.]),
-                ("browRForm", vec![-1., 0., 1.]),
-                ("mouthForm", vec![-1., 0., 1.]),
-                ("mouth", vec![0., 1.]),
-                ("bodyAngleX", vec![-10., 0., 10.]),
-                ("bodyAngleY", vec![-10., 0., 10.]),
-                ("bodyAngleZ", vec![-10., 0., 10.]),
-                ("breath", vec![0., 1.]),
-                ("hair", vec![-1., 0., 1.]),
-                ("hairSide", vec![-1., 0., 1.]),
-                ("hairBack", vec![-1., 0., 1.]),
-            ] {
-                for value in values {
-                    let mut pose = core::Pose::default();
-                    match parameter {
-                        "angleX" => pose.angle_x = value,
-                        "angleY" => pose.angle_y = value,
-                        "angleZ" => pose.angle_z = value,
-                        "eyeL" => pose.eye_l = value,
-                        "eyeLSmile" => pose.eye_l_smile = value,
-                        "eyeR" => pose.eye_r = value,
-                        "eyeRSmile" => pose.eye_r_smile = value,
-                        "eyeBallX" => pose.eye_ball_x = value,
-                        "eyeBallY" => pose.eye_ball_y = value,
-                        "browLY" => pose.brow_l_y = value,
-                        "browLForm" => pose.brow_l_form = value,
-                        "browRY" => pose.brow_r_y = value,
-                        "browRForm" => pose.brow_r_form = value,
-                        "mouthForm" => pose.mouth_form = value,
-                        "mouth" => pose.mouth = value,
-                        "bodyAngleX" => pose.body_angle_x = value,
-                        "bodyAngleY" => pose.body_angle_y = value,
-                        "bodyAngleZ" => pose.body_angle_z = value,
-                        "breath" => pose.breath = value,
-                        "hair" => pose.hair = value,
-                        "hairSide" => pose.hair_side = value,
-                        _ => pose.hair_back = value,
-                    };
-                    samples.push(Sample {
-                        parameter: parameter.into(),
-                        value,
-                        vertices: core::deform_mesh_vertices_batch(
-                            &mesh, &id, &landmarks, &pose, None,
-                        ),
-                    });
-                }
-            }
+            let samples = if with_samples {
+                parameter_samples(&mesh, &id, &landmarks)
+            } else {
+                Vec::new()
+            };
             let skin_weights_b64 = mesh.skin_weights.take().map(|weights| {
                 let bytes: Vec<u8> = weights.iter().flat_map(|w| w.to_le_bytes()).collect();
                 STANDARD.encode(bytes)
@@ -820,12 +832,6 @@ async fn build_rig(
     .map_err(|e| e.to_string())?
 }
 #[derive(Serialize)]
-struct FillResult {
-    rgba: String,
-    mask: String,
-}
-
-#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FillOcclusionResult {
     rgba: String,
@@ -835,28 +841,6 @@ struct FillOcclusionResult {
     fill_kind: String,
     fill_region: Option<analysis::region_fill::RegionReport>,
     warning: Option<String>,
-}
-
-#[tauri::command]
-async fn fill_part(
-    rgba: String,
-    mask: String,
-    width: usize,
-    height: usize,
-    radius: usize,
-) -> Result<FillResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let n = core::check_size(width, height)?;
-        let data = core::decode_bytes(&rgba, n * 4)?;
-        let mask = core::decode_bytes(&mask, n)?;
-        let (data, mask) = core::fill(&data, &mask, width, height, radius);
-        Ok(FillResult {
-            rgba: STANDARD.encode(data),
-            mask: STANDARD.encode(mask),
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1021,7 +1005,6 @@ pub fn run() {
             refine_part_prompt,
             build_rig,
             compute_exposure_map,
-            fill_part,
             fill_part_occlusion,
             save_artifact,
             read_pasted_path,
