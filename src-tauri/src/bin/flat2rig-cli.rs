@@ -261,7 +261,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             // B2 baseline (measurement only): disable B2 hair ↔ body coupling while keeping T13b.
             hair_body = false;
         } else if arg == "--no-auto-glue" {
-            // v0.3 baseline (measurement only): disable connected-island splitting and 6-channel Auto-Glue skinning.
+            // v0.3 baseline (measurement only, layer input): disable island splitting and Auto-Glue
+            // skinning. Single-image input never uses them.
             auto_glue = false;
         } else if arg == "--legacy-eye" {
             // T10 baseline (measurement only): the whole pipeline with the pre-T10 per-layer eye
@@ -303,7 +304,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         i += 1;
     }
-    const USAGE: &str = "Usage: flat2rig-cli [--proportion auto|ld|sd] [--uncoupled] [--no-auto-glue] [--legacy-eye] [--no-lineart] [--pose-renders] [--eval-holdout] [--eval-truth DIR] [--stage full|base_silhouette|features_overlay|clothes_overlay|hair_overlay|base_body] INPUT.png OUTPUT_DIR [MODEL.onnx] [LANDMARKS.json] | --from-layers LAYER_DIR [--uncoupled] [--no-auto-glue] [--legacy-eye] [--pose-renders] OUTPUT_DIR [LANDMARKS.json] | --analyze [--full] INPUT.png [OUTPUT.json]";
+    const USAGE: &str = "Usage: flat2rig-cli [--proportion auto|ld|sd] [--uncoupled] [--legacy-eye] [--no-lineart] [--pose-renders] [--eval-holdout] [--eval-truth DIR] [--stage full|base_silhouette|features_overlay|clothes_overlay|hair_overlay|base_body] INPUT.png OUTPUT_DIR [MODEL.onnx] [LANDMARKS.json] | --from-layers LAYER_DIR [--uncoupled] [--no-auto-glue] [--legacy-eye] [--pose-renders] OUTPUT_DIR [LANDMARKS.json] | --analyze [--full] INPUT.png [OUTPUT.json]";
+    // Single-image hidden areas are sized for `core::deform`; Auto-Glue only suits authored layers.
+    auto_glue &= from_layers.is_some();
     let input = if let Some(dir) = from_layers {
         // Finished part layers: segmentation and hidden-area synthesis do not run, so the flags
         // that only steer them do not apply. `--eval-truth` and `--eval-holdout` (layer-band) are supported.

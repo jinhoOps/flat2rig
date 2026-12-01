@@ -547,6 +547,7 @@ export async function buildRig(
   width: number,
   height: number,
   landmarks: Landmarks,
+  autoGlue: boolean,
 ): Promise<RigPart[]> {
   if (desktop) {
     const rig = await invoke<(RigPart & { skinWeightsB64?: string | null })[]>("build_rig", {
@@ -558,6 +559,7 @@ export async function buildRig(
       width,
       height,
       landmarks,
+      autoGlue,
     });
     return rig.map(({ skinWeightsB64, ...part }) =>
       skinWeightsB64
@@ -647,6 +649,7 @@ export async function computeExposureMap(
   width: number,
   height: number,
   landmarks: Landmarks,
+  autoGlue: boolean,
 ): Promise<ExposureOverlayResult | null> {
   if (!desktop) return null;
   return invoke<ExposureOverlayResult>("compute_exposure_map", {
@@ -658,6 +661,7 @@ export async function computeExposureMap(
     width,
     height,
     landmarks,
+    autoGlue,
   });
 }
 

@@ -11,6 +11,7 @@ import {
   skinBasisEvaluator,
   skinningCacheFrom,
   skinningCacheMatches,
+  usesAutoGlue,
   type SkinningCache,
 } from "../src/rig/skinning";
 import {
@@ -164,7 +165,7 @@ function project(): Project {
     // Array order is deliberately not the composite order.
     parts: [part("face", 1, 4, 12), part("hair_back", 0, 0, 16)],
     revision: 0,
-    provider: "test",
+    provider: "psd-layer-input",
     ...createDefaultProjectRigState(),
     createdAt: "2026-12-01T00:00:00.000Z",
   } as Project;
@@ -250,6 +251,26 @@ describe("v4 skinning cache", () => {
       const files = unzipSync(await saveProject(s, { skinning: cache }));
       expect(Object.keys(files).some((k) => k.startsWith("skins/"))).toBe(false);
     }
+  });
+
+  it("is off for single-image projects, including ones whose file already holds a cache", async () => {
+    const p = project();
+    const cache = solved(p);
+    const single: Project = { ...p, provider: "mobilesam-vit-t+landmark-partition-v1" };
+    expect(usesAutoGlue(p)).toBe(true);
+    expect(usesAutoGlue(single)).toBe(false);
+    expect(skinningCacheMatches(cache, single)).toBe(false);
+    expect(
+      Object.keys(unzipSync(await saveProject(single, { skinning: cache }))).some((k) =>
+        k.startsWith("skins/"),
+      ),
+    ).toBe(false);
+    const files = unzipSync(await saveProject(p, { skinning: cache }));
+    const rig = JSON.parse(strFromU8(files["rig.json"]));
+    files["rig.json"] = new TextEncoder().encode(
+      JSON.stringify({ ...rig, provider: single.provider }),
+    );
+    expect(loadProject(zipSync(files)).skinningCache).toBe(undefined);
   });
 
   it("ignores missing, damaged, foreign or outdated caches and still opens the project", async () => {

@@ -9,6 +9,7 @@ import {
   type ShapeDeformInput,
 } from "../engine";
 import type { RigPart } from "../native";
+import { isExperimentalAutoProject } from "../workspace/layers";
 import type {
   Landmarks,
   Mesh,
@@ -196,7 +197,15 @@ export interface SkinningCache {
   }[];
 }
 
-type RigInputs = Pick<Project, "parts" | "width" | "height" | "landmarks">;
+type RigInputs = Pick<
+  Project,
+  "parts" | "width" | "height" | "landmarks" | "layerSource" | "provider"
+>;
+
+/** Single-image separation sizes its hidden areas for `deform`, so it stays on `deform`. */
+export function usesAutoGlue(project: Pick<Project, "layerSource" | "provider">): boolean {
+  return !isExperimentalAutoProject(project);
+}
 
 const LANDMARK_KEYS = ["eyeL", "eyeR", "mouth", "chin", "crown"] as const;
 
@@ -221,7 +230,13 @@ export function skinningCacheMatches(
   cache: SkinningCache | undefined,
   project: RigInputs,
 ): cache is SkinningCache {
-  if (!cache || cache.width !== project.width || cache.height !== project.height) return false;
+  if (
+    !cache ||
+    !usesAutoGlue(project) ||
+    cache.width !== project.width ||
+    cache.height !== project.height
+  )
+    return false;
   if (
     cache.landmarks !== project.landmarks &&
     LANDMARK_KEYS.some(
@@ -317,6 +332,7 @@ export function decodeSkinningCache(
   const parts = inCompositeOrder(project.parts);
   if (
     !record ||
+    !usesAutoGlue(project) ||
     record.version !== SKINNING_CACHE_VERSION ||
     !Array.isArray(record.parts) ||
     record.parts.length !== parts.length ||

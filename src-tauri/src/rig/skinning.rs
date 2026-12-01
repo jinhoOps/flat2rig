@@ -18,7 +18,7 @@ use glam::DVec2;
 use serde::Serialize;
 
 use crate::core::{
-    art_mesh_for_part_islands, blend_skin_bases, infer_part_role, is_local_facial_part, smoothstep01, HeadFrame, Landmarks,
+    art_mesh_for_part, art_mesh_for_part_islands, blend_skin_bases, infer_part_role, is_local_facial_part, smoothstep01, HeadFrame, Landmarks,
     Mesh, PartRole, Point, Pose, SkinFrameContext, NECK_SPAN_HH,
 };
 use crate::rig::islands::{
@@ -1965,17 +1965,27 @@ fn prior_for_cell(
     (w, s, s_root)
 }
 
-/// Solves 6-channel Auto-Glue skin weights for all non-facial ArtMeshes in-place.
 /// Island-split ArtMeshes of every part with solved skin weights: the rig the app renders.
 /// `ids` / masks are bottom-to-top in composite order and `lm` already carries its derived frames.
-pub fn build_skinned_meshes(
+///
+/// `auto_glue` is off for single-image separation: its hidden areas are sized for `core::deform`,
+/// so those parts keep the plain meshes without weights and every evaluator falls back to it.
+pub fn build_rig_meshes(
     ids: &[String],
     visible: &[Vec<u8>],
     effective: &[Vec<u8>],
     lm: &Landmarks,
     w: usize,
     h: usize,
-) -> (Vec<Mesh>, SkinningReport) {
+    auto_glue: bool,
+) -> Vec<Mesh> {
+    if !auto_glue {
+        return ids
+            .iter()
+            .zip(effective)
+            .map(|(id, mask)| art_mesh_for_part(mask, w, h, 14, id, lm))
+            .collect();
+    }
     let roles: Vec<PartRole> = ids.iter().map(|id| infer_part_role(id, None)).collect();
     let mut graph = extract_seam_graph(ids, &roles, visible, w, h);
     annotate_seam_couplings(&mut graph, lm);
@@ -1986,10 +1996,11 @@ pub fn build_skinned_meshes(
         .zip(&islands)
         .map(|((id, mask), isl)| art_mesh_for_part_islands(mask, w, h, 14, id, lm, Some(isl)))
         .collect();
-    let report = solve_rig_skinning(ids, effective, &islands, &graph, &mut meshes, lm, w, h);
-    (meshes, report)
+    solve_rig_skinning(ids, effective, &islands, &graph, &mut meshes, lm, w, h);
+    meshes
 }
 
+/// Solves 6-channel Auto-Glue skin weights for all non-facial ArtMeshes in-place.
 #[allow(clippy::too_many_arguments)]
 pub fn solve_rig_skinning(
     ids: &[String],
@@ -3213,6 +3224,40 @@ mod tests {
         });
         assert_eq!(inside, 42);
         assert!(auto_glue_enabled());
+    }
+
+    #[test]
+    fn build_rig_meshes_without_auto_glue_returns_plain_unweighted_meshes() {
+        let (w, h) = (256usize, 256usize);
+        let lm = lm_256();
+        let ids: Vec<String> = ["hair_back", "face"].map(String::from).to_vec();
+        // hair_back is two islands, which Auto-Glue meshes separately.
+        let block = |x0: usize, x1: usize, y0: usize, y1: usize, m: &mut [u8]| {
+            for y in y0..y1 {
+                m[y * w + x0..y * w + x1].fill(255);
+            }
+        };
+        let mut hair = vec![0u8; w * h];
+        block(40, 90, 40, 220, &mut hair);
+        block(166, 216, 40, 220, &mut hair);
+        let mut face = vec![0u8; w * h];
+        block(95, 161, 60, 196, &mut face);
+        let masks = vec![hair, face];
+
+        let plain = build_rig_meshes(&ids, &masks, &masks, &lm, w, h, false);
+        for ((id, mask), mesh) in ids.iter().zip(&masks).zip(&plain) {
+            assert!(mesh.skin_weights.is_none() && mesh.vertex_islands.is_none());
+            let expected = art_mesh_for_part(mask, w, h, 14, id, &lm);
+            assert_eq!(mesh.triangles, expected.triangles);
+            let pose = Pose { angle_z: 30.0, hair: 1.0, ..Pose::default() };
+            let xy = |p: Point| (p.x, p.y);
+            assert_eq!(
+                xy(deform_mesh_vertex(mesh, 0, id, &lm, &pose, None)),
+                xy(crate::core::deform(mesh.vertices[0], id, &lm, &pose))
+            );
+        }
+        let glued = build_rig_meshes(&ids, &masks, &masks, &lm, w, h, true);
+        assert!(glued.iter().all(|m| m.skin_weights.is_some()));
     }
 
     #[test]

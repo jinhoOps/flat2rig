@@ -633,6 +633,7 @@ async fn compute_exposure_map(
     width: usize,
     height: usize,
     landmarks: core::Landmarks,
+    auto_glue: bool,
 ) -> Result<ExposureOverlay, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let n = core::check_size(width, height)?;
@@ -661,8 +662,8 @@ async fn compute_exposure_map(
             .with_torso_frame(&ids, &effective, width, height)
             .with_mouth_frame(&ids, &visible, &effective, width, height);
         let env = &rig::seams::pose_envelope().poses;
-        let (meshes, _) = rig::skinning::build_skinned_meshes(
-            &ids, &visible, &effective, &landmarks, width, height,
+        let meshes = rig::skinning::build_rig_meshes(
+            &ids, &visible, &effective, &landmarks, width, height, auto_glue,
         );
         let summary = rig::exposure::compute_exposure_map_with_meshes(
             &ids, &visible, &fills, &meshes, &landmarks, width, height, env,
@@ -698,12 +699,14 @@ async fn compute_exposure_map(
 }
 
 /// `parts` must be bottom-to-top in composite order: the seam solver reads who covers whom.
+/// `auto_glue` is false for projects from single-image separation.
 #[tauri::command]
 async fn build_rig(
     parts: Vec<MeshInput>,
     width: usize,
     height: usize,
     landmarks: core::Landmarks,
+    auto_glue: bool,
 ) -> Result<Vec<RigPart>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let n = core::check_size(width, height)?;
@@ -732,8 +735,9 @@ async fn build_rig(
             .with_eye_frames(&ids, &vis, width, height)
             .with_torso_frame(&ids, &effs, width, height)
             .with_mouth_frame(&ids, &vis, &effs, width, height);
-        let (meshes, _) =
-            rig::skinning::build_skinned_meshes(&ids, &vis, &effs, &landmarks, width, height);
+        let meshes = rig::skinning::build_rig_meshes(
+            &ids, &vis, &effs, &landmarks, width, height, auto_glue,
+        );
         for ((id, effective), mut mesh) in ids.into_iter().zip(&effs).zip(meshes) {
             let quality =
                 core::check_mesh_quality(&mesh, effective, width, height, &id, &landmarks);

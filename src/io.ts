@@ -56,6 +56,7 @@ import {
   encodeSkinningCache,
   skinningCacheFrom,
   skinningCacheMatches,
+  usesAutoGlue,
   type SkinningCache,
 } from "./rig/skinning";
 
@@ -1290,6 +1291,7 @@ export async function exportBundle(
       project.width,
       project.height,
       project.landmarks,
+      usesAutoGlue(project),
     );
   const ordered = orderedEntries(project.parts);
   const files: Zippable = {

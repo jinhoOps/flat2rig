@@ -1088,5 +1088,6 @@ T15 패스(합성 1회당; 평가 실행은 홀드아웃 합성 포함 2회)와 
   - 단일 이미지 경로의 숨은 영역은 기존 `deform`으로 잰 여유분이라 스키닝 변위와 맞지 않는다. `default-ritteang`은 눈 화면 누출도 4,714 → 5,749로 늘었다.
   - 솔버 상수는 `himikan-b1`과 `st-sutteang-b5` 1024px에서 맞춘 값이 남아 있다.
 - **네이티브**: `npm run test:native` 예외 0(스킨 가중치 IPC 확인 포함), 스크린샷 육안 확인. `npm run bench:native`(릴리스, 60초) 1024px 74.91 FPS / p95 13.4ms, 2048px 73.84 FPS / p95 13.4ms, 33ms 초과 각 1프레임. 벤치는 `face_overlay` 클리핑 제외 직전 빌드에서 측정했다.
+- **단일 이미지 경로 비활성화(사용자 결정)**: 위 표의 `default-*` 행은 켜져 있을 때의 측정이다. 이후 앱은 `isExperimentalAutoProject`, CLI는 `--from-layers` 여부로 단일 이미지에서 Auto-Glue를 끈다(저장된 캐시도 무시). 재측정: `default-himikan` 구멍 41 / 노출 38,153, `default-sd2` 구멍 0 / 노출 16,401로 기존값과 같고, `himikan-b1` 레이어 입력은 361 그대로다. 접힘은 기존값으로 돌아간다. `cargo test --lib` 116, `vitest run tests` 215 통과, WebView2 스모크 예외 0(`autoGlue: false`일 때 가중치 0개 확인).
 - **T12 게이트**: 10종 모두 `defects_found`(`artifacts/v03-t12/REPORT.md`, 클리핑 제외 전 실행).
 - **`미검증`**: 실제 Cubism Editor 가져오기, 신규 사용자 3인 사용성, 클린 Windows `.msi`, 원화별 사람 품질 판정, 저장→재열기 캐시 복원의 WebView2 실화면(단위 테스트로만 확인).

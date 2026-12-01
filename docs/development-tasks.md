@@ -165,7 +165,7 @@
   - B7 완료(`496c607`): 레이어 PSD + See-through 분해를 앱 기본 워크플로우로 전면 배치하고, 기존 단일 이미지 자동 분리(T9·T10·T15) 경로는 상단 `실험` 메뉴, 시작 화면 접이식 `<details>`(`실험 기능 · 내장 단일 이미지 자동 분리`), 및 `1 준비` 탭 안내 배너(`isExperimentalAutoProject`)로 격리(오프라인 폴백·CLI·기존 테스트 보존). WebView2 실화면 `미검증`.
   - T12 자동 검증 게이트 완료(`0f39df2` → W2 다중 PSD·일본어 휴리스틱·`layerBand` `20268d9` → 병합 10종 재실행 `artifacts/t12-combined/REPORT.md`): 5종 레이어(`himikan-b1`, `haru-psd`, `sutteang-psd`, `st-himikan-b5`, `st-sutteang-b5`) + 5종 단일 이미지(`default-himikan/sutteang/ritteang/sd1/sd2`) 전수 실행 및 잔여 결함·`Haru` 인터리빙 정직 보고.
   - WebView2 실화면·60fps·`T11b′`·W4 방법론 완료(`386969b`, `9bd9931`, `f464cab`, `f4bc6c9`, `05217af`): `npm run test:native` B1–B7 통과(예외 0), `npm run bench:native` 60초 1024px `74.94 FPS`/`p95=13.4ms`·2048px `74.83 FPS`/`p95=13.4ms` 통과, `T11b′` 노출 경고 패널·가시/유효 텍스처 토글 구현, 차세대 `v0.3` Auto-Glue + Lipschitz 스키닝 제안서([next-methodology-proposal.md](next-methodology-proposal.md)) 및 프로토타입(`tools/experiments/proto_seam_budget_skinning.py`) 작성.
-  - v0.3 Auto-Glue 스키닝 통합 완료: 전 데이터셋 접힘 0, PSD 3종 이음새 구멍 감소, 60초 p95 13.4ms 유지. See-through 1종·단일 이미지 4종은 구멍이 늘어 처리 방침 결정이 남아 있다([validation.md](validation.md) 2026-12-01).
+  - v0.3 Auto-Glue 스키닝 통합 완료: 전 데이터셋 접힘 0, PSD 3종 이음새 구멍 감소, 60초 p95 13.4ms 유지. 단일 이미지 경로는 구멍이 늘어 Auto-Glue를 껐다. See-through 1종(`st-himikan-b5`)의 구멍 증가는 남아 있다([validation.md](validation.md) 2026-12-01).
   - 잔여 `미검증`: 실제 Live2D Cubism Editor `.psd` 가져오기, 신규 사용자 3인 사용성 테스트, 미설치 클린 PC `.msi` 설치, 최종 사람 감성 육안 승인 판정.
 - 위 "방향 전환" 절의 G1a(LaMa)는 2D 일러스트 전용이 아니라서 중단했다(사용자 조건: 2D 일러스트 전용·레퍼런스 검증 사례가 있는 모델만).
 - 모든 작업은 테스트 통과 체크포인트마다 커밋한다.

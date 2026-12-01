@@ -133,7 +133,7 @@ import {
   buildProjectSubstituteTextures,
   renderDeterministicSnapshot,
 } from "./rig/render";
-import { skinningCacheFrom, skinningCacheMatches, type SkinningCache } from "./rig/skinning";
+import { skinningCacheFrom, skinningCacheMatches, usesAutoGlue, type SkinningCache } from "./rig/skinning";
 import { selectExpressionPreset } from "./rig/state";
 import { useProjectTextures } from "./rig/useProjectTextures";
 import ExpressionPanel from "./components/ExpressionPanel";
@@ -1322,6 +1322,7 @@ export default function App() {
         project.width,
         project.height,
         project.landmarks,
+        usesAutoGlue(project),
       )
         .then((rig) => {
           if (active) {
@@ -1340,7 +1341,14 @@ export default function App() {
       active = false;
       clearTimeout(timer);
     };
-  }, [project?.parts, project?.landmarks, project?.width, project?.height, project?.source]);
+  }, [
+    project?.parts,
+    project?.landmarks,
+    project?.width,
+    project?.height,
+    project?.source,
+    project && usesAutoGlue(project),
+  ]);
   const patchPart = (patch: Partial<Part>) => {
     const p = projectRef.current;
     if (!p) return;
@@ -1727,6 +1735,7 @@ export default function App() {
         snapshot.width,
         snapshot.height,
         snapshot.landmarks,
+        usesAutoGlue(snapshot),
       );
       if (!result) return;
       const image = await loadImage(result.heatmap);
