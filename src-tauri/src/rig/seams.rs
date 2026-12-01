@@ -20,7 +20,7 @@
 
 use crate::core::{
     blend_skin_bases, deform, effective_part_mask, is_local_facial_part, HeadFrame, Landmarks,
-    Mesh, PartRole, Point, Pose, SkinFrameContext,
+    Mesh, PartRole, Point, Pose, RigModes, SkinFrameContext,
 };
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
@@ -150,35 +150,11 @@ pub fn parse_pose_envelope(json: &str) -> Result<PoseEnvelope, String> {
     })
 }
 
-thread_local! {
-    static BASE_ENVELOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Runs `f` with hidden-area synthesis restricted to the pre-T10 envelope (every pose except the
-/// T10 `eyeSeal` group). Used only to build the rest-invariance baseline of template synthesis
-/// (`templates::synthesize_template_bank_for_stage`); thread-local like `with_seam_coupling`.
-pub fn with_base_envelope<R>(f: impl FnOnce() -> R) -> R {
-    let prev = BASE_ENVELOPE.with(|c| c.replace(true));
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            BASE_ENVELOPE.with(|c| c.set(self.0));
-        }
-    }
-    let _restore = Restore(prev);
-    f()
-}
-
-/// Whether `with_base_envelope` is active on this thread.
-pub fn base_envelope_enabled() -> bool {
-    BASE_ENVELOPE.with(|c| c.get())
-}
-
-/// Envelope used by hidden-area synthesis: the shared envelope, or (inside `with_base_envelope`)
+/// Envelope used by hidden-area synthesis: the shared envelope, or (`RigModes::base_envelope`)
 /// the pre-T10 subset without the `eyeSeal` group.
-pub fn hidden_area_envelope() -> Vec<EnvelopePose> {
+pub fn hidden_area_envelope(modes: RigModes) -> Vec<EnvelopePose> {
     let env = &pose_envelope().poses;
-    if base_envelope_enabled() {
+    if modes.base_envelope {
         env.iter().filter(|p| p.group != "eyeSeal").cloned().collect()
     } else {
         env.clone()
@@ -593,7 +569,7 @@ pub struct SeamRequirement {
     pub uncoupled_max_relative_displacement_px: Option<f64>,
     /// Which field set `required_underlap_px`: `coupled`, `uncoupled`, `equal`, or (T10) `legacyEye`.
     pub adopted: Option<&'static str>,
-    /// T10: underlap measured with the pre-T10 eye formulas (`core::with_legacy_eye_rig`) for seams
+    /// T10: underlap measured with the pre-T10 eye formulas (`RigModes::legacy_eye`) for seams
     /// that involve an eye layer. The hidden area never shrinks because of the sealed eye rig: an eye
     /// seam keeps the max of both, and a white/iris *lower* layer keeps the legacy value (its texels
     /// outside the aperture fold under the lid, so the folded field has no inverse to measure).
@@ -744,9 +720,9 @@ where
 }
 
 /// Requirements for hidden-area (underlap) generation: per seam, the max of the requirement with the
-/// coupled runtime `deform` and with the uncoupled field (`core::with_seam_coupling(false, …)`).
+/// coupled runtime `deform` and with the uncoupled field (`RigModes::seam_coupling` off).
 /// Measurement fields (relative displacement, depth, worst pose) are the coupled runtime's; the
-/// uncoupled values and the adopted side are recorded. When coupling is disabled on this thread the
+/// uncoupled values and the adopted side are recorded. When coupling is off the
 /// two fields are identical and the plain uncoupled requirements are returned.
 #[allow(clippy::too_many_arguments)]
 pub fn hidden_area_seam_requirements(
@@ -769,7 +745,7 @@ pub fn hidden_area_seam_requirements(
         poses,
         max_samples_per_seam,
     );
-    if crate::core::legacy_eye_rig_enabled() {
+    if lm.modes.legacy_eye {
         return current;
     }
     // T10: eye seams also measured with the pre-T10 eye formulas (never shrink a hidden area).
@@ -785,18 +761,16 @@ pub fn hidden_area_seam_requirements(
     if eye_graph.seams.is_empty() {
         return current;
     }
-    let legacy = crate::core::with_legacy_eye_rig(true, || {
-        coupled_hidden_area_requirements(
-            &eye_graph,
-            visible_masks,
-            fg_alpha,
-            lm,
-            w,
-            h,
-            poses,
-            max_samples_per_seam,
-        )
-    });
+    let legacy = coupled_hidden_area_requirements(
+        &eye_graph,
+        visible_masks,
+        fg_alpha,
+        &lm.with_modes(RigModes { legacy_eye: true, ..lm.modes }),
+        w,
+        h,
+        poses,
+        max_samples_per_seam,
+    );
     current
         .into_iter()
         .map(|mut r| {
@@ -833,12 +807,14 @@ fn coupled_hidden_area_requirements(
     poses: &[EnvelopePose],
     max_samples_per_seam: usize,
 ) -> Vec<SeamRequirement> {
-    let run = || seam_requirements(graph, visible_masks, fg_alpha, lm, w, h, poses, max_samples_per_seam);
-    if !crate::core::seam_coupling_enabled() {
-        return run();
+    let run = |lm: &Landmarks| {
+        seam_requirements(graph, visible_masks, fg_alpha, lm, w, h, poses, max_samples_per_seam)
+    };
+    let coupled = run(lm);
+    if !lm.modes.seam_coupling {
+        return coupled;
     }
-    let coupled = run();
-    let uncoupled = crate::core::with_seam_coupling(false, run);
+    let uncoupled = run(&lm.with_modes(RigModes { seam_coupling: false, ..lm.modes }));
     coupled
         .into_iter()
         .zip(uncoupled)
@@ -1212,7 +1188,7 @@ impl<'a> MeshDeformField<'a> {
     }
 
     pub fn deform(&self, p: Point, id: &str, pose: &Pose) -> Point {
-        if !crate::rig::skinning::auto_glue_enabled() || is_local_facial_part(id) {
+        if is_local_facial_part(id) {
             return deform(p, id, self.lm, pose);
         }
         if let Some(grid) = self.by_id.get(id) {
@@ -1462,6 +1438,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         }
     }
 
@@ -2040,13 +2017,12 @@ mod tests {
             println!("T13B_FAR | {name} | {id} | {du:.3} | {dc:.3} |");
             assert!(du > 0.0, "{name} must move in the envelope");
         }
-        // The thread-local switch reproduces the uncoupled field through the public `deform`.
+        // The mode reproduces the uncoupled field through the public `deform`.
         let p = Point { x: 512.0, y: 562.5 };
         let pose = &env.iter().find(|e| e.pose.angle_z != 0.0).unwrap().pose;
-        let off = crate::core::with_seam_coupling(false, || deform(p, "neck", &lm, pose));
+        let off = deform(p, "neck", &lm.with_modes(RigModes { seam_coupling: false, ..lm.modes }), pose);
         let raw = deform_uncoupled(p, "neck", &lm, pose);
         assert_eq!((off.x, off.y), (raw.x, raw.y));
-        assert!(crate::core::seam_coupling_enabled());
     }
 
     #[test]
@@ -2236,6 +2212,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let ids: Vec<String> = ["clothes", "hands"].iter().map(|s| s.to_string()).collect();
         let mut clothes = vec![0u8; n];

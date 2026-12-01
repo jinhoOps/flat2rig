@@ -2446,7 +2446,7 @@ pub fn posed_double_lines(
     let eff: Vec<Vec<u8>> = (0..layers)
         .map(|p| crate::core::effective_part_mask(&masks[p], Some(&fills[p])))
         .collect();
-    let clip = crate::rig::exposure::default_clip_targets(ids, fills);
+    let clip = crate::rig::exposure::default_clip_targets(ids, fills, lm.modes);
     let deform_fn = |pt: crate::core::Point, id: &str, pose: &crate::core::Pose| {
         crate::core::deform(pt, id, lm, pose)
     };

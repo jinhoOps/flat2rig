@@ -398,7 +398,7 @@ pub fn check_eye_seal_with(
     let eff: Vec<Vec<u8>> = (0..ids.len())
         .map(|p| effective_part_mask(&visible[p], fill.get(p).map(|f| f.as_slice())))
         .collect();
-    let clip = default_clip_targets(ids, fill);
+    let clip = default_clip_targets(ids, fill, lm.modes);
     let sides: Vec<SideLayers> = ['R', 'L']
         .iter()
         .filter_map(|&s| side_layers(ids, visible, w, s))
@@ -576,7 +576,7 @@ pub fn render_pose_rgba(
     let eff: Vec<Vec<u8>> = (0..ids.len())
         .map(|p| effective_part_mask(&visible[p], fill.get(p).map(|f| f.as_slice())))
         .collect();
-    let clip = default_clip_targets(ids, fill);
+    let clip = default_clip_targets(ids, fill, lm.modes);
     let deform_mesh_fn = |mesh: &Mesh, id: &str, pose: &Pose| {
         deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
     };
@@ -598,7 +598,7 @@ pub fn render_pose_rgba(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::core::{derive_eye_frames, with_legacy_eye_rig, Landmarks};
+    use crate::core::{derive_eye_frames, Landmarks, RigModes};
     use crate::rig::seams::pose_envelope;
 
     pub(crate) fn lm_512() -> Landmarks {
@@ -682,7 +682,8 @@ pub(crate) mod tests {
         let lm = lm_512();
         let (ids, vis, fill) = synthetic_eyes(w, h, &lm);
         let poses = eye_seal_poses(&pose_envelope().poses);
-        with_legacy_eye_rig(legacy, || check_eye_seal(&ids, &vis, &fill, &lm, w, h, &poses))
+        let lm = lm.with_modes(RigModes { legacy_eye: legacy, ..lm.modes });
+        check_eye_seal(&ids, &vis, &fill, &lm, w, h, &poses)
     }
 
     #[test]

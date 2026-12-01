@@ -338,18 +338,27 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             pose_renders,
         }
     };
-    core::with_legacy_eye_rig(legacy_eye, || {
-        core::with_seam_coupling(coupled, || {
-            core::with_hair_body_coupling(hair_body, || {
-                skinning::with_auto_glue(auto_glue, || {
-                    lineart::with_lineart(line_art, || {
-                        let go = || run_pipeline(&input, proportion, stage, coupled, legacy_eye, &eval);
-                        if rest_gate { go() } else { lineart::without_rest_gate(go) }
-                    })
-                })
-            })
-        })
+    let rig = RigOptions {
+        modes: core::RigModes {
+            seam_coupling: coupled,
+            hair_body_coupling: hair_body,
+            legacy_eye,
+            ..Default::default()
+        },
+        auto_glue,
+    };
+    lineart::with_lineart(line_art, || {
+        let go = || run_pipeline(&input, proportion, stage, rig, &eval);
+        if rest_gate { go() } else { lineart::without_rest_gate(go) }
     })
+}
+
+/// How the rig under measurement deforms.
+#[derive(Clone, Copy)]
+struct RigOptions {
+    modes: core::RigModes,
+    /// v0.3 island meshes with solved weights; plain meshes otherwise.
+    auto_glue: bool,
 }
 
 /// Where the parts come from.
@@ -848,8 +857,7 @@ fn run_pipeline(
     input: &PipelineInput,
     proportion: Option<String>,
     stage: Option<String>,
-    coupled: bool,
-    legacy_eye: bool,
+    rig: RigOptions,
     eval: &EvalOptions,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start = std::time::Instant::now();
@@ -937,9 +945,11 @@ fn run_pipeline(
                 eye_frames: None,
                 torso_frame: None,
                 mouth_frame: None,
+                modes: Default::default(),
             }
         }
     };
+    let landmarks = landmarks.with_modes(rig.modes);
     landmarks.validate(w as usize, h as usize)?;
     let output = PathBuf::from(input.output);
     std::fs::create_dir_all(output.join("parts"))?;
@@ -1118,7 +1128,7 @@ fn run_pipeline(
         eff_part.save(output.join("parts").join(format!("{id}.png")))?;
         layer_textures.push(eff_part.as_raw().clone());
 
-        let mesh = if skinning::auto_glue_enabled() {
+        let mesh = if rig.auto_glue {
             core::art_mesh_for_part_islands(
                 effective,
                 wu,
@@ -1140,16 +1150,20 @@ fn run_pipeline(
             "fillRegion": fill_region,
         }));
     }
-    let skinning_report = skinning::solve_rig_skinning(
-        &proposed.part_ids,
-        &effective_masks,
-        &part_islands,
-        &graph,
-        &mut part_meshes,
-        &landmarks,
-        wu,
-        hu,
-    );
+    let skinning_report = if rig.auto_glue {
+        skinning::solve_rig_skinning(
+            &proposed.part_ids,
+            &effective_masks,
+            &part_islands,
+            &graph,
+            &mut part_meshes,
+            &landmarks,
+            wu,
+            hu,
+        )
+    } else {
+        skinning::SkinningReport::not_run(&part_islands, &part_meshes)
+    };
     for (idx, id) in proposed.part_ids.iter().enumerate() {
         let mesh = &part_meshes[idx];
         let quality = core::check_mesh_quality(
@@ -1195,7 +1209,7 @@ fn run_pipeline(
         .iter()
         .map(|t| raster::Texture::from_straight_rgba8(wu, hu, t))
         .collect();
-    let clip_targets = exposure::default_clip_targets(&proposed.part_ids, &fill_full);
+    let clip_targets = exposure::default_clip_targets(&proposed.part_ids, &fill_full, rig.modes);
     for (filename, pose) in &motion_poses {
         render_rig_pose(&proposed.part_ids, &part_meshes, &raster_textures, &clip_targets, &landmarks, pose, w, h)
             .save(output.join(filename))?;
@@ -1337,7 +1351,7 @@ fn run_pipeline(
         "partCoverage": part_coverage,
         "meshQuality": mesh_quality,
         "skinning": skinning_report,
-        "seamCoupling": coupled,
+        "seamCoupling": rig.modes.seam_coupling,
         "exposure": exposure,
         "exposureImage": "exposure.png",
         "exposureLegend": "rest-space hidden texels exposed in the pose envelope: yellow (rare) -> red (every pose); faint blue = hidden but never exposed (kept for PSD continuity); magenta = posed-space hole (uncovered gap not present at rest); grey = dimmed artwork",
@@ -1350,7 +1364,7 @@ fn run_pipeline(
         },
         "seams": seam_rows,
         "eyeSeal": eye_seal_report,
-        "eyeRig": { "legacy": legacy_eye, "eyeFrames": landmarks.eye_frames },
+        "eyeRig": { "legacy": rig.modes.legacy_eye, "eyeFrames": landmarks.eye_frames },
         "elapsedMs": start.elapsed().as_millis(),
         "engine": "Rust / ort / delaunator / glam"
     });

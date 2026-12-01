@@ -47,29 +47,6 @@ const SOR_ITERATIONS: usize = 280;
 /// Smoothing passes over the cells outside an island.
 const EXTRAPOLATE_SMOOTH_PASSES: usize = 8;
 
-thread_local! {
-    static AUTO_GLUE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-}
-
-/// Whether `deform_mesh_vertex` and CLI evaluation use v0.3 6-channel Auto-Glue skinning (default `true`).
-pub fn auto_glue_enabled() -> bool {
-    AUTO_GLUE.with(|c| c.get())
-}
-
-/// Runs `f` with Auto-Glue skinning enabled or disabled on the current thread (used for `--no-auto-glue`
-/// before/after comparisons). Restores the previous value via RAII drop guard.
-pub fn with_auto_glue<R>(enabled: bool, f: impl FnOnce() -> R) -> R {
-    let prev = AUTO_GLUE.with(|c| c.replace(enabled));
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            AUTO_GLUE.with(|c| c.set(self.0));
-        }
-    }
-    let _restore = Restore(prev);
-    f()
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartSkinningSummary {
@@ -389,6 +366,24 @@ pub fn build_rig_meshes(
     meshes
 }
 
+impl SkinningReport {
+    /// Report of meshes that keep plain `deform`.
+    pub fn not_run(part_islands: &[PartIslands], meshes: &[Mesh]) -> Self {
+        Self {
+            enabled: false,
+            parts_solved: 0,
+            total_islands: part_islands.iter().map(|pi| pi.islands.len()).sum(),
+            total_vertices: meshes.iter().map(|m| m.vertices.len()).sum(),
+            total_triangles: meshes.iter().map(|m| m.triangles.len() / 3).sum(),
+            min_det_j: 1.0,
+            inverted_triangles: 0,
+            min_tip_amplitude_retention: None,
+            elapsed_ms: 0,
+            parts: Vec::new(),
+        }
+    }
+}
+
 /// Solves 6-channel Auto-Glue skin weights for all non-facial ArtMeshes in-place.
 #[allow(clippy::too_many_arguments)]
 pub fn solve_rig_skinning(
@@ -403,18 +398,10 @@ pub fn solve_rig_skinning(
 ) -> SkinningReport {
     let t0 = Instant::now();
     let mut report = SkinningReport {
-        enabled: auto_glue_enabled(),
-        parts_solved: 0,
-        total_islands: part_islands.iter().map(|pi| pi.islands.len()).sum(),
-        total_vertices: meshes.iter().map(|m| m.vertices.len()).sum(),
-        total_triangles: meshes.iter().map(|m| m.triangles.len() / 3).sum(),
-        min_det_j: 1.0,
-        inverted_triangles: 0,
-        min_tip_amplitude_retention: None,
-        elapsed_ms: 0,
-        parts: Vec::new(),
+        enabled: true,
+        ..SkinningReport::not_run(part_islands, meshes)
     };
-    if !report.enabled || w == 0 || h == 0 {
+    if w == 0 || h == 0 {
         for m in meshes.iter_mut() {
             m.skin_weights = None;
         }

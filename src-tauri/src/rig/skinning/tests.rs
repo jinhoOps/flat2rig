@@ -15,17 +15,6 @@ fn lm_256() -> Landmarks {
 }
 
 #[test]
-fn with_auto_glue_toggles_and_restores_thread_local_flag() {
-    assert!(auto_glue_enabled());
-    let inside = with_auto_glue(false, || {
-        assert!(!auto_glue_enabled());
-        42
-    });
-    assert_eq!(inside, 42);
-    assert!(auto_glue_enabled());
-}
-
-#[test]
 fn build_rig_meshes_without_auto_glue_returns_plain_unweighted_meshes() {
     let (w, h) = (256usize, 256usize);
     let lm = lm_256();
@@ -242,7 +231,7 @@ fn solve_rig_skinning_glues_seams_protects_bangs_retains_tips_and_has_zero_inver
         }
     }
 
-    // Verify deform_mesh_vertex obeys with_auto_glue(false).
+    // Without weights the same vertex follows `deform`.
     let v_test = 0usize;
     let pose = Pose {
         angle_x: 30.0,
@@ -251,9 +240,8 @@ fn solve_rig_skinning_glues_seams_protects_bangs_retains_tips_and_has_zero_inver
         ..Pose::default()
     };
     let p_auto = deform_mesh_vertex(&meshes[0], v_test, "hair_back", &lm, &pose, None);
-    let p_off = with_auto_glue(false, || {
-        deform_mesh_vertex(&meshes[0], v_test, "hair_back", &lm, &pose, None)
-    });
+    let plain = Mesh { skin_weights: None, ..meshes[0].clone() };
+    let p_off = deform_mesh_vertex(&plain, v_test, "hair_back", &lm, &pose, None);
     let p_ana =
         crate::core::deform_with_shapes(meshes[0].vertices[v_test], "hair_back", &lm, &pose, None);
     assert!((p_off.x - p_ana.x).abs() < 1e-12 && (p_off.y - p_ana.y).abs() < 1e-12);

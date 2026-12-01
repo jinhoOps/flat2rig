@@ -94,7 +94,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let visible = pick(&vis_by_layer)?;
     let fills = pick(&fill_by_layer)?;
     let lm = lm.with_eye_frames(&ids, &visible, w, h);
-    let clip = exposure::default_clip_targets(&ids, &fills);
+    let clip = exposure::default_clip_targets(&ids, &fills, Default::default());
 
     let tex_paths: Vec<PathBuf> = ids.iter().map(|id| run_dir.join("parts").join(format!("{id}.png"))).collect();
     let textures: Vec<raster::Texture> = tex_paths

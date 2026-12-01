@@ -612,9 +612,8 @@ mod tests {
         assert!((skinned[0].x - torso_ref.x).abs() < 1e-9);
         assert!((skinned[0].y - torso_ref.y).abs() < 1e-9);
 
-        let disabled = crate::rig::skinning::with_auto_glue(false, || {
-            posed_vertices(&mesh, "hair_back", &lm, &pose)
-        });
+        let plain = Mesh { skin_weights: None, ..mesh };
+        let disabled = posed_vertices(&plain, "hair_back", &lm, &pose);
         let ana = core::deform(p(256.0, 420.0), "hair_back", &lm, &pose);
         assert!((disabled[0].x - ana.x).abs() < 1e-9);
     }

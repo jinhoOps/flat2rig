@@ -38,6 +38,32 @@ impl From<DVec2> for Point {
         Self { x: v.x, y: v.y }
     }
 }
+/// Measurement baselines of the rig. Products always run on `default()`; the CLI and tests switch
+/// single mechanisms off to compare. Carried by `Landmarks`, so every field that reads the landmarks
+/// sees the same setting on every thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RigModes {
+    /// T13b seam coupling (`--uncoupled` turns it off).
+    pub seam_coupling: bool,
+    /// B2 hair ↔ body coupling; also needs seam coupling and a torso frame (`--no-hair-body`).
+    pub hair_body_coupling: bool,
+    /// Pre-T10 per-layer eye formulas and clipping rule (`--legacy-eye`).
+    pub legacy_eye: bool,
+    /// Hidden-area synthesis on the pre-T10 envelope (every pose except the `eyeSeal` group): the
+    /// rest-invariance baseline of `templates::synthesize_template_bank_for_stage`.
+    pub base_envelope: bool,
+}
+impl Default for RigModes {
+    fn default() -> Self {
+        Self {
+            seam_coupling: true,
+            hair_body_coupling: true,
+            legacy_eye: false,
+            base_envelope: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Landmarks {
@@ -62,6 +88,8 @@ pub struct Landmarks {
     /// `None` = legacy stretch-style mouth behavior.
     #[serde(skip)]
     pub mouth_frame: Option<MouthFrame>,
+    #[serde(skip)]
+    pub modes: RigModes,
 }
 impl Landmarks {
     /// Five-point landmarks without derived eye frames.
@@ -75,6 +103,14 @@ impl Landmarks {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: RigModes::default(),
+        }
+    }
+    /// Copy that deforms under other measurement modes.
+    pub fn with_modes(&self, modes: RigModes) -> Self {
+        Self {
+            modes,
+            ..self.clone()
         }
     }
     /// Copy with eye frames derived from `ids`/`visible` (see `derive_eye_frames`).
@@ -1950,8 +1986,8 @@ pub fn is_local_facial_part(id: &str) -> bool {
         || id.contains("_sub_")
 }
 
-/// Deforms mesh vertex `v_idx` using 6-channel Auto-Glue skin weights when present and enabled,
-/// falling back to `deform_with_shapes` for facial expression layers, unweighted meshes, or `--no-auto-glue`.
+/// Deforms mesh vertex `v_idx` using 6-channel Auto-Glue skin weights when present,
+/// falling back to `deform_with_shapes` for facial expression layers and unweighted meshes.
 pub fn deform_mesh_vertex(
     mesh: &Mesh,
     v_idx: usize,
@@ -1961,7 +1997,7 @@ pub fn deform_mesh_vertex(
     shape_deform: Option<&ShapeDeformInput>,
 ) -> Point {
     let p = mesh.vertices[v_idx];
-    if is_local_facial_part(id) || !crate::rig::skinning::auto_glue_enabled() {
+    if is_local_facial_part(id) {
         return deform_with_shapes(p, id, lm, pose, shape_deform);
     }
     if let Some(sw) = mesh.skin_weights.as_deref() {
@@ -1990,7 +2026,7 @@ pub fn deform_mesh_vertices_batch(
     pose: &Pose,
     shape_deform: Option<&ShapeDeformInput>,
 ) -> Vec<Point> {
-    if is_local_facial_part(id) || !crate::rig::skinning::auto_glue_enabled() {
+    if is_local_facial_part(id) {
         return mesh
             .vertices
             .iter()
@@ -2264,7 +2300,7 @@ pub fn eye_lines_at(samples: &[EyeFrameSample], u: f64) -> (f64, f64) {
 /// aperture (`lash < v < lower`), i.e. one the sealed rig folds onto a lid edge (never shown by
 /// its own motion). Uses the derived frames when present, else `default_eye_frame`.
 pub fn eye_interior_folded(point: Point, id: &str, lm: &Landmarks) -> bool {
-    if !is_eye_interior_layer(id) || legacy_eye_rig_enabled() {
+    if !is_eye_interior_layer(id) || lm.modes.legacy_eye {
         return false;
     }
     let hf = HeadFrame::from_landmarks(lm, 0, 0);
@@ -2287,29 +2323,6 @@ pub fn eye_interior_folded(point: Point, id: &str, lm: &Landmarks) -> bool {
     let (u, v) = hf.to_local(point.v());
     let (lash, lower) = eye_lines_at(samples, u);
     v <= lash || v >= lower
-}
-
-thread_local! {
-    static LEGACY_EYE_RIG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Whether `deform` uses the pre-T10 per-layer eye formulas on this thread (measurement only).
-pub fn legacy_eye_rig_enabled() -> bool {
-    LEGACY_EYE_RIG.with(|c| c.get())
-}
-
-/// Runs `f` with the pre-T10 eye formulas and clipping rule (before/after measurements, CLI
-/// `--legacy-eye`). Thread-local like `with_seam_coupling`.
-pub fn with_legacy_eye_rig<R>(enabled: bool, f: impl FnOnce() -> R) -> R {
-    let prev = LEGACY_EYE_RIG.with(|c| c.replace(enabled));
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            LEGACY_EYE_RIG.with(|c| c.set(self.0));
-        }
-    }
-    let _restore = Restore(prev);
-    f()
 }
 
 /// Static eye-shape vertical warp (`ShapeDeformInput`) at posed column `pu`. One function for
@@ -2374,7 +2387,7 @@ fn deform_eye(
     let shape = shape_deform.and_then(|s| if is_left { s.eye_l } else { s.eye_r });
     let is_iris = id.ends_with("_iris") || is_eye_iris_layer(id);
     let is_sub_layer = id.contains("_sub_");
-    if legacy_eye_rig_enabled() || is_sub_layer {
+    if lm.modes.legacy_eye || is_sub_layer {
         return deform_eye_legacy(pu, pv, id, eye_u, eye_v, dist, is_left, open, smile, pose, shape);
     }
     let (mut pu, mut pv) = (pu, pv);
@@ -2533,7 +2546,7 @@ fn deform_eye(
     (pu, pv)
 }
 
-/// Pre-T10 eye formulas (per-layer maps; kept for substitute layers and `with_legacy_eye_rig`).
+/// Pre-T10 eye formulas (per-layer maps; kept for substitute layers and `RigModes::legacy_eye`).
 #[allow(clippy::too_many_arguments)]
 fn deform_eye_legacy(
     pu: f64,
@@ -2679,31 +2692,6 @@ pub const HAIR_BODY_OUTER_START_OUTER_ED: f64 = 1.10;
 pub const HAIR_BACK_NECK_INNER_ED: f64 = 0.25;
 pub const HAIR_BACK_NECK_OUTER_ED: f64 = 0.45;
 pub const HAIR_BACK_NECK_MAX_SHARE: f64 = 0.40;
-
-thread_local! {
-    static SEAM_COUPLING: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-    static HAIR_BODY_COUPLING: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-}
-
-/// Whether `deform` applies the B2 hair ↔ body coupling on this thread (default `true`; also
-/// requires seam coupling and a torso frame).
-pub fn hair_body_coupling_enabled() -> bool {
-    HAIR_BODY_COUPLING.with(|c| c.get())
-}
-
-/// Runs `f` with the B2 hair ↔ body coupling enabled/disabled on the current thread only (the
-/// T13b couplings are unaffected). Used for before/after measurements (`flat2rig-cli --no-hair-body`).
-pub fn with_hair_body_coupling<R>(enabled: bool, f: impl FnOnce() -> R) -> R {
-    let prev = HAIR_BODY_COUPLING.with(|c| c.replace(enabled));
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            HAIR_BODY_COUPLING.with(|c| c.set(self.0));
-        }
-    }
-    let _restore = Restore(prev);
-    f()
-}
 
 /// One torso attachment column sample in world canvas coordinates relative to `HeadFrame::origin.x`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -2972,26 +2960,6 @@ pub fn derive_mouth_frame(
     })
 }
 
-/// Whether `deform` applies the T13b seam coupling on this thread (default `true`).
-pub fn seam_coupling_enabled() -> bool {
-    SEAM_COUPLING.with(|c| c.get())
-}
-
-/// Runs `f` with seam coupling enabled/disabled on the current thread only (used to measure the
-/// uncoupled baseline end to end, e.g. `flat2rig-cli --exposure-baseline`). Thread-local so parallel
-/// tests never observe each other's setting.
-pub fn with_seam_coupling<R>(enabled: bool, f: impl FnOnce() -> R) -> R {
-    let prev = SEAM_COUPLING.with(|c| c.replace(enabled));
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            SEAM_COUPLING.with(|c| c.set(self.0));
-        }
-    }
-    let _restore = Restore(prev);
-    f()
-}
-
 #[inline]
 pub(crate) fn smoothstep01(edge0: f64, edge1: f64, x: f64) -> f64 {
     if edge1 <= edge0 {
@@ -3118,7 +3086,7 @@ pub(crate) fn hair_body_band(
 /// B2 hair → torso blend at `point`: smooth C¹ S-curve `smoothstep(y0, y1, point.y)` with band
 /// width `≥ max(0.22·hh, 1.15·|x - cx|)` so head rotation never folds or kinks hair.
 fn hair_body_weight(hf: &HeadFrame, lm: &Landmarks, point: Point) -> f64 {
-    if !hair_body_coupling_enabled() {
+    if !lm.modes.hair_body_coupling {
         return 0.0;
     }
     let Some((y0, y1)) = hair_body_band(hf, lm, point) else {
@@ -3177,7 +3145,7 @@ pub fn deform_with_shapes(
     shape_deform: Option<&ShapeDeformInput>,
 ) -> Point {
     let raw = deform_uncoupled_with_shapes(point, id, lm, pose, shape_deform);
-    if !seam_coupling_enabled() {
+    if !lm.modes.seam_coupling {
         return raw;
     }
     let class = coupling_class(id);
@@ -3824,6 +3792,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         }
     }
     #[test]
@@ -3982,6 +3951,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let m_1024 = part_overlap_margins(&scale_lm(16.0), 1024, 1024);
         let m_2048 = part_overlap_margins(&scale_lm(32.0), 2048, 2048);
@@ -4110,6 +4080,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let report = check_mesh_quality(&mesh, &mask, w, h, "clothes", &l);
         assert!(report.triangle_count >= 120, "expected >=120 tris, got {}", report.triangle_count);
@@ -4270,6 +4241,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let target = mesh_coverage_target(&mask, w, h);
         let mut parity_meshes = Vec::new();
@@ -4363,6 +4335,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let hf = HeadFrame::from_landmarks(&tilt_lm, 128, 128);
         let (eye_lu, eye_lv) = hf.to_local(DVec2::new(tilt_lm.eye_l.x, tilt_lm.eye_l.y));

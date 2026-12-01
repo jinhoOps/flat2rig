@@ -23,7 +23,7 @@
 
 use crate::core::{
     art_mesh_for_part, deform_mesh_vertices_batch, effective_part_mask, infer_part_role, Landmarks,
-    Mesh, PartRole, Point, Pose,
+    Mesh, PartRole, Point, Pose, RigModes,
 };
 use crate::rig::seams::{outside_distance, EnvelopePose};
 use serde::Serialize;
@@ -130,16 +130,19 @@ impl ExposureMap {
 /// `eye{L,R}_white` when that white has a hidden area (`fillMask`) — the white must extend under the
 /// iris, otherwise clipping would erase visible iris pixels at rest; `face_detail` and `mouth_*`
 /// clip to `face` when `face` has a hidden area. The pose never changes the rule.
-pub fn default_clip_targets(ids: &[String], fill: &[Vec<u8>]) -> Vec<Option<usize>> {
+pub fn default_clip_targets(
+    ids: &[String],
+    fill: &[Vec<u8>],
+    modes: RigModes,
+) -> Vec<Option<usize>> {
     let idx = |id: &str| ids.iter().position(|x| x == id);
     let has_fill = |t: usize| fill.get(t).is_some_and(|m| m.iter().any(|&a| a > 0));
     let face = idx("face");
     let face_has_fill = face.is_some_and(has_fill);
-    let legacy = crate::core::legacy_eye_rig_enabled();
     ids.iter()
         .enumerate()
         .map(|(p, id)| {
-            let target = if legacy {
+            let target = if modes.legacy_eye {
                 // Pre-T10 rule (measurement only): iris → white regardless of the white's fill.
                 id.strip_suffix("_iris").and_then(|side| idx(&format!("{side}_white")))
             } else if crate::core::is_eye_iris_layer(id) {
@@ -160,7 +163,7 @@ pub fn default_clip_targets(ids: &[String], fill: &[Vec<u8>]) -> Vec<Option<usiz
         .collect()
 }
 
-/// Exposure map with the real `core::deform` (respects `core::with_seam_coupling`).
+/// Exposure map with the real `core::deform` (respects `Landmarks::modes`).
 #[allow(clippy::too_many_arguments)]
 pub fn compute_exposure_map(
     ids: &[String],
@@ -213,7 +216,7 @@ pub fn compute_exposure_map_with_meshes(
     h: usize,
     poses: &[EnvelopePose],
 ) -> ExposureMap {
-    compute_exposure_map_impl(ids, visible, fill, meshes, w, h, poses, |mesh, id, pose| {
+    compute_exposure_map_impl(ids, visible, fill, meshes, lm.modes, w, h, poses, |mesh, id, pose| {
         deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
     })
 }
@@ -415,7 +418,8 @@ pub fn compute_exposure_map_with<D>(
 where
     D: Fn(Point, &str, &Pose) -> Point,
 {
-    compute_exposure_map_impl(ids, visible, fill, meshes, w, h, poses, |mesh, id, pose| {
+    let modes = RigModes::default();
+    compute_exposure_map_impl(ids, visible, fill, meshes, modes, w, h, poses, |mesh, id, pose| {
         mesh.vertices
             .iter()
             .map(|&v| deform_fn(v, id, pose))
@@ -429,6 +433,7 @@ fn compute_exposure_map_impl<F>(
     visible: &[Vec<u8>],
     fill: &[Vec<u8>],
     meshes: &[Mesh],
+    modes: RigModes,
     w: usize,
     h: usize,
     poses: &[EnvelopePose],
@@ -474,7 +479,7 @@ where
         })
         .collect();
     let has_hidden: Vec<bool> = hidden.iter().map(|m| m.iter().any(|&b| b)).collect();
-    let clip = default_clip_targets(ids, fill);
+    let clip = default_clip_targets(ids, fill, modes);
     let mut counts: Vec<Vec<u16>> = (0..layers)
         .map(|p| if has_hidden[p] { vec![0u16; n] } else { Vec::new() })
         .collect();
@@ -848,15 +853,15 @@ mod tests {
         let n = 4;
         let mut fill = vec![vec![0u8; n]; 4];
         // T10: the iris clips to the white only when the white extends under it (hidden area).
-        assert_eq!(default_clip_targets(&ids, &fill), vec![None, None, None, None]);
+        assert_eq!(default_clip_targets(&ids, &fill, RigModes::default()), vec![None, None, None, None]);
         fill[1][0] = 255;
         assert_eq!(
-            default_clip_targets(&ids, &fill),
+            default_clip_targets(&ids, &fill, RigModes::default()),
             vec![None, None, Some(1), None]
         );
         fill[0][0] = 255;
         assert_eq!(
-            default_clip_targets(&ids, &fill),
+            default_clip_targets(&ids, &fill, RigModes::default()),
             vec![None, None, Some(1), Some(0)]
         );
         // Numbered extra iris layers follow the suffix rule; a white above the iris is ignored.
@@ -865,7 +870,7 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         let fill = vec![vec![255u8; n]; 4];
-        assert_eq!(default_clip_targets(&ids, &fill), vec![None, Some(0), None, None]);
+        assert_eq!(default_clip_targets(&ids, &fill, RigModes::default()), vec![None, Some(0), None, None]);
 
         // `face_overlay` moves with the face; clipping it would cut rest-pose pixels outside the face.
         let ids_overlay: Vec<String> = ["face", "face_overlay", "face_overlay_2"]
@@ -874,7 +879,7 @@ mod tests {
             .collect();
         let fill_face = vec![vec![255u8; n], vec![0u8; n], vec![0u8; n]];
         assert_eq!(
-            default_clip_targets(&ids_overlay, &fill_face),
+            default_clip_targets(&ids_overlay, &fill_face, RigModes::default()),
             vec![None, None, None]
         );
     }

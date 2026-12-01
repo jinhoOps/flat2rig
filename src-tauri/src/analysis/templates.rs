@@ -8,7 +8,7 @@
 use crate::analysis::landmarks::Landmark28Point;
 use crate::analysis::lineart;
 use crate::analysis::region_fill::{self, RegionKind, RegionReport};
-use crate::core::{HeadFrame, Landmarks};
+use crate::core::{HeadFrame, Landmarks, RigModes};
 use crate::rig::seams;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use glam::DVec2;
@@ -3918,7 +3918,7 @@ pub fn synthesize_template_bank_for_stage(
     overrides: &TemplateStyleSelection,
     pipeline_stage: &str,
 ) -> TemplateSynthesisOutput {
-    let run = || {
+    let run = |landmarks: &Landmarks| {
         synthesize_template_bank_for_stage_raw(
             rgba,
             w,
@@ -3933,13 +3933,17 @@ pub fn synthesize_template_bank_for_stage(
             pipeline_stage,
         )
     };
-    let current = run();
-    if crate::core::legacy_eye_rig_enabled() || seams::base_envelope_enabled() {
+    let current = run(landmarks);
+    if landmarks.modes.legacy_eye || landmarks.modes.base_envelope {
         let mut out = current;
         apply_lineart_pass(&mut out, rgba, w, h, None);
         return out;
     }
-    let base = crate::core::with_legacy_eye_rig(true, || seams::with_base_envelope(run));
+    let base = run(&landmarks.with_modes(RigModes {
+        legacy_eye: true,
+        base_envelope: true,
+        ..landmarks.modes
+    }));
     let base_hidden = (base.part_ids.clone(), base.fill_masks.clone());
     let mut out = merge_rest_invariant(base, current, w, h);
     // T15 runs after the merge: the merge keeps the baseline run's texel colours for every hidden
@@ -7339,7 +7343,7 @@ fn apply_motion_proportional_underlaps(
         .with_eye_frames(final_layer_ids, final_visible_masks, w, h)
         .with_torso_frame(final_layer_ids, final_visible_masks, w, h);
     let landmarks = &rig_lm;
-    let hidden_env = seams::hidden_area_envelope();
+    let hidden_env = seams::hidden_area_envelope(landmarks.modes);
     let table = seams::SeamMarginTable::new(seams::hidden_area_seam_requirements(
         &seam_graph,
         final_visible_masks,
@@ -7412,7 +7416,7 @@ fn apply_motion_proportional_underlaps(
             let Some(q) = vis_owner[i] else { continue };
             // T10: the closing lids sweep the whole eye socket, so the skin continues under every
             // eye-layer pixel (not only within the eye/face seam requirement of the face edge).
-            if q > fi && roles[q] == R::Eye && !crate::core::legacy_eye_rig_enabled() {
+            if q > fi && roles[q] == R::Eye && !landmarks.modes.legacy_eye {
                 final_tpl_masks[fi][i] = final_tpl_masks[fi][i].max(ev.fg_alpha[i]);
                 continue;
             }
@@ -7686,7 +7690,7 @@ fn apply_motion_proportional_underlaps(
     // the closing lid carries it below them, so the upper lid continues along the rest lash line
     // (`EyeFrames`) with the median visible lash-band thickness (at least the closed-lid lash band). Without it the closed lid line has
     // a hole there (Rritteang L eye under the bangs).
-    if !crate::core::legacy_eye_rig_enabled() {
+    if !landmarks.modes.legacy_eye {
         let hf0 = HeadFrame::from_landmarks(landmarks, 0, 0);
         for p in 0..final_len {
             let id = &final_layer_ids[p];
@@ -7959,6 +7963,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let mut face_m = vec![0u8; n];
         let mut clothes_m = vec![0u8; n];
@@ -8048,6 +8053,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let mut sd_rgba = vec![0u8; n * 4];
         let mut sd_face = vec![0u8; n];
@@ -8231,6 +8237,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let mut rgba = vec![0u8; n * 4];
         let (mut face_m, mut hair_m, mut clothes_m) = (vec![0u8; n], vec![0u8; n], vec![0u8; n]);
@@ -8330,6 +8337,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let mut face_m = vec![0u8; n];
         let mut clothes_m = vec![0u8; n];
@@ -8463,6 +8471,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let mut face_m = vec![0u8; n];
         let mut clothes_m = vec![0u8; n];
@@ -8690,6 +8699,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let mut rgba = vec![0u8; n * 4];
         let mut hf_m = vec![0u8; n];
@@ -8840,6 +8850,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let mut face_m = vec![0u8; n];
         let mut neck_m = vec![0u8; n];
@@ -8974,6 +8985,7 @@ mod tests {
             eye_frames: None,
             torso_frame: None,
             mouth_frame: None,
+            modes: Default::default(),
         };
         let ids: Vec<String> = [
             "hair_back",
@@ -9199,7 +9211,8 @@ mod tests {
     fn t13b_run(coupled: bool) -> T13bRun {
         let (w, h, rgba, lm, ids, masks) = t13_fixture_1024();
         let n = w * h;
-        crate::core::with_seam_coupling(coupled, || {
+        let lm = lm.with_modes(RigModes { seam_coupling: coupled, ..lm.modes });
+        {
             let out = synthesize_template_bank_for_stage(
                 &rgba,
                 w,
@@ -9260,7 +9273,7 @@ mod tests {
                 coverage,
                 exposure,
             }
-        })
+        }
     }
 
     /// T10 rest invariance: the guarded synthesis has the same effective rest composite (texture
@@ -9274,13 +9287,10 @@ mod tests {
         let guarded = synthesize_template_bank_for_stage(
             &rgba, w, h, &lm, &[], &ids, &masks, args.0, args.1, &TemplateStyleSelection::default(), "full",
         );
-        let base = crate::core::with_legacy_eye_rig(true, || {
-            seams::with_base_envelope(|| {
-                synthesize_template_bank_for_stage_raw(
-                    &rgba, w, h, &lm, &[], &ids, &masks, args.0, args.1, &TemplateStyleSelection::default(), "full",
-                )
-            })
-        });
+        let base_lm = lm.with_modes(RigModes { legacy_eye: true, base_envelope: true, ..lm.modes });
+        let base = synthesize_template_bank_for_stage_raw(
+            &rgba, w, h, &base_lm, &[], &ids, &masks, args.0, args.1, &TemplateStyleSelection::default(), "full",
+        );
         assert_eq!(guarded.part_ids, base.part_ids);
         assert_eq!(guarded.masks, base.masks);
         let composite = |out: &TemplateSynthesisOutput| {
@@ -9321,7 +9331,8 @@ mod tests {
     fn t10_eye_seal_on_1024_artwork() {
         let (w, h, rgba, lm, ids, masks) = t13_fixture_1024();
         let run = |legacy: bool| {
-            crate::core::with_legacy_eye_rig(legacy, || {
+            let lm = lm.with_modes(RigModes { legacy_eye: legacy, ..lm.modes });
+            {
                 let out = synthesize_template_bank_for_stage(
                     &rgba,
                     w,
@@ -9346,7 +9357,7 @@ mod tests {
                     &poses,
                 );
                 (out, report)
-            })
+            }
         };
         let (bo, before) = run(true);
         let (ao, after) = run(false);
@@ -9397,7 +9408,6 @@ mod tests {
         let (w, h, _, _, _, _) = t13_fixture_1024();
         let before = t13b_run(false);
         let after = t13b_run(true);
-        assert!(crate::core::seam_coupling_enabled());
 
         // Table 1: per seam, uncoupled → coupled.
         println!("T13B_SEAM | upper | lower | coupling | max rel px (before → after) | depth px | underlap px before → after (coupled / uncoupled, adopted) | lowerMisses | holes |");
