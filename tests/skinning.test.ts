@@ -110,14 +110,14 @@ describe("v0.3 Auto-Glue skinning", () => {
     ).toEqual([deform({ x: 624, y: 352 }, { id: "eyeL_iris" }, lm, params)]);
   });
 
-  it("clips face_overlay bands to the face like Rust default_clip_targets", () => {
+  it("leaves face_overlay bands unclipped: they move with the face and their rest pixels must stay", () => {
     const fillMask = new Uint8Array([255]);
     const targets = resolveClippingTargets([
       { id: "face", fillMask },
       { id: "face_overlay", fillMask },
       { id: "face_overlay_2", fillMask },
     ]);
-    expect(targets).toEqual({ face_overlay: "face", face_overlay_2: "face" });
+    expect(targets).toEqual({});
   });
 });
 

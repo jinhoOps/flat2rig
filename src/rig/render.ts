@@ -620,12 +620,7 @@ export function resolveClippingTargets(
     const side = eyeLayerSide(part.id);
     let target: string | undefined;
     if (side && isEyeIrisLayer(part.id)) target = `eye${side}_white`;
-    else if (
-      part.id === "face_detail" ||
-      part.id.startsWith("face_overlay") ||
-      part.id.startsWith("mouth")
-    )
-      target = "face";
+    else if (part.id === "face_detail" || part.id.startsWith("mouth")) target = "face";
     if (target && usable(part.id, target)) out[part.id] = target;
   }
   for (const [childId, targetId] of Object.entries(profileTargets ?? {})) {

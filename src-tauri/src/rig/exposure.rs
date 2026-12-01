@@ -151,9 +151,7 @@ pub fn default_clip_targets(ids: &[String], fill: &[Vec<u8>]) -> Vec<Option<usiz
             };
             let target = target.or_else(|| {
                 (face_has_fill
-                    && (id == "face_detail"
-                        || id.starts_with("face_overlay")
-                        || id.starts_with("mouth")))
+                    && (id == "face_detail" || id.starts_with("mouth")))
                     .then_some(face)
                     .flatten()
             });
@@ -869,6 +867,7 @@ mod tests {
         let fill = vec![vec![255u8; n]; 4];
         assert_eq!(default_clip_targets(&ids, &fill), vec![None, Some(0), None, None]);
 
+        // `face_overlay` moves with the face; clipping it would cut rest-pose pixels outside the face.
         let ids_overlay: Vec<String> = ["face", "face_overlay", "face_overlay_2"]
             .iter()
             .map(|s| s.to_string())
@@ -876,7 +875,7 @@ mod tests {
         let fill_face = vec![vec![255u8; n], vec![0u8; n], vec![0u8; n]];
         assert_eq!(
             default_clip_targets(&ids_overlay, &fill_face),
-            vec![None, Some(0), Some(0)]
+            vec![None, None, None]
         );
     }
 }
