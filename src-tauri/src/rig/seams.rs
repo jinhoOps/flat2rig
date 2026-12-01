@@ -18,7 +18,10 @@
 //! - `coupling` is filled by `annotate_seam_couplings` (T13b coupled seam deformation; the weights
 //!   come from `core::seam_coupling_weights`, the same function `deform` uses).
 
-use crate::core::{deform, effective_part_mask, HeadFrame, Landmarks, PartRole, Point, Pose};
+use crate::core::{
+    blend_skin_bases, deform, effective_part_mask, is_local_facial_part, HeadFrame, Landmarks,
+    Mesh, PartRole, Point, Pose, SkinFrameContext,
+};
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1040,6 +1043,218 @@ fn invert<F: Fn(DVec2) -> DVec2>(f: &F, target: DVec2, guess: DVec2) -> (DVec2, 
         x += res;
     }
     best
+}
+
+/// Spatial-hash acceleration over a skinned part's rest ArtMesh triangles for continuous
+/// barycentric `skin_weights` evaluation across the canvas.
+struct PartTriGrid<'a> {
+    mesh: &'a Mesh,
+    skin_weights: &'a [f32],
+    cell_px: f64,
+    bbox: [f64; 4],
+    buckets: HashMap<(i32, i32), Vec<usize>>,
+}
+
+impl<'a> PartTriGrid<'a> {
+    fn build(mesh: &'a Mesh) -> Option<Self> {
+        let sw = mesh.skin_weights.as_deref()?;
+        if mesh.vertices.is_empty() || mesh.triangles.is_empty() || sw.len() != mesh.vertices.len() * 6 {
+            return None;
+        }
+        let cell_px = 24.0;
+        let inv = 1.0 / cell_px;
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for &v in &mesh.vertices {
+            min_x = min_x.min(v.x);
+            min_y = min_y.min(v.y);
+            max_x = max_x.max(v.x);
+            max_y = max_y.max(v.y);
+        }
+        let pad = 48.0;
+        let bbox = [min_x - pad, min_y - pad, max_x + pad, max_y + pad];
+        let mut buckets: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        for (ti, t) in mesh.triangles.as_chunks::<3>().0.iter().enumerate() {
+            let (a, b, c) = (mesh.vertices[t[0]], mesh.vertices[t[1]], mesh.vertices[t[2]]);
+            let tx0 = (a.x.min(b.x).min(c.x) * inv).floor() as i32;
+            let ty0 = (a.y.min(b.y).min(c.y) * inv).floor() as i32;
+            let tx1 = (a.x.max(b.x).max(c.x) * inv).floor() as i32;
+            let ty1 = (a.y.max(b.y).max(c.y) * inv).floor() as i32;
+            for cy in ty0..=ty1 {
+                for cx in tx0..=tx1 {
+                    buckets.entry((cx, cy)).or_default().push(ti);
+                }
+            }
+        }
+        Some(Self {
+            mesh,
+            skin_weights: sw,
+            cell_px,
+            bbox,
+            buckets,
+        })
+    }
+
+    #[inline]
+    fn contains_bbox(&self, p: Point) -> bool {
+        p.x >= self.bbox[0] && p.y >= self.bbox[1] && p.x <= self.bbox[2] && p.y <= self.bbox[3]
+    }
+
+    fn sample_weights(&self, p: Point) -> Option<[f32; 6]> {
+        if !self.contains_bbox(p) {
+            return None;
+        }
+        let inv = 1.0 / self.cell_px;
+        let cx = (p.x * inv).floor() as i32;
+        let cy = (p.y * inv).floor() as i32;
+        let tris = self.mesh.triangles.as_chunks::<3>().0;
+
+        let interp = |ti: usize, b: [f64; 3]| -> [f32; 6] {
+            let t = tris[ti];
+            let mut out = [0.0f32; 6];
+            for k in 0..3 {
+                let off = t[k] * 6;
+                let bk = b[k] as f32;
+                for (c, val) in out.iter_mut().enumerate() {
+                    *val += self.skin_weights[off + c] * bk;
+                }
+            }
+            out
+        };
+
+        // 1. Exact hit in containing grid cell.
+        if let Some(list) = self.buckets.get(&(cx, cy)) {
+            for &ti in list {
+                let t = tris[ti];
+                let (a, b, c) = (
+                    self.mesh.vertices[t[0]],
+                    self.mesh.vertices[t[1]],
+                    self.mesh.vertices[t[2]],
+                );
+                let denom = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+                if denom.abs() < 1e-8 {
+                    continue;
+                }
+                let w0 = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / denom;
+                let w1 = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / denom;
+                let w2 = 1.0 - w0 - w1;
+                if w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4 {
+                    let c0 = w0.max(0.0);
+                    let c1 = w1.max(0.0);
+                    let c2 = w2.max(0.0);
+                    let s = (c0 + c1 + c2).max(1e-12);
+                    return Some(interp(ti, [c0 / s, c1 / s, c2 / s]));
+                }
+            }
+        }
+
+        // 2. Clamped closest-triangle projection across nearby cells (for rest-band boundary points).
+        let mut best: Option<(f64, [f32; 6])> = None;
+        for dy in -2..=2i32 {
+            for dx in -2..=2i32 {
+                let Some(list) = self.buckets.get(&(cx + dx, cy + dy)) else {
+                    continue;
+                };
+                for &ti in list {
+                    let t = tris[ti];
+                    let (a, b, c) = (
+                        self.mesh.vertices[t[0]],
+                        self.mesh.vertices[t[1]],
+                        self.mesh.vertices[t[2]],
+                    );
+                    let denom = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+                    if denom.abs() < 1e-8 {
+                        continue;
+                    }
+                    let w0 = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / denom;
+                    let w1 = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / denom;
+                    let w2 = 1.0 - w0 - w1;
+                    let c0 = w0.clamp(0.0, 1.0);
+                    let c1 = w1.clamp(0.0, 1.0);
+                    let c2 = w2.clamp(0.0, 1.0);
+                    let s = (c0 + c1 + c2).max(1e-12);
+                    let (b0, b1, b2) = (c0 / s, c1 / s, c2 / s);
+                    let qx = b0 * a.x + b1 * b.x + b2 * c.x;
+                    let qy = b0 * a.y + b1 * b.y + b2 * c.y;
+                    let d2 = (qx - p.x) * (qx - p.x) + (qy - p.y) * (qy - p.y);
+                    if best.is_none_or(|(bd2, _)| d2 < bd2) {
+                        best = Some((d2, interp(ti, [b0, b1, b2])));
+                    }
+                }
+            }
+        }
+        best.and_then(|(d2, w)| (d2 <= 48.0 * 48.0).then_some(w))
+    }
+}
+
+/// Evaluates skinned ArtMesh deformation continuously at arbitrary rest points `p` via
+/// barycentric interpolation of `skin_weights` inside each part's spatial-hashed triangle grid,
+/// falling back to `core::deform` for local facial parts, unweighted meshes, or `--no-auto-glue`.
+pub struct MeshDeformField<'a> {
+    lm: &'a Landmarks,
+    by_id: HashMap<&'a str, PartTriGrid<'a>>,
+}
+
+impl<'a> MeshDeformField<'a> {
+    pub fn new(layer_ids: &'a [String], meshes: &'a [Mesh], lm: &'a Landmarks) -> Self {
+        let mut by_id = HashMap::new();
+        for (id, mesh) in layer_ids.iter().zip(meshes) {
+            if is_local_facial_part(id) {
+                continue;
+            }
+            if let Some(grid) = PartTriGrid::build(mesh) {
+                by_id.insert(id.as_str(), grid);
+            }
+        }
+        Self { lm, by_id }
+    }
+
+    pub fn deform(&self, p: Point, id: &str, pose: &Pose) -> Point {
+        if !crate::rig::skinning::auto_glue_enabled() || is_local_facial_part(id) {
+            return deform(p, id, self.lm, pose);
+        }
+        if let Some(grid) = self.by_id.get(id) {
+            if let Some(w) = grid.sample_weights(p) {
+                let ctx = SkinFrameContext::new(self.lm, pose);
+                return blend_skin_bases(&ctx.eval_bases(p), &w);
+            }
+        }
+        deform(p, id, self.lm, pose)
+    }
+}
+
+/// Checks seam coverage using skinned `meshes` (Auto-Glue weights interpolated barycentrically
+/// across each part's ArtMesh triangles via [`MeshDeformField`]).
+#[allow(clippy::too_many_arguments)]
+pub fn check_seam_coverage_with_meshes(
+    graph: &SeamGraph,
+    layer_ids: &[String],
+    visible_masks: &[Vec<u8>],
+    fill_masks: &[Vec<u8>],
+    meshes: &[Mesh],
+    fg_alpha: &[u8],
+    lm: &Landmarks,
+    w: usize,
+    h: usize,
+    poses: &[EnvelopePose],
+    stride: usize,
+) -> SeamCoverageReport {
+    let field = MeshDeformField::new(layer_ids, meshes, lm);
+    check_seam_coverage_with_fold(
+        graph,
+        layer_ids,
+        visible_masks,
+        fill_masks,
+        fg_alpha,
+        w,
+        h,
+        poses,
+        stride,
+        |p, id, pose| field.deform(p, id, pose),
+        |p, id| crate::core::eye_interior_folded(p, id, lm),
+    )
 }
 
 /// Checks, for every seam boundary point × envelope pose, that the band uncovered by the moving
@@ -2170,5 +2385,42 @@ mod tests {
                 close(&pa[1], &pb[1], &format!("{}[{i}].y", a["pose"]));
             }
         }
+    }
+
+    #[test]
+    fn mesh_deform_field_barycentrically_interpolates_skin_weights() {
+        let lm = lm_1024();
+        let ids = vec!["hair_back".to_string()];
+        let mesh = Mesh {
+            vertices: vec![
+                Point { x: 400.0, y: 600.0 },
+                Point { x: 600.0, y: 600.0 },
+                Point { x: 500.0, y: 800.0 },
+            ],
+            triangles: vec![0, 1, 2],
+            uv: vec![
+                Point { x: 0.4, y: 0.6 },
+                Point { x: 0.6, y: 0.6 },
+                Point { x: 0.5, y: 0.8 },
+            ],
+            skin_weights: Some(vec![
+                1.0, 0.0, 0.0, 0.0, 0.0, 0.0, // v0: head
+                1.0, 0.0, 0.0, 0.0, 0.0, 0.0, // v1: head
+                0.0, 0.0, 1.0, 0.0, 0.0, 0.0, // v2: torso
+            ]),
+            vertex_islands: Some(vec![0, 0, 0]),
+        };
+        let meshes = vec![mesh];
+        let field = MeshDeformField::new(&ids, &meshes, &lm);
+        let pose = Pose {
+            angle_x: 30.0,
+            body_angle_x: -10.0,
+            ..Pose::default()
+        };
+        let center = Point { x: 500.0, y: 2000.0 / 3.0 };
+        let got = field.deform(center, "hair_back", &pose);
+        let bases = crate::core::eval_skin_bases(center, &lm, &pose);
+        let expected = crate::core::blend_skin_bases(&bases, &[2.0 / 3.0, 0.0, 1.0 / 3.0, 0.0, 0.0, 0.0]);
+        assert!((got.x - expected.x).abs() < 1e-4 && (got.y - expected.y).abs() < 1e-4);
     }
 }

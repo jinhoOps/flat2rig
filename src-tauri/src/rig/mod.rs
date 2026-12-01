@@ -1,5 +1,7 @@
 //! Rig-level derived data shared by hidden-area generation, evaluation, and verification.
 //!
+//! - [`islands`]: v0.3 connected-island extraction, Chamfer underlap budget `U(b)`, and per-island hair geodesics.
+//! - [`skinning`]: v0.3 6-channel harmonic Auto-Glue solver with Lipschitz projection and triangle Jacobian barrier.
 //! - [`seams`]: T13a seam contracts (`SeamGraph`), the shared pose envelope, numerically
 //!   sampled per-seam underlaps, and the seam coverage check.
 //! - [`exposure`]: T13b exposure map — hidden texels revealed over the pose envelope (ArtMesh render).
@@ -13,5 +15,7 @@ pub mod exposure;
 pub mod eye_seal;
 pub mod fidelity;
 pub mod gate;
+pub mod islands;
 pub mod raster;
 pub mod seams;
+pub mod skinning;

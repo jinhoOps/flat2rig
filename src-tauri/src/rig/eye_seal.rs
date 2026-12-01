@@ -21,10 +21,11 @@
 //!   between the first and last `U` column.
 
 use crate::core::{
-    art_mesh_for_part, default_eye_frame, deform, effective_part_mask, eye_layer_side, eye_lines_at,
-    is_eye_interior_layer, is_eye_iris_layer, HeadFrame, Landmarks, Mesh, Point, Pose,
+    art_mesh_for_part, default_eye_frame, deform, deform_mesh_vertices_batch, effective_part_mask,
+    eye_layer_side, eye_lines_at, is_eye_interior_layer, is_eye_iris_layer, HeadFrame, Landmarks,
+    Mesh, Point, Pose,
 };
-use crate::rig::exposure::{default_clip_targets, raster_pose};
+use crate::rig::exposure::{default_clip_targets, raster_pose_indexed};
 use crate::rig::seams::EnvelopePose;
 use glam::DVec2;
 use serde::Serialize;
@@ -403,7 +404,9 @@ pub fn check_eye_seal_with(
         .filter_map(|&s| side_layers(ids, visible, w, s))
         .collect();
     let grids: Vec<Grid> = sides.iter().map(|s| eye_grid(lm, &hf, s.side)).collect();
-    let deform_fn = |p: Point, id: &str, pose: &Pose| deform(p, id, lm, pose);
+    let deform_mesh_fn = |mesh: &Mesh, id: &str, pose: &Pose| {
+        deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
+    };
     let side_frame = |side: char| -> Vec<crate::core::EyeFrameSample> {
         let eye = if side == 'L' { lm.eye_l } else { lm.eye_r };
         let (eu, ev) = hf.to_local(DVec2::new(eye.x, eye.y));
@@ -444,7 +447,7 @@ pub fn check_eye_seal_with(
         hf.to_world(eu, lash).into()
     };
     let run = |name: &str, group: &str, pose: &Pose| -> Vec<EyeSealRow> {
-        let raster = raster_pose(ids, &eff, meshes, &clip, w, h, pose, &deform_fn);
+        let raster = raster_pose_indexed(ids, &eff, meshes, &clip, w, h, pose, &deform_mesh_fn);
         let layer_visible: Vec<bool> = ids
             .iter()
             .map(|id| crate::rig::raster::layer_opacity(id, pose) > 0.01)
@@ -574,8 +577,10 @@ pub fn render_pose_rgba(
         .map(|p| effective_part_mask(&visible[p], fill.get(p).map(|f| f.as_slice())))
         .collect();
     let clip = default_clip_targets(ids, fill);
-    let deform_fn = |p: Point, id: &str, pose: &Pose| deform(p, id, lm, pose);
-    let raster = raster_pose(ids, &eff, meshes, &clip, w, h, pose, &deform_fn);
+    let deform_mesh_fn = |mesh: &Mesh, id: &str, pose: &Pose| {
+        deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
+    };
+    let raster = raster_pose_indexed(ids, &eff, meshes, &clip, w, h, pose, &deform_mesh_fn);
     let mut out = vec![0u8; w * h * 4];
     for i in 0..w * h {
         let t = raster.top_layer[i];

@@ -321,10 +321,10 @@ pub fn render_layers(w: usize, h: usize, layers: &[Layer]) -> Canvas {
     out
 }
 
-/// Posed positions of a mesh's vertices (`core::deform`, the same call the WebGL path makes per
-/// vertex in `computePosedPoints`).
+/// Posed positions of a mesh's vertices (`core::deform_mesh_vertices_batch`, evaluating 6-channel
+/// Auto-Glue skin weights when present and enabled, or `core::deform_with_shapes` otherwise).
 pub fn posed_vertices(mesh: &Mesh, id: &str, lm: &Landmarks, pose: &Pose) -> Vec<Point> {
-    mesh.vertices.iter().map(|&v| core::deform(v, id, lm, pose)).collect()
+    core::deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
 }
 
 /// Renders one pose of a rig like the app's playback frame (`renderCharacterFrame` → WebGL):
@@ -540,6 +540,8 @@ mod tests {
             vertices: vec![p(0.0, 0.0), p(4.0, 0.0), p(4.0, 4.0), p(0.0, 4.0)],
             triangles: vec![0, 1, 2, 0, 2, 3],
             uv: vec![],
+            skin_weights: None,
+            vertex_islands: None,
         };
         // Target covers the left half only.
         let mut half = vec![0u8; w * h * 4];
@@ -580,5 +582,40 @@ mod tests {
         assert_eq!(layer_opacity("mouth_inner", &closed), 1.0);
         let half = Pose { eye_r: 0.13, ..Pose::default() };
         assert!((layer_opacity("eyeR_iris", &half) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn posed_vertices_uses_skin_weights_when_enabled() {
+        let lm = Landmarks::new(
+            p(312.0, 200.0),
+            p(200.0, 200.0),
+            p(256.0, 270.0),
+            p(256.0, 320.0),
+            p(256.0, 60.0),
+        );
+        let mesh = Mesh {
+            vertices: vec![p(256.0, 420.0)],
+            triangles: vec![],
+            uv: vec![p(0.5, 0.5)],
+            // Bind this hair vertex 100% to torso rigid channel!
+            skin_weights: Some(vec![0.0, 0.0, 1.0, 0.0, 0.0, 0.0]),
+            vertex_islands: Some(vec![0]),
+        };
+        let pose = Pose {
+            angle_x: 30.0,
+            body_angle_x: -10.0,
+            hair_back: 1.0,
+            ..Pose::default()
+        };
+        let skinned = posed_vertices(&mesh, "hair_back", &lm, &pose);
+        let torso_ref = core::deform_uncoupled(p(256.0, 420.0), "clothes", &lm, &pose);
+        assert!((skinned[0].x - torso_ref.x).abs() < 1e-9);
+        assert!((skinned[0].y - torso_ref.y).abs() < 1e-9);
+
+        let disabled = crate::rig::skinning::with_auto_glue(false, || {
+            posed_vertices(&mesh, "hair_back", &lm, &pose)
+        });
+        let ana = core::deform(p(256.0, 420.0), "hair_back", &lm, &pose);
+        assert!((disabled[0].x - ana.x).abs() < 1e-9);
     }
 }
