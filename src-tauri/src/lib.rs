@@ -602,6 +602,8 @@ struct MeshInput {
 struct RigPart {
     id: String,
     mesh: core::Mesh,
+    /// Auto-Glue weights, 6 little-endian f32 per vertex (kept out of `mesh` to stay compact).
+    skin_weights_b64: Option<String>,
     samples: Vec<Sample>,
     quality: core::MeshQualityReport,
 }
@@ -659,8 +661,11 @@ async fn compute_exposure_map(
             .with_torso_frame(&ids, &effective, width, height)
             .with_mouth_frame(&ids, &visible, &effective, width, height);
         let env = &rig::seams::pose_envelope().poses;
-        let summary = rig::exposure::compute_exposure_map(
-            &ids, &visible, &fills, &landmarks, width, height, env,
+        let (meshes, _) = rig::skinning::build_skinned_meshes(
+            &ids, &visible, &effective, &landmarks, width, height,
+        );
+        let summary = rig::exposure::compute_exposure_map_with_meshes(
+            &ids, &visible, &fills, &meshes, &landmarks, width, height, env,
         );
         let roles: Vec<core::PartRole> =
             ids.iter().map(|id| core::infer_part_role(id, None)).collect();
@@ -668,8 +673,8 @@ async fn compute_exposure_map(
             .map(|i| visible.iter().map(|m| m[i]).max().unwrap_or(0))
             .collect();
         let graph = rig::seams::extract_seam_graph(&ids, &roles, &visible, width, height);
-        let coverage = rig::seams::check_seam_coverage(
-            &graph, &ids, &visible, &fills, &fg, &landmarks, width, height, env, 2,
+        let coverage = rig::seams::check_seam_coverage_with_meshes(
+            &graph, &ids, &visible, &fills, &meshes, &fg, &landmarks, width, height, env, 2,
         );
         let rgba = rig::exposure::exposure_heatmap_rgba(&summary, None);
         let mut png = Vec::new();
@@ -692,6 +697,7 @@ async fn compute_exposure_map(
     .map_err(|e| e.to_string())?
 }
 
+/// `parts` must be bottom-to-top in composite order: the seam solver reads who covers whom.
 #[tauri::command]
 async fn build_rig(
     parts: Vec<MeshInput>,
@@ -726,11 +732,11 @@ async fn build_rig(
             .with_eye_frames(&ids, &vis, width, height)
             .with_torso_frame(&ids, &effs, width, height)
             .with_mouth_frame(&ids, &vis, &effs, width, height);
-        for (part, visible, fill) in decoded {
-            let effective = core::effective_part_mask(&visible, fill.as_deref());
-            let mesh = core::art_mesh_for_part(&effective, width, height, 14, &part.id, &landmarks);
+        let (meshes, _) =
+            rig::skinning::build_skinned_meshes(&ids, &vis, &effs, &landmarks, width, height);
+        for ((id, effective), mut mesh) in ids.into_iter().zip(&effs).zip(meshes) {
             let quality =
-                core::check_mesh_quality(&mesh, &effective, width, height, &part.id, &landmarks);
+                core::check_mesh_quality(&mesh, effective, width, height, &id, &landmarks);
             let mut samples = Vec::new();
             for (parameter, values) in [
                 ("angleX", vec![-10., 0., 10.]),
@@ -785,17 +791,21 @@ async fn build_rig(
                     samples.push(Sample {
                         parameter: parameter.into(),
                         value,
-                        vertices: mesh
-                            .vertices
-                            .iter()
-                            .map(|p| core::deform(*p, &part.id, &landmarks, &pose))
-                            .collect(),
+                        vertices: core::deform_mesh_vertices_batch(
+                            &mesh, &id, &landmarks, &pose, None,
+                        ),
                     });
                 }
             }
+            let skin_weights_b64 = mesh.skin_weights.take().map(|weights| {
+                let bytes: Vec<u8> = weights.iter().flat_map(|w| w.to_le_bytes()).collect();
+                STANDARD.encode(bytes)
+            });
+            mesh.vertex_islands = None;
             result.push(RigPart {
-                id: part.id,
+                id,
                 mesh,
+                skin_weights_b64,
                 samples,
                 quality,
             });

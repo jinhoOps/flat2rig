@@ -18,18 +18,19 @@ use glam::DVec2;
 use serde::Serialize;
 
 use crate::core::{
-    blend_skin_bases, infer_part_role, is_local_facial_part, smoothstep01, HeadFrame, Landmarks,
+    art_mesh_for_part_islands, blend_skin_bases, infer_part_role, is_local_facial_part, smoothstep01, HeadFrame, Landmarks,
     Mesh, PartRole, Point, Pose, SkinFrameContext, NECK_SPAN_HH,
 };
 use crate::rig::islands::{
-    compute_hair_geodesic, measure_seam_underlap_budget, uses_hair_geodesic, IslandGeodesic,
+    compute_hair_geodesic, extract_part_islands, measure_seam_underlap_budget, uses_hair_geodesic, IslandGeodesic,
     PartIslands,
 };
-use crate::rig::seams::{pose_envelope, SeamGraph};
+use crate::rig::seams::{
+    annotate_seam_couplings, extract_seam_graph, pose_envelope, SeamGraph,
+};
 
 /// Minimum allowed posed-to-rest triangle Jacobian determinant `det(J)` across extreme poses.
 pub const MIN_JACOBIAN_DET: f64 = 0.25;
-/// Maximum passes for the local per-triangle Jacobian barrier.
 /// Gaussian relaxation passes before the edge-gradient projection takes over.
 const BARRIER_MAX_PASSES: usize = 20;
 /// Rounds of the edge-gradient projection; the local limit shrinks by `PROJECTION_DECAY` each round,
@@ -1930,6 +1931,30 @@ fn prior_for_cell(
 }
 
 /// Solves 6-channel Auto-Glue skin weights for all non-facial ArtMeshes in-place.
+/// Island-split ArtMeshes of every part with solved skin weights: the rig the app renders.
+/// `ids` / masks are bottom-to-top in composite order and `lm` already carries its derived frames.
+pub fn build_skinned_meshes(
+    ids: &[String],
+    visible: &[Vec<u8>],
+    effective: &[Vec<u8>],
+    lm: &Landmarks,
+    w: usize,
+    h: usize,
+) -> (Vec<Mesh>, SkinningReport) {
+    let roles: Vec<PartRole> = ids.iter().map(|id| infer_part_role(id, None)).collect();
+    let mut graph = extract_seam_graph(ids, &roles, visible, w, h);
+    annotate_seam_couplings(&mut graph, lm);
+    let islands = extract_part_islands(ids, effective, w, h);
+    let mut meshes: Vec<Mesh> = ids
+        .iter()
+        .zip(effective)
+        .zip(&islands)
+        .map(|((id, mask), isl)| art_mesh_for_part_islands(mask, w, h, 14, id, lm, Some(isl)))
+        .collect();
+    let report = solve_rig_skinning(ids, effective, &islands, &graph, &mut meshes, lm, w, h);
+    (meshes, report)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn solve_rig_skinning(
     ids: &[String],

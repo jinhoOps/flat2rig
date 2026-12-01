@@ -51,6 +51,13 @@ export {
   type ReimportPartStatus,
 } from "./projectReimport";
 import { buildRig } from "./native";
+import {
+  decodeSkinningCache,
+  encodeSkinningCache,
+  skinningCacheFrom,
+  skinningCacheMatches,
+  type SkinningCache,
+} from "./rig/skinning";
 
 const MAX_ZIP_FILE_BYTES = 160 * 1024 * 1024;
 const MAX_UNCOMPRESSED_ZIP_BYTES = 450 * 1024 * 1024;
@@ -75,11 +82,11 @@ export function pack(files: Zippable): Promise<Uint8Array> {
 }
 export async function saveProject(
   project: Project,
-  options?: { version?: 3 | 4 },
+  options?: { version?: 3 | 4; skinning?: SkinningCache },
 ) {
   const version = options?.version ?? 4;
   const files: Zippable = {};
-  const { parts, shapeAssets, source, original, artPsdMeta: _existingMeta, ...meta } = project;
+  const { parts, shapeAssets, source, original, artPsdMeta: _existingMeta, skinningCache: loadedSkinning, ...meta } = project;
   const serializedAssets: Record<string, ShapeSubstituteAsset> | undefined =
     shapeAssets
       ? Object.fromEntries(
@@ -167,6 +174,10 @@ export async function saveProject(
   files[`source.${srcExt}`] = srcImg.bytes;
   files[`original.${origExt}`] = origImg.bytes;
 
+  const skinning = [options?.skinning, loadedSkinning].find((c) => skinningCacheMatches(c, project));
+  const skins = skinning ? encodeSkinningCache(skinning, project) : undefined;
+  if (skins) Object.assign(files, skins.files);
+
   const serializedPartsV4 = parts.map(
     ({ mask: _, fillMask: __, texture: ___, ...p }) => p,
   );
@@ -177,6 +188,7 @@ export async function saveProject(
         schemaVersion: 4,
         parts: serializedPartsV4,
         artPsdMeta,
+        ...(skins ? { skinningCache: skins.record } : {}),
         ...(serializedAssets ? { shapeAssets: serializedAssets } : {}),
       },
       null,
@@ -1001,10 +1013,15 @@ export function loadProject(bytes: Uint8Array): Project {
   const v3Fields = hydrateAndValidateV3Fields(p, files, p.width, p.height);
   const layerSource =
     p.layerSource === undefined ? undefined : validateLayerSource(p.layerSource);
+  const { skinningCache: skinningRecord, ...fields } = p;
+  const skinningCache = isV4
+    ? decodeSkinningCache(skinningRecord, files, fields as Project)
+    : undefined;
   return {
-    ...(p as Project),
+    ...(fields as Project),
     ...v3Fields,
     ...(layerSource ? { layerSource } : {}),
+    ...(skinningCache ? { skinningCache } : {}),
     schemaVersion: isV4 ? 4 : 3,
     revision: 0,
   };
@@ -1277,7 +1294,7 @@ export async function exportBundle(
   const ordered = orderedEntries(project.parts);
   const files: Zippable = {
     "character_import.psd": await exportPsd(project, images),
-    "project.flat2rig": await saveProject(project),
+    "project.flat2rig": await saveProject(project, { skinning: skinningCacheFrom(project, rig) }),
     "handoff.md": strToU8(handoff(project, !!template)),
     [template ? "parameters.csv" : "parameters-reference.csv"]: strToU8(
       template ? cubismCsv(template) : referenceCsv(),

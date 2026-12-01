@@ -1,6 +1,5 @@
 import {
   compositePartTexture,
-  deform,
   effectiveMask,
   eyeLayerSide,
   isEyeIrisLayer,
@@ -25,6 +24,7 @@ import {
   type EvaluatedRigFrame,
   type EvaluateRigInput,
 } from "./evaluate";
+import { deformMeshVertices } from "./skinning";
 import { GlMeshCompositor, type GlLayerDrawSpec } from "./glRenderer";
 
 export interface RenderScratch {
@@ -339,13 +339,11 @@ function computePosedPoints(
   // T10: eye layers deform with the aperture lines of the project's visible eye masks.
   const lm = rigLandmarks(project);
   let maxDelta = 0;
-  const posed = new Array<Point>(mesh.vertices.length);
-  for (let i = 0; i < mesh.vertices.length; i++) {
+  const posed = deformMeshVertices(mesh, part, lm, params, shapeDeform);
+  for (let i = 0; i < posed.length; i++) {
     const sv = mesh.vertices[i];
-    const dv = deform(sv, part, lm, params, shapeDeform);
-    const d = Math.abs(dv.x - sv.x) + Math.abs(dv.y - sv.y);
+    const d = Math.abs(posed[i].x - sv.x) + Math.abs(posed[i].y - sv.y);
     if (d > maxDelta) maxDelta = d;
-    posed[i] = dv;
   }
   return maxDelta > 1e-3 ? posed : null;
 }
@@ -391,9 +389,7 @@ export function drawWireOverlay(
   const posed =
     precomputedPosed ??
     (deformVertices
-      ? mesh.vertices.map((pt) =>
-          deform(pt, part, rigLandmarks(project), pose, shapeDeform),
-        )
+      ? deformMeshVertices(mesh, part, rigLandmarks(project), pose, shapeDeform)
       : mesh.vertices);
   const edgeCounts = new Map<string, [number, number, number]>();
   const addEdge = (u: number, v: number) => {
@@ -624,7 +620,12 @@ export function resolveClippingTargets(
     const side = eyeLayerSide(part.id);
     let target: string | undefined;
     if (side && isEyeIrisLayer(part.id)) target = `eye${side}_white`;
-    else if (part.id === "face_detail" || part.id.startsWith("mouth")) target = "face";
+    else if (
+      part.id === "face_detail" ||
+      part.id.startsWith("face_overlay") ||
+      part.id.startsWith("mouth")
+    )
+      target = "face";
     if (target && usable(part.id, target)) out[part.id] = target;
   }
   for (const [childId, targetId] of Object.entries(profileTargets ?? {})) {

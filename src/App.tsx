@@ -133,6 +133,7 @@ import {
   buildProjectSubstituteTextures,
   renderDeterministicSnapshot,
 } from "./rig/render";
+import { skinningCacheFrom, skinningCacheMatches, type SkinningCache } from "./rig/skinning";
 import { selectExpressionPreset } from "./rig/state";
 import { useProjectTextures } from "./rig/useProjectTextures";
 import ExpressionPanel from "./components/ExpressionPanel";
@@ -351,6 +352,8 @@ export default function App() {
   const [meshes, setMeshes] = useState<Map<string, Mesh>>(new Map()),
     [meshWarnings, setMeshWarnings] = useState<MeshQualityReport[]>([]),
     [meshing, setMeshing] = useState(false);
+  // Last solved rig with its inputs: skips re-solving while masks, order and landmarks are unchanged.
+  const skinningRef = useRef<SkinningCache | undefined>(undefined);
   const [modelPath, setModelPath] = useState<string | null>(null),
     [modelStatus, setModelStatus] = useState<ModelStatusEntry[]>([]),
     [modelBusyRole, setModelBusyRole] = useState<string | null>(null),
@@ -648,6 +651,7 @@ export default function App() {
     setHistoryCount([0, 0]);
     setMeshes(new Map());
     setMeshWarnings([]);
+    skinningRef.current = p.skinningCache;
     setPromptResult(null);
     setPromptCandidateIdx(0);
     setParameters({ ...(p.rigProfile?.neutralParameters ?? REST) });
@@ -1210,7 +1214,7 @@ export default function App() {
     void task("프로젝트 저장 중", async () => {
       const saved = await saveFile(
         `${safeName(p.name)}.flat2rig`,
-        await saveProject(p),
+        await saveProject(p, { skinning: skinningRef.current }),
       );
       if (saved) {
         setDirty(false);
@@ -1299,6 +1303,17 @@ export default function App() {
   }, [undo, redo, dirty, tab, advancedPreview, modal, commitRig]);
   useEffect(() => {
     if (!project || !project.parts.length) return;
+    const showRig = (rig: { id: string; mesh: Mesh; quality?: MeshQualityReport }[]) => {
+      setMeshes(new Map(rig.map((r) => [r.id, r.mesh])));
+      setMeshWarnings(
+        rig.map((r) => r.quality).filter((q): q is MeshQualityReport => !!q && q.warnings.length > 0),
+      );
+    };
+    if (skinningCacheMatches(skinningRef.current, project)) {
+      showRig(skinningRef.current.parts);
+      setMeshing(false);
+      return;
+    }
     let active = true;
     setMeshing(true);
     const timer = setTimeout(() => {
@@ -1310,12 +1325,8 @@ export default function App() {
       )
         .then((rig) => {
           if (active) {
-            setMeshes(new Map(rig.map((r) => [r.id, r.mesh])));
-            setMeshWarnings(
-              rig
-                .map((r) => r.quality)
-                .filter((q): q is MeshQualityReport => !!q && q.warnings.length > 0),
-            );
+            showRig(rig);
+            skinningRef.current = skinningCacheFrom(project, rig);
           }
         })
         .catch((e) => {
@@ -4204,7 +4215,7 @@ export default function App() {
                         await task("워크스페이스 저장 중", async () => {
                           const saved = await saveFile(
                             `${safeName(cur.name)}.flat2rig`,
-                            await saveProject(cur),
+                            await saveProject(cur, { skinning: skinningRef.current }),
                           );
                           if (saved) {
                             setDirty(false);

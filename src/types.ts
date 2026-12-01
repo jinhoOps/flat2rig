@@ -1,3 +1,5 @@
+import type { SkinningCache } from "./rig/skinning";
+
 export type Point = { x: number; y: number };
 export type LandmarkId = "eyeL" | "eyeR" | "mouth" | "chin" | "crown";
 export type Landmarks = Record<LandmarkId, Point>;
@@ -493,11 +495,15 @@ export interface Project {
   layerSource?: LayerSourceRecord;
   /** B6: per-part fingerprints for external art.psd roundtrip change detection. */
   artPsdMeta?: ArtPsdPartMeta[];
+  /** v0.3: solved skinning read from the project file, valid for these parts until they change. */
+  skinningCache?: SkinningCache;
 }
 export interface Mesh {
   vertices: Point[];
   triangles: number[];
   uv: Point[];
+  /** Auto-Glue skin weights, 6 per vertex (desktop solver or project cache only). */
+  skinWeights?: Float32Array;
 }
 export interface Parameters {
   angleX: number;

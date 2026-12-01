@@ -45,6 +45,7 @@ import {
   type SeeThroughInstallStatus,
 } from "./seethrough";
 export type { MeshQualityReport } from "./engine";
+import { inCompositeOrder } from "./rig/skinning";
 export const desktop = isTauri();
 /** T15 line-layer summary inside a Rust `RegionReport` (`lineart`; absent = no line synthesis). */
 export interface RawLineArt {
@@ -547,9 +548,9 @@ export async function buildRig(
   height: number,
   landmarks: Landmarks,
 ): Promise<RigPart[]> {
-  if (desktop)
-    return invoke("build_rig", {
-      parts: parts.map((p) => ({
+  if (desktop) {
+    const rig = await invoke<(RigPart & { skinWeightsB64?: string | null })[]>("build_rig", {
+      parts: inCompositeOrder(parts).map((p) => ({
         id: p.id,
         mask: base64(p.mask),
         fillMask: p.fillMask ? base64(p.fillMask) : null,
@@ -558,6 +559,18 @@ export async function buildRig(
       height,
       landmarks,
     });
+    return rig.map(({ skinWeightsB64, ...part }) =>
+      skinWeightsB64
+        ? {
+            ...part,
+            mesh: {
+              ...part.mesh,
+              skinWeights: new Float32Array(unbase64(skinWeightsB64).slice().buffer),
+            },
+          }
+        : part,
+    );
+  }
   await new Promise((resolve) => setTimeout(resolve, 20));
   return parts.map((part) => {
     const eff = effectiveMask(part);
