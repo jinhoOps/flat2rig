@@ -10,7 +10,7 @@ use flat2rig_lib::analysis::{
     templates::{with_eval_holdout, TemplateStyleSelection},
 };
 use flat2rig_lib::core;
-use flat2rig_lib::rig::{exposure, eye_seal, fidelity, gate, raster, seams};
+use flat2rig_lib::rig::{exposure, eye_seal, fidelity, gate, islands, raster, seams, skinning};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -226,6 +226,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut stage: Option<String> = None;
     let mut coupled = true;
     let mut hair_body = true;
+    let mut auto_glue = true;
     let mut legacy_eye = false;
     let mut line_art = true;
     let mut rest_gate = true;
@@ -259,6 +260,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         } else if arg == "--no-hair-body" {
             // B2 baseline (measurement only): disable B2 hair ↔ body coupling while keeping T13b.
             hair_body = false;
+        } else if arg == "--no-auto-glue" {
+            // v0.3 baseline (measurement only): disable connected-island splitting and 6-channel Auto-Glue skinning.
+            auto_glue = false;
         } else if arg == "--legacy-eye" {
             // T10 baseline (measurement only): the whole pipeline with the pre-T10 per-layer eye
             // formulas and clipping rule.
@@ -299,7 +303,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         i += 1;
     }
-    const USAGE: &str = "Usage: flat2rig-cli [--proportion auto|ld|sd] [--uncoupled] [--legacy-eye] [--no-lineart] [--pose-renders] [--eval-holdout] [--eval-truth DIR] [--stage full|base_silhouette|features_overlay|clothes_overlay|hair_overlay|base_body] INPUT.png OUTPUT_DIR [MODEL.onnx] [LANDMARKS.json] | --from-layers LAYER_DIR [--uncoupled] [--legacy-eye] [--pose-renders] OUTPUT_DIR [LANDMARKS.json] | --analyze [--full] INPUT.png [OUTPUT.json]";
+    const USAGE: &str = "Usage: flat2rig-cli [--proportion auto|ld|sd] [--uncoupled] [--no-auto-glue] [--legacy-eye] [--no-lineart] [--pose-renders] [--eval-holdout] [--eval-truth DIR] [--stage full|base_silhouette|features_overlay|clothes_overlay|hair_overlay|base_body] INPUT.png OUTPUT_DIR [MODEL.onnx] [LANDMARKS.json] | --from-layers LAYER_DIR [--uncoupled] [--no-auto-glue] [--legacy-eye] [--pose-renders] OUTPUT_DIR [LANDMARKS.json] | --analyze [--full] INPUT.png [OUTPUT.json]";
     let input = if let Some(dir) = from_layers {
         // Finished part layers: segmentation and hidden-area synthesis do not run, so the flags
         // that only steer them do not apply. `--eval-truth` and `--eval-holdout` (layer-band) are supported.
@@ -334,9 +338,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     core::with_legacy_eye_rig(legacy_eye, || {
         core::with_seam_coupling(coupled, || {
             core::with_hair_body_coupling(hair_body, || {
-                lineart::with_lineart(line_art, || {
-                    let go = || run_pipeline(&input, proportion, stage, coupled, legacy_eye, &eval);
-                    if rest_gate { go() } else { lineart::without_rest_gate(go) }
+                skinning::with_auto_glue(auto_glue, || {
+                    lineart::with_lineart(line_art, || {
+                        let go = || run_pipeline(&input, proportion, stage, coupled, legacy_eye, &eval);
+                        if rest_gate { go() } else { lineart::without_rest_gate(go) }
+                    })
                 })
             })
         })
@@ -993,6 +999,21 @@ fn run_pipeline(
             h as usize,
         );
 
+    let (wu, hu) = (w as usize, h as usize);
+    let n = wu * hu;
+    let fg_alpha: Vec<u8> = (0..n)
+        .map(|i| proposed.masks.iter().map(|m| m[i]).max().unwrap_or(0))
+        .collect();
+    let roles: Vec<core::PartRole> = proposed
+        .part_ids
+        .iter()
+        .map(|id| core::infer_part_role(id, None))
+        .collect();
+    let env = &seams::pose_envelope().poses;
+    let mut graph = seams::extract_seam_graph(&proposed.part_ids, &roles, &proposed.masks, wu, hu);
+    seams::annotate_seam_couplings(&mut graph, &landmarks);
+    let part_islands = islands::extract_part_islands(&proposed.part_ids, &effective_masks, wu, hu);
+
     let mut meshes = Vec::new();
     let mut mesh_quality = Vec::new();
     let mut part_coverage = Vec::new();
@@ -1053,7 +1074,7 @@ fn run_pipeline(
         let fill = proposed.fill_masks.get(idx).and_then(|o| o.as_deref());
         let fill_kind = proposed.fill_kinds.get(idx).map(|s| s.as_str());
         let fill_region = proposed.fill_regions.get(idx).and_then(|r| r.as_ref());
-        let effective = core::effective_part_mask(mask, fill);
+        let effective = &effective_masks[idx];
         let tex_src = decode_part_rgba(
             proposed.textures.get(idx).and_then(|o| o.as_deref()),
             &img,
@@ -1094,11 +1115,20 @@ fn run_pipeline(
         eff_part.save(output.join("parts").join(format!("{id}.png")))?;
         layer_textures.push(eff_part.as_raw().clone());
 
-        let mesh = core::art_mesh_for_part(&effective, w as usize, h as usize, 14, id, &landmarks);
-        let quality = core::check_mesh_quality(&mesh, &effective, w as usize, h as usize, id, &landmarks);
-        meshes.push(json!({"id": id, "mesh": mesh}));
+        let mesh = if skinning::auto_glue_enabled() {
+            core::art_mesh_for_part_islands(
+                effective,
+                wu,
+                hu,
+                14,
+                id,
+                &landmarks,
+                Some(&part_islands[idx]),
+            )
+        } else {
+            core::art_mesh_for_part(effective, wu, hu, 14, id, &landmarks)
+        };
         part_meshes.push(mesh);
-        mesh_quality.push(quality);
         part_coverage.push(json!({
             "id": id,
             "visiblePixels": visible_px,
@@ -1106,6 +1136,29 @@ fn run_pipeline(
             "fillKind": fill_kind,
             "fillRegion": fill_region,
         }));
+    }
+    let skinning_report = skinning::solve_rig_skinning(
+        &proposed.part_ids,
+        &effective_masks,
+        &part_islands,
+        &graph,
+        &mut part_meshes,
+        &landmarks,
+        wu,
+        hu,
+    );
+    for (idx, id) in proposed.part_ids.iter().enumerate() {
+        let mesh = &part_meshes[idx];
+        let quality = core::check_mesh_quality(
+            mesh,
+            &effective_masks[idx],
+            wu,
+            hu,
+            id,
+            &landmarks,
+        );
+        meshes.push(json!({"id": id, "mesh": mesh}));
+        mesh_quality.push(quality);
     }
     composite.save(output.join("foreground.png"))?;
     effective_composite.save(output.join("effective_foreground.png"))?;
@@ -1123,8 +1176,6 @@ fn run_pipeline(
         owner_img.save(output.join("owner.png"))?;
     }
     fill_only_composite.save(output.join("fill_only.png"))?;
-    let (wu, hu) = (w as usize, h as usize);
-    let n = wu * hu;
     let fill_full: Vec<Vec<u8>> = (0..proposed.part_ids.len())
         .map(|i| {
             proposed
@@ -1146,19 +1197,8 @@ fn run_pipeline(
         render_rig_pose(&proposed.part_ids, &part_meshes, &raster_textures, &clip_targets, &landmarks, pose, w, h)
             .save(output.join(filename))?;
     }
-    // T13b: seam contracts with coupling, numeric requirements, coverage, and the exposure map over
-    // the shared pose envelope, using the same ArtMeshes as the motion previews.
-    let fg_alpha: Vec<u8> = (0..n)
-        .map(|i| proposed.masks.iter().map(|m| m[i]).max().unwrap_or(0))
-        .collect();
-    let roles: Vec<core::PartRole> = proposed
-        .part_ids
-        .iter()
-        .map(|id| core::infer_part_role(id, None))
-        .collect();
-    let env = &seams::pose_envelope().poses;
-    let mut graph = seams::extract_seam_graph(&proposed.part_ids, &roles, &proposed.masks, wu, hu);
-    seams::annotate_seam_couplings(&mut graph, &landmarks);
+    // T13b + v0.3 Auto-Glue: seam contracts with coupling, numeric requirements, coverage, and
+    // exposure map over the shared pose envelope, using the same skinned ArtMeshes as previews.
     let requirements = seams::hidden_area_seam_requirements(
         &graph,
         &proposed.masks,
@@ -1169,11 +1209,12 @@ fn run_pipeline(
         env,
         seams::DEFAULT_MAX_SAMPLES_PER_SEAM,
     );
-    let coverage = seams::check_seam_coverage(
+    let coverage = seams::check_seam_coverage_with_meshes(
         &graph,
         &proposed.part_ids,
         &proposed.masks,
         &fill_full,
+        &part_meshes,
         &fg_alpha,
         &landmarks,
         wu,
@@ -1181,15 +1222,15 @@ fn run_pipeline(
         env,
         2,
     );
-    let exposure = exposure::compute_exposure_map_with(
+    let exposure = exposure::compute_exposure_map_with_meshes(
         &proposed.part_ids,
         &proposed.masks,
         &fill_full,
         &part_meshes,
+        &landmarks,
         wu,
         hu,
         env,
-        |p, id, pose| core::deform(p, id, &landmarks, pose),
     );
     let heat = exposure::exposure_heatmap_rgba(&exposure, Some(img.as_raw()));
     image::RgbaImage::from_raw(w, h, heat)
@@ -1292,6 +1333,7 @@ fn run_pipeline(
         "partsMeta": proposed.metas,
         "partCoverage": part_coverage,
         "meshQuality": mesh_quality,
+        "skinning": skinning_report,
         "seamCoupling": coupled,
         "exposure": exposure,
         "exposureImage": "exposure.png",

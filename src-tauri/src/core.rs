@@ -336,10 +336,15 @@ pub fn separate(
     parts
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct Mesh {
     pub vertices: Vec<Point>,
     pub triangles: Vec<usize>,
     pub uv: Vec<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin_weights: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertex_islands: Option<Vec<u16>>,
 }
 fn mask_bounds(mask: &[u8], w: usize) -> Option<(usize, usize, usize, usize)> {
     if w == 0 || mask.is_empty() {
@@ -677,7 +682,99 @@ pub fn art_mesh_for_part(
         classify_art_mesh_role(part_id),
         Some(lm),
         &[],
+        None,
     )
+}
+
+/// Builds an ArtMesh split per 8-connected alpha island (`vertex_islands` records each vertex's
+/// island ID) so disjoint hair curtains / floating strands never form Delaunay bridge triangles.
+pub fn art_mesh_for_part_islands(
+    mask: &[u8],
+    w: usize,
+    h: usize,
+    density: usize,
+    part_id: &str,
+    lm: &Landmarks,
+    islands: Option<&crate::rig::islands::PartIslands>,
+) -> Mesh {
+    let owned;
+    let pis = match islands {
+        Some(p) => p,
+        None => {
+            owned = crate::rig::islands::extract_islands_for_mask(part_id, mask, w, h);
+            &owned
+        }
+    };
+    if pis.islands.len() <= 1 {
+        let mut mesh = art_mesh_for_part(mask, w, h, density, part_id, lm);
+        mesh.vertex_islands = if mesh.vertices.is_empty() {
+            None
+        } else {
+            Some(vec![0u16; mesh.vertices.len()])
+        };
+        return mesh;
+    }
+
+    let role = classify_art_mesh_role(part_id);
+    let len = w * h;
+    let mut combined = Mesh {
+        vertices: Vec::new(),
+        triangles: Vec::new(),
+        uv: Vec::new(),
+        skin_weights: None,
+        vertex_islands: None,
+    };
+    let mut vislands: Vec<u16> = Vec::new();
+    let mut isl_mask = vec![0u8; len];
+    let mut other_opaque = vec![false; len];
+
+    for isl in &pis.islands {
+        isl_mask.fill(0);
+        other_opaque.fill(false);
+        for y in 0..h {
+            let row = y * w;
+            for x in 0..w {
+                let idx = row + x;
+                let a = mask[idx];
+                if a == 0 {
+                    continue;
+                }
+                if pis.island_at_px(x, y) == Some(isl.island_id) {
+                    isl_mask[idx] = a;
+                } else {
+                    other_opaque[idx] = true;
+                }
+            }
+        }
+        let sub = build_art_mesh(
+            &isl_mask,
+            w,
+            h,
+            density,
+            role,
+            Some(lm),
+            &[],
+            Some(&other_opaque),
+        );
+        if sub.vertices.is_empty() || sub.triangles.is_empty() {
+            continue;
+        }
+        let v_off = combined.vertices.len();
+        let count = sub.vertices.len();
+        combined.vertices.extend(sub.vertices);
+        combined.uv.extend(sub.uv);
+        combined
+            .triangles
+            .extend(sub.triangles.into_iter().map(|t| t + v_off));
+        vislands.resize(v_off + count, isl.island_id);
+    }
+
+    combined.vertex_islands = if vislands.is_empty() {
+        None
+    } else {
+        Some(vislands)
+    };
+    combined
 }
 
 /// Builds a contour- and landmark-aware Delaunay mesh covering active mask boundaries and interior.
@@ -688,7 +785,7 @@ pub fn mesh_for_with_anchors(
     density: usize,
     anchors: &[Point],
 ) -> Mesh {
-    build_art_mesh(mask, w, h, density, ArtMeshRole::Generic, None, anchors)
+    build_art_mesh(mask, w, h, density, ArtMeshRole::Generic, None, anchors, None)
 }
 
 /// B4: the ArtMesh outline sits this many pixels (Chebyshev) outside every texel with alpha > 0, so
@@ -827,6 +924,7 @@ fn uncovered_target_pixels(
 /// After the usual contour / role / Delaunay construction and sliver filtering, any Delaunay
 /// triangle that owns (top-left rule, `rig::raster::rasterize_triangle`) an uncovered pixel centre of
 /// the coverage target is kept, so the rest mesh covers every alpha > 0 texel.
+#[allow(clippy::too_many_arguments)]
 fn build_art_mesh(
     mask: &[u8],
     w: usize,
@@ -835,14 +933,25 @@ fn build_art_mesh(
     role: ArtMeshRole,
     lm: Option<&Landmarks>,
     anchors: &[Point],
+    exclude_support: Option<&[bool]>,
 ) -> Mesh {
-    let target = mesh_coverage_target(mask, w, h);
-    let support = mesh_support_mask(mask, w, h);
+    let mut target = mesh_coverage_target(mask, w, h);
+    let mut support = mesh_support_mask(mask, w, h);
+    if let Some(ex) = exclude_support {
+        for i in 0..(w * h).min(ex.len()) {
+            if ex[i] {
+                support[i] = 0;
+                target[i] = false;
+            }
+        }
+    }
     let mask: &[u8] = &support;
     let mut mesh = Mesh {
         vertices: Vec::new(),
         triangles: Vec::new(),
         uv: Vec::new(),
+        skin_weights: None,
+        vertex_islands: None,
     };
     let Some((left, right, top, bottom)) = mask_bounds(mask, w) else {
         return mesh;
@@ -1522,6 +1631,28 @@ pub enum PartRole {
     Other,
 }
 
+/// Strips trailing `_(overlay|back)(_\d+)?` depth suffixes before ID prefix matching
+/// (preserving `"hair_back*"` as `HairBack`).
+fn strip_layer_depth_suffix(id: &str) -> &str {
+    let stem = match id.rsplit_once('_') {
+        Some((prefix, num)) if !num.is_empty() && num.bytes().all(|c| c.is_ascii_digit()) => {
+            prefix
+        }
+        _ => id,
+    };
+    if let Some(base) = stem.strip_suffix("_overlay") {
+        if !base.is_empty() {
+            return base;
+        }
+    }
+    if let Some(base) = stem.strip_suffix("_back") {
+        if !base.is_empty() && base != "hair" {
+            return base;
+        }
+    }
+    id
+}
+
 /// Rust counterpart of TS `inferPartRole`: an explicit role always wins; otherwise the role is
 /// resolved from the part ID. This is the single Rust ID→role fallback; keep it in lockstep with
 /// `src/types.ts` (guarded by `tests/fixtures/fill-radius-parity.json`).
@@ -1529,6 +1660,7 @@ pub fn infer_part_role(id: &str, explicit_role: Option<PartRole>) -> PartRole {
     if let Some(role) = explicit_role {
         return role;
     }
+    let id = strip_layer_depth_suffix(id);
     if id.starts_with("hair_side_L") {
         PartRole::HairSideL
     } else if id.starts_with("hair_side_R") {
@@ -1632,6 +1764,268 @@ pub struct ShapeDeformInput {
 /// `deform` with the pose's own eye/mouth shape input (`Pose::shape`, set by envelope poses).
 pub fn deform(point: Point, id: &str, lm: &Landmarks, pose: &Pose) -> Point {
     deform_with_shapes(point, id, lm, pose, pose.shape.as_ref())
+}
+
+/// 6-channel rigid + hair sway deformer bases at a rest-space vertex `p`.
+#[derive(Clone, Copy, Debug)]
+pub struct SkinBases {
+    pub head: DVec2,
+    pub neck: DVec2,
+    pub torso: DVec2,
+    pub d_front: DVec2,
+    pub d_side: DVec2,
+    pub d_back: DVec2,
+}
+
+/// Precomputed per-pose frame constants for batch evaluation of [`SkinBases`], matching
+/// [`eval_skin_bases`] while avoiding redundant landmark and matrix setup per vertex.
+#[derive(Clone, Copy, Debug)]
+pub struct SkinFrameContext {
+    hf: HeadFrame,
+    hh: f64,
+    eye_mid_v: f64,
+    head_pivot: DVec2,
+    body_pivot: DVec2,
+    rot_head: glam::DMat2,
+    angle_x: f64,
+    angle_y: f64,
+    angle_z_rad: f64,
+    body_angle_x: f64,
+    body_angle_y: f64,
+    body_angle_z: f64,
+    breath: f64,
+    has_body_sway: bool,
+    dx_front: f64,
+    dx_side: f64,
+    dx_back: f64,
+    root_y_front: f64,
+    root_y_side: f64,
+    root_y_back: f64,
+}
+
+impl SkinFrameContext {
+    pub fn new(lm: &Landmarks, pose: &Pose) -> Self {
+        let hf = HeadFrame::from_landmarks(lm, 0, 0);
+        let hh = hf.hh;
+        let cx = hf.origin.x;
+        let (_, eye_l_v) = hf.to_local(lm.eye_l.v());
+        let (_, eye_r_v) = hf.to_local(lm.eye_r.v());
+        let eye_mid_v = (eye_l_v + eye_r_v) * 0.5;
+        let head_pivot = DVec2::new(cx, lm.chin.y);
+        let body_pivot = DVec2::new(cx, lm.chin.y + hh * 1.15);
+        let angle_z_rad = pose.angle_z.to_radians();
+        let rot_head = glam::DMat2::from_angle(angle_z_rad);
+        let has_body_sway = pose.body_angle_x != 0.0
+            || pose.body_angle_y != 0.0
+            || pose.body_angle_z != 0.0
+            || pose.breath != 0.0;
+
+        let (amp_f, off_f) = hair_sway_profile("hair_front");
+        let (amp_s, off_s) = hair_sway_profile("hair_side_L");
+        let (amp_b, off_b) = hair_sway_profile("hair_back");
+        let dx_front = pose.hair.clamp(-1.5, 1.5) * hh * 0.04 * amp_f;
+        let dx_side = (pose.hair + pose.hair_side).clamp(-1.5, 1.5) * hh * 0.04 * amp_s;
+        let dx_back = (pose.hair + pose.hair_back).clamp(-1.5, 1.5) * hh * 0.04 * amp_b;
+
+        Self {
+            hf,
+            hh,
+            eye_mid_v,
+            head_pivot,
+            body_pivot,
+            rot_head,
+            angle_x: pose.angle_x,
+            angle_y: pose.angle_y,
+            angle_z_rad,
+            body_angle_x: pose.body_angle_x,
+            body_angle_y: pose.body_angle_y,
+            body_angle_z: pose.body_angle_z,
+            breath: pose.breath,
+            has_body_sway,
+            dx_front,
+            dx_side,
+            dx_back,
+            root_y_front: lm.crown.y + hh * off_f,
+            root_y_side: lm.crown.y + hh * off_s,
+            root_y_back: lm.crown.y + hh * off_b,
+        }
+    }
+
+    #[inline]
+    fn body_sway(&self, p: DVec2, scale: f64) -> DVec2 {
+        if !self.has_body_sway {
+            return p;
+        }
+        let lift_weight = ((self.body_pivot.y - p.y) / (self.hh * 1.35)).clamp(0.0, 1.35);
+        let shifted = DVec2::new(
+            p.x + self.body_angle_x * self.hh * 0.0022 * lift_weight * scale,
+            p.y + (self.body_angle_y * self.hh * 0.0014 - self.breath * self.hh * 0.015)
+                * lift_weight
+                * scale,
+        );
+        let rot = glam::DMat2::from_angle((self.body_angle_z * 0.45 * scale).to_radians());
+        self.body_pivot + rot * (shifted - self.body_pivot)
+    }
+
+    /// Evaluates the 6 skin bases at rest point `point`, matching [`eval_skin_bases`].
+    #[inline]
+    pub fn eval_bases(&self, point: Point) -> SkinBases {
+        let pt = point.v();
+        let torso = self.body_sway(pt, 1.0);
+        let (pu0, pv0) = self.hf.to_local(pt);
+
+        // Head base (`"face"`)
+        let x_fac = 1.0 - (pv0 - self.eye_mid_v).abs() / (self.hh * 2.0);
+        let dx_ang = self.angle_x * self.hh * 0.0025 * x_fac;
+        let dy_ang = self.angle_y * self.hh * 0.0018;
+        let p_head = self.hf.to_world(pu0 + dx_ang, pv0 + dy_ang);
+        let head = self.body_sway(self.head_pivot + self.rot_head * (p_head - self.head_pivot), 1.0);
+
+        // Neck base (`"neck"`)
+        let neck_w = ((self.hf.chin_v + self.hh * NECK_SPAN_HH - pv0) / (self.hh * NECK_SPAN_HH))
+            .clamp(0.0, 1.0);
+        let p_neck = self
+            .hf
+            .to_world(pu0 + dx_ang * neck_w, pv0 + dy_ang * neck_w);
+        let rot_neck = glam::DMat2::from_angle(self.angle_z_rad * (neck_w * 0.78));
+        let neck_posed = self.head_pivot + rot_neck * (p_neck - self.head_pivot);
+        let neck = self.body_sway(neck_posed, 0.45 + 0.55 * neck_w);
+
+        // Hair sway bases (`"hair_front"`, `"hair_side_L"`, `"hair_back"`) relative to `head`
+        let hair_delta = |dx_sway: f64, root_y: f64| -> DVec2 {
+            if dx_sway == 0.0 {
+                return DVec2::ZERO;
+            }
+            let mut ph = p_head;
+            ph.x += dx_sway * ((ph.y - root_y) / self.hh).clamp(0.0, 1.8);
+            let hp = self.head_pivot + self.rot_head * (ph - self.head_pivot);
+            self.body_sway(hp, 1.0) - head
+        };
+
+        SkinBases {
+            head,
+            neck,
+            torso,
+            d_front: hair_delta(self.dx_front, self.root_y_front),
+            d_side: hair_delta(self.dx_side, self.root_y_side),
+            d_back: hair_delta(self.dx_back, self.root_y_back),
+        }
+    }
+}
+
+/// Evaluates the 6 skinning basis deformers directly via `deform_uncoupled` (no formula drift).
+pub fn eval_skin_bases(point: Point, lm: &Landmarks, pose: &Pose) -> SkinBases {
+    let head = deform_uncoupled(point, "face", lm, pose).v();
+    let neck = deform_uncoupled(point, "neck", lm, pose).v();
+    let torso = deform_uncoupled(point, "clothes", lm, pose).v();
+    let d_front = deform_uncoupled(point, "hair_front", lm, pose).v() - head;
+    let d_side = deform_uncoupled(point, "hair_side_L", lm, pose).v() - head;
+    let d_back = deform_uncoupled(point, "hair_back", lm, pose).v() - head;
+    SkinBases {
+        head,
+        neck,
+        torso,
+        d_front,
+        d_side,
+        d_back,
+    }
+}
+
+/// Evaluates the linear 6-channel skinning blend at a vertex given its 6 weights.
+#[inline]
+pub fn blend_skin_bases(bases: &SkinBases, w: &[f32; 6]) -> Point {
+    let p = bases.head * w[0] as f64
+        + bases.neck * w[1] as f64
+        + bases.torso * w[2] as f64
+        + bases.d_front * w[3] as f64
+        + bases.d_side * w[4] as f64
+        + bases.d_back * w[5] as f64;
+    p.into()
+}
+
+/// Returns true for local facial expression layers (`eye*`, `brow*`, `mouth*`, `*_sub_*`) that
+/// keep direct analytical `deform_with_shapes` instead of 6-channel skin weights.
+#[inline]
+pub fn is_local_facial_part(id: &str) -> bool {
+    id.starts_with("eye")
+        || id.starts_with("brow")
+        || id.starts_with("mouth")
+        || id.contains("_sub_")
+}
+
+/// Deforms mesh vertex `v_idx` using 6-channel Auto-Glue skin weights when present and enabled,
+/// falling back to `deform_with_shapes` for facial expression layers, unweighted meshes, or `--no-auto-glue`.
+pub fn deform_mesh_vertex(
+    mesh: &Mesh,
+    v_idx: usize,
+    id: &str,
+    lm: &Landmarks,
+    pose: &Pose,
+    shape_deform: Option<&ShapeDeformInput>,
+) -> Point {
+    let p = mesh.vertices[v_idx];
+    if is_local_facial_part(id) || !crate::rig::skinning::auto_glue_enabled() {
+        return deform_with_shapes(p, id, lm, pose, shape_deform);
+    }
+    if let Some(sw) = mesh.skin_weights.as_deref() {
+        if sw.len() == mesh.vertices.len() * 6 {
+            let off = v_idx * 6;
+            let w = [
+                sw[off],
+                sw[off + 1],
+                sw[off + 2],
+                sw[off + 3],
+                sw[off + 4],
+                sw[off + 5],
+            ];
+            let bases = eval_skin_bases(p, lm, pose);
+            return blend_skin_bases(&bases, &w);
+        }
+    }
+    deform_with_shapes(p, id, lm, pose, shape_deform)
+}
+
+/// Batch-deforms every vertex of `mesh` for a single `(lm, pose)`, using `SkinFrameContext` when skinned.
+pub fn deform_mesh_vertices_batch(
+    mesh: &Mesh,
+    id: &str,
+    lm: &Landmarks,
+    pose: &Pose,
+    shape_deform: Option<&ShapeDeformInput>,
+) -> Vec<Point> {
+    if is_local_facial_part(id) || !crate::rig::skinning::auto_glue_enabled() {
+        return mesh
+            .vertices
+            .iter()
+            .map(|&v| deform_with_shapes(v, id, lm, pose, shape_deform))
+            .collect();
+    }
+    if let Some(sw) = mesh.skin_weights.as_deref() {
+        if sw.len() == mesh.vertices.len() * 6 {
+            let ctx = SkinFrameContext::new(lm, pose);
+            return mesh
+                .vertices
+                .iter()
+                .enumerate()
+                .map(|(vi, &v)| {
+                    let off = vi * 6;
+                    let w = [
+                        sw[off],
+                        sw[off + 1],
+                        sw[off + 2],
+                        sw[off + 3],
+                        sw[off + 4],
+                        sw[off + 5],
+                    ];
+                    blend_skin_bases(&ctx.eval_bases(v), &w)
+                })
+                .collect();
+        }
+    }
+    mesh.vertices
+        .iter()
+        .map(|&v| deform_with_shapes(v, id, lm, pose, shape_deform))
+        .collect()
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -2602,7 +2996,7 @@ pub fn with_seam_coupling<R>(enabled: bool, f: impl FnOnce() -> R) -> R {
 }
 
 #[inline]
-fn smoothstep01(edge0: f64, edge1: f64, x: f64) -> f64 {
+pub(crate) fn smoothstep01(edge0: f64, edge1: f64, x: f64) -> f64 {
     if edge1 <= edge0 {
         return if x >= edge1 { 1.0 } else { 0.0 };
     }
@@ -3376,11 +3770,11 @@ pub fn check_mesh_quality(
 
     let mut flipped_mask = vec![false; triangle_count];
     for pose in &extreme_poses {
-        let posed_verts: Vec<DVec2> = mesh
-            .vertices
-            .iter()
-            .map(|&v| deform(v, id, lm, pose).v())
-            .collect();
+        let posed_verts: Vec<DVec2> =
+            deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
+                .into_iter()
+                .map(Point::v)
+                .collect();
         for (ti, ids) in tris.iter().enumerate() {
             if rest_crosses[ti].abs() < 1e-6 || flipped_mask[ti] {
                 continue;
@@ -4298,6 +4692,190 @@ mod tests {
                 .expect("mouth-rig-parity.json")
                 .replace("\r\n", "\n");
             assert_eq!(got, expected);
+        }
+    }
+
+    #[test]
+    fn infer_part_role_strips_overlay_and_back_suffixes_while_preserving_hair_back() {
+        assert_eq!(infer_part_role("face_overlay", None), PartRole::Face);
+        assert_eq!(infer_part_role("face_overlay_2", None), PartRole::Face);
+        assert_eq!(infer_part_role("clothes_back", None), PartRole::Clothes);
+        assert_eq!(infer_part_role("clothes_back_3", None), PartRole::Clothes);
+        assert_eq!(infer_part_role("hair_back", None), PartRole::HairBack);
+        assert_eq!(infer_part_role("hair_back_2", None), PartRole::HairBack);
+        assert_eq!(infer_part_role("hair_back_overlay", None), PartRole::HairBack);
+        assert_eq!(infer_part_role("hair_side_L_back_2", None), PartRole::HairSideL);
+        assert_eq!(infer_part_role("layer_back_7", None), PartRole::Other);
+    }
+
+    #[test]
+    fn art_mesh_for_part_islands_eliminates_cross_island_bridges() {
+        let (w, h) = (96usize, 96usize);
+        let mut mask = vec![0u8; w * h];
+        // Left hair curtain (x=10..26, y=20..80) and right curtain (x=70..86, y=20..80)
+        for y in 20..80 {
+            for x in 10..26 {
+                mask[y * w + x] = 255;
+            }
+            for x in 70..86 {
+                mask[y * w + x] = 255;
+            }
+        }
+        let l = Landmarks::new(
+            Point { x: 60.0, y: 36.0 },
+            Point { x: 36.0, y: 36.0 },
+            Point { x: 48.0, y: 50.0 },
+            Point { x: 48.0, y: 60.0 },
+            Point { x: 48.0, y: 12.0 },
+        );
+        let mesh = art_mesh_for_part_islands(&mask, w, h, 14, "hair_back", &l, None);
+        let vi = mesh.vertex_islands.as_ref().expect("vertex_islands set");
+        assert_eq!(vi.len(), mesh.vertices.len());
+        assert!(vi.contains(&0) && vi.contains(&1));
+        for tri in mesh.triangles.as_chunks::<3>().0 {
+            assert_eq!(vi[tri[0]], vi[tri[1]], "cross-island triangle detected");
+            assert_eq!(vi[tri[0]], vi[tri[2]], "cross-island triangle detected");
+        }
+    }
+
+    #[test]
+    fn skin_frame_context_matches_eval_skin_bases_across_full_envelope() {
+        let l = Landmarks::new(
+            Point { x: 624.0, y: 352.0 },
+            Point { x: 400.0, y: 368.0 },
+            Point { x: 516.0, y: 492.0 },
+            Point { x: 520.0, y: 560.0 },
+            Point { x: 502.0, y: 120.0 },
+        );
+        let pts = [
+            Point { x: 512.0, y: 180.0 },
+            Point { x: 340.0, y: 640.0 },
+            Point { x: 680.0, y: 820.0 },
+        ];
+        for pe in &crate::rig::seams::pose_envelope().poses {
+            let ctx = SkinFrameContext::new(&l, &pe.pose);
+            for &pt in &pts {
+                let a = eval_skin_bases(pt, &l, &pe.pose);
+                let b = ctx.eval_bases(pt);
+                assert!((a.head - b.head).length() < 1e-11, "{}", pe.name);
+                assert!((a.neck - b.neck).length() < 1e-11, "{}", pe.name);
+                assert!((a.torso - b.torso).length() < 1e-11, "{}", pe.name);
+                assert!((a.d_front - b.d_front).length() < 1e-11, "{}", pe.name);
+                assert!((a.d_side - b.d_side).length() < 1e-11, "{}", pe.name);
+                assert!((a.d_back - b.d_back).length() < 1e-11, "{}", pe.name);
+            }
+        }
+    }
+
+    #[test]
+    fn v03_skinning_parity_fixture_matches_rust_deform_mesh_vertex() {
+        let lm = Landmarks::new(
+            Point { x: 624.0, y: 352.0 },
+            Point { x: 400.0, y: 368.0 },
+            Point { x: 516.0, y: 492.0 },
+            Point { x: 520.0, y: 560.0 },
+            Point { x: 502.0, y: 120.0 },
+        );
+        let vertex_specs: [(&str, &str, [f64; 2], [f32; 6]); 9] = [
+            ("headRigid", "face", [512.0, 260.0], [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+            ("neckMid", "neck", [518.0, 610.0], [0.35, 0.45, 0.20, 0.0, 0.0, 0.0]),
+            ("neckBase", "neck", [518.0, 680.0], [0.05, 0.25, 0.70, 0.0, 0.0, 0.0]),
+            ("torsoRigid", "clothes", [512.0, 820.0], [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]),
+            ("collarBlend", "clothes", [518.0, 645.0], [0.08, 0.22, 0.70, 0.0, 0.0, 0.0]),
+            ("hairSeamShared", "hair_side_L", [670.0, 560.0], [0.30, 0.0, 0.70, 0.0, 0.45, 0.35]),
+            ("bangsTipFree", "hair_front", [512.0, 320.0], [1.0, 0.0, 0.0, 0.92, 0.0, 0.0]),
+            ("backHairTipFree", "hair_back", [720.0, 840.0], [0.15, 0.0, 0.85, 0.0, 0.0, 0.95]),
+            ("eyeIrisLocal", "eyeL_iris", [624.0, 352.0], [0.0, 0.0, 1.0, 0.0, 0.0, 1.0]),
+        ];
+        let pose_names = [
+            "rest",
+            "angleX=30",
+            "angleY=-30",
+            "angleZ=30",
+            "angleZ=-30",
+            "opp3:head++-/breath1",
+            "opp3:head+-+/breath1",
+            "same3:head--+/breath1",
+            "hairSign:+++",
+            "hairSign:+-+",
+            "headHairBody:head++/hair-",
+            "headHairBody:head--/hair+",
+        ];
+        let env = &crate::rig::seams::pose_envelope().poses;
+        let selected: Vec<&crate::rig::seams::EnvelopePose> = pose_names
+            .iter()
+            .map(|&name| env.iter().find(|p| p.name == name).expect(name))
+            .collect();
+
+        let mut cases = Vec::new();
+        for pe in &selected {
+            let mut outputs = Vec::new();
+            for &(label, part_id, pt, wts) in &vertex_specs {
+                let mesh = Mesh {
+                    vertices: vec![Point { x: pt[0], y: pt[1] }],
+                    triangles: Vec::new(),
+                    uv: vec![Point {
+                        x: pt[0] / 1024.0,
+                        y: pt[1] / 1024.0,
+                    }],
+                    skin_weights: Some(wts.to_vec()),
+                    vertex_islands: Some(vec![0]),
+                };
+                let got = deform_mesh_vertex(&mesh, 0, part_id, &lm, &pe.pose, pe.pose.shape.as_ref());
+                let batch = deform_mesh_vertices_batch(&mesh, part_id, &lm, &pe.pose, pe.pose.shape.as_ref());
+                assert!((got.x - batch[0].x).abs() < 1e-11 && (got.y - batch[0].y).abs() < 1e-11);
+                outputs.push(serde_json::json!({
+                    "label": label,
+                    "out": [got.x, got.y],
+                }));
+            }
+            cases.push(serde_json::json!({
+                "pose": pe.name,
+                "params": pe.pose,
+                "outputs": outputs,
+            }));
+        }
+
+        let doc = serde_json::json!({
+            "description": "v0.3 6-channel skinning Rust/TS parity: representative vertices with [wHead, wNeck, wTorso, wSwayFront, wSwaySide, wSwayBack] evaluated across 12 extreme envelope poses via core::deform_mesh_vertex (eyeL_iris must bypass skinWeights and use local facial deform).",
+            "width": 1024,
+            "height": 1024,
+            "landmarks": lm,
+            "vertices": vertex_specs.iter().map(|&(label, id, pt, wts)| serde_json::json!({
+                "label": label,
+                "partId": id,
+                "point": pt,
+                "skinWeights": wts,
+            })).collect::<Vec<_>>(),
+            "cases": cases,
+        });
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/skinning-parity.json");
+        let pretty = serde_json::to_string_pretty(&doc).unwrap() + "\n";
+        if std::env::var_os("FLAT2RIG_BLESS").is_some() {
+            std::fs::write(&path, &pretty).unwrap();
+        } else {
+            let expected: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(&path).expect("skinning-parity.json present"),
+            )
+            .unwrap();
+            let fc = expected["cases"].as_array().unwrap();
+            assert_eq!(fc.len(), cases.len());
+            for (ec, gc) in fc.iter().zip(&cases) {
+                assert_eq!(ec["pose"], gc["pose"]);
+                let eo = ec["outputs"].as_array().unwrap();
+                let go = gc["outputs"].as_array().unwrap();
+                assert_eq!(eo.len(), go.len());
+                for (a, b) in eo.iter().zip(go) {
+                    assert_eq!(a["label"], b["label"]);
+                    let ax = a["out"][0].as_f64().unwrap();
+                    let ay = a["out"][1].as_f64().unwrap();
+                    let bx = b["out"][0].as_f64().unwrap();
+                    let by = b["out"][1].as_f64().unwrap();
+                    assert!((ax - bx).abs() < 1e-9 && (ay - by).abs() < 1e-9, "drift on {}", a["label"]);
+                }
+            }
         }
     }
 }

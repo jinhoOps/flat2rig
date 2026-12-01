@@ -22,8 +22,8 @@
 //! `holes`) is the authoritative seam-opening test and is reported next to this raster count.
 
 use crate::core::{
-    art_mesh_for_part, deform, effective_part_mask, infer_part_role, Landmarks, Mesh, PartRole,
-    Point, Pose,
+    art_mesh_for_part, deform_mesh_vertices_batch, effective_part_mask, infer_part_role, Landmarks,
+    Mesh, PartRole, Point, Pose,
 };
 use crate::rig::seams::{outside_distance, EnvelopePose};
 use serde::Serialize;
@@ -150,7 +150,10 @@ pub fn default_clip_targets(ids: &[String], fill: &[Vec<u8>]) -> Vec<Option<usiz
                 None
             };
             let target = target.or_else(|| {
-                (face_has_fill && (id == "face_detail" || id.starts_with("mouth")))
+                (face_has_fill
+                    && (id == "face_detail"
+                        || id.starts_with("face_overlay")
+                        || id.starts_with("mouth")))
                     .then_some(face)
                     .flatten()
             });
@@ -196,8 +199,24 @@ pub fn compute_exposure_map(
         .enumerate()
         .map(|(p, id)| art_mesh_for_part(&effs[p], w, h, MESH_DENSITY, id, lm))
         .collect();
-    compute_exposure_map_with(ids, visible, fill, &meshes, w, h, poses, |p, id, pose| {
-        deform(p, id, lm, pose)
+    compute_exposure_map_with_meshes(ids, visible, fill, &meshes, lm, w, h, poses)
+}
+
+/// Exposure map with caller-provided (potentially Auto-Glue skinned) ArtMeshes, posing vertices via
+/// `core::deform_mesh_vertices_batch`.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_exposure_map_with_meshes(
+    ids: &[String],
+    visible: &[Vec<u8>],
+    fill: &[Vec<u8>],
+    meshes: &[Mesh],
+    lm: &Landmarks,
+    w: usize,
+    h: usize,
+    poses: &[EnvelopePose],
+) -> ExposureMap {
+    compute_exposure_map_impl(ids, visible, fill, meshes, w, h, poses, |mesh, id, pose| {
+        deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
     })
 }
 
@@ -207,7 +226,7 @@ pub(crate) struct PoseRaster {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raster_pose<D>(
+pub(crate) fn raster_pose_indexed<F>(
     ids: &[String],
     eff: &[Vec<u8>],
     meshes: &[Mesh],
@@ -215,10 +234,10 @@ pub(crate) fn raster_pose<D>(
     w: usize,
     h: usize,
     pose: &Pose,
-    deform_fn: &D,
+    deform_mesh_fn: &F,
 ) -> PoseRaster
 where
-    D: Fn(Point, &str, &Pose) -> Point,
+    F: Fn(&Mesh, &str, &Pose) -> Vec<Point>,
 {
     let n = w * h;
     let mut top_layer = vec![-1i16; n];
@@ -232,11 +251,7 @@ where
         if mesh.triangles.is_empty() {
             continue;
         }
-        let posed: Vec<Point> = mesh
-            .vertices
-            .iter()
-            .map(|&v| deform_fn(v, id.as_str(), pose))
-            .collect();
+        let posed = deform_mesh_fn(mesh, id.as_str(), pose);
         let alpha = &eff[p];
         let clip_cov = clip[p].map(|t| std::mem::take(&mut cov[t]));
         for tri in mesh.triangles.as_chunks::<3>().0 {
@@ -295,6 +310,28 @@ where
         top_layer,
         top_src,
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn raster_pose<D>(
+    ids: &[String],
+    eff: &[Vec<u8>],
+    meshes: &[Mesh],
+    clip: &[Option<usize>],
+    w: usize,
+    h: usize,
+    pose: &Pose,
+    deform_fn: &D,
+) -> PoseRaster
+where
+    D: Fn(Point, &str, &Pose) -> Point,
+{
+    raster_pose_indexed(ids, eff, meshes, clip, w, h, pose, &|mesh, id, p| {
+        mesh.vertices
+            .iter()
+            .map(|&v| deform_fn(v, id, p))
+            .collect()
+    })
 }
 
 /// Uncovered pixels whose 4-connected uncovered component does not reach the canvas border.
@@ -380,6 +417,28 @@ pub fn compute_exposure_map_with<D>(
 where
     D: Fn(Point, &str, &Pose) -> Point,
 {
+    compute_exposure_map_impl(ids, visible, fill, meshes, w, h, poses, |mesh, id, pose| {
+        mesh.vertices
+            .iter()
+            .map(|&v| deform_fn(v, id, pose))
+            .collect()
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_exposure_map_impl<F>(
+    ids: &[String],
+    visible: &[Vec<u8>],
+    fill: &[Vec<u8>],
+    meshes: &[Mesh],
+    w: usize,
+    h: usize,
+    poses: &[EnvelopePose],
+    deform_mesh_fn: F,
+) -> ExposureMap
+where
+    F: Fn(&Mesh, &str, &Pose) -> Vec<Point>,
+{
     let n = w * h;
     let layers = ids.len();
     let eff: Vec<Vec<u8>> = (0..layers)
@@ -423,7 +482,7 @@ where
         .collect();
 
     // Rest pass (not counted in frequency): baseline gaps, uncovered foreground, rest exposures.
-    let rest = raster_pose(ids, &eff, meshes, &clip, w, h, &Pose::default(), &deform_fn);
+    let rest = raster_pose_indexed(ids, &eff, meshes, &clip, w, h, &Pose::default(), &deform_mesh_fn);
     let rest_cov: Vec<bool> = rest.top_layer.iter().map(|&t| t >= 0).collect();
     let rest_enclosed = enclosed_mask(&rest_cov, w, h);
     let fg_any: Vec<bool> = (0..n).map(|i| eff.iter().any(|m| m[i] > OPAQUE)).collect();
@@ -445,7 +504,7 @@ where
     let mut hole_counts = vec![0u16; n];
     let mut hits: Vec<u64> = Vec::new();
     for pe in poses {
-        let r = raster_pose(ids, &eff, meshes, &clip, w, h, &pe.pose, &deform_fn);
+        let r = raster_pose_indexed(ids, &eff, meshes, &clip, w, h, &pe.pose, &deform_mesh_fn);
         hits.clear();
         let covered: Vec<bool> = r.top_layer.iter().map(|&t| t >= 0).collect();
         for (&t, &src) in r.top_layer.iter().zip(&r.top_src) {
@@ -629,6 +688,8 @@ mod tests {
             ],
             triangles: vec![0, 1, 2, 0, 2, 3],
             uv: Vec::new(),
+            skin_weights: None,
+            vertex_islands: None,
         }
     }
 
@@ -807,5 +868,15 @@ mod tests {
             .collect();
         let fill = vec![vec![255u8; n]; 4];
         assert_eq!(default_clip_targets(&ids, &fill), vec![None, Some(0), None, None]);
+
+        let ids_overlay: Vec<String> = ["face", "face_overlay", "face_overlay_2"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let fill_face = vec![vec![255u8; n], vec![0u8; n], vec![0u8; n]];
+        assert_eq!(
+            default_clip_targets(&ids_overlay, &fill_face),
+            vec![None, Some(0), Some(0)]
+        );
     }
 }

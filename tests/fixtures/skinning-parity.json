@@ -1,0 +1,1279 @@
+{
+  "cases": [
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            512.0,
+            259.99999999999994
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            517.9999922811985,
+            609.9999909102917
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            517.9999942108989,
+            679.9999924004078
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            512.0,
+            820.0
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            517.9999922811985,
+            644.999990388751
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            670.0,
+            560.0
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            512.0,
+            320.0
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            720.0000214576721,
+            840.0000250339508
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            624.0,
+            352.0
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 0.0,
+        "angleY": 0.0,
+        "angleZ": 0.0,
+        "bodyAngleX": 0.0,
+        "bodyAngleY": 0.0,
+        "bodyAngleZ": 0.0,
+        "breath": 0.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "rest"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            541.197461928934,
+            257.9144670050761
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            534.0130058143773,
+            608.8562042293503
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            520.9011961334062,
+            679.7927636916573
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            512.0,
+            820.0
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            522.4396533464075,
+            644.6828717412361
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            677.5136297401892,
+            559.463312161415
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            543.4360406091371,
+            317.75456852791876
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            722.1698438789185,
+            839.8450377181475
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            656.9284263959391,
+            349.6479695431472
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 30.0,
+        "angleY": 0.0,
+        "angleZ": 0.0,
+        "bodyAngleX": 0.0,
+        "bodyAngleY": 0.0,
+        "bodyAngleZ": 0.0,
+        "breath": 0.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "angleX=30"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            510.30653807106603,
+            236.29153299492384
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            516.8502191370864,
+            593.9031668927223
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            517.7657409826611,
+            676.7204472050787
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            512.0,
+            820.0
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            517.6625294861914,
+            640.2755112586506
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            669.4919614011321,
+            552.8874596158503
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            510.30653807106603,
+            296.29153299492384
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            719.7460021582382,
+            836.443754841876
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            622.306538071066,
+            328.29153299492384
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 0.0,
+        "angleY": -30.0,
+        "angleZ": 0.0,
+        "bodyAngleX": 0.0,
+        "bodyAngleY": 0.0,
+        "bodyAngleZ": 0.0,
+        "breath": 0.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "angleY=-30"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            662.0,
+            300.19237886466834
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            502.2313117000455,
+            608.5043128761262
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            510.6303652969525,
+            679.2500624354875
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            512.0,
+            820.0
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            510.3966626545464,
+            644.1623253767261
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            663.6496038870404,
+            583.7000009417534
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            632.0,
+            352.1539030917347
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            694.820013055183,
+            849.9730923891913
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            712.994845223857,
+            435.8667160128367
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 0.0,
+        "angleY": 0.0,
+        "angleZ": 30.0,
+        "bodyAngleX": 0.0,
+        "bodyAngleY": 0.0,
+        "bodyAngleZ": 0.0,
+        "breath": 0.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "angleZ=30"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            362.0,
+            300.19237886466834
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            532.9671145727843,
+            604.8160165313975
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            525.2580608893721,
+            678.5186776558664
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            512.0,
+            820.0
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            525.4102551063929,
+            643.1025423801252
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            663.6496038870404,
+            536.2999990582466
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            392.0,
+            352.1539030917347
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            736.8200147241131,
+            818.7730911494147
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            504.99484522385717,
+            323.8667160128367
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 0.0,
+        "angleY": 0.0,
+        "angleZ": -30.0,
+        "bodyAngleX": 0.0,
+        "bodyAngleY": 0.0,
+        "bodyAngleZ": 0.0,
+        "breath": 0.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "angleZ=-30"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            448.64676695704213,
+            279.69351749031466
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            581.5409599433074,
+            606.2848713614536
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            551.4564134157213,
+            674.7421740032532
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            527.7310909025423,
+            815.17194297065
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            556.6508095810844,
+            639.1356627411783
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            707.1369385933747,
+            540.326606298918
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            477.16738218301936,
+            333.891243269763
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            755.6137175406863,
+            833.6259471327719
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            592.9103136604148,
+            313.15705188753816
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 30.0,
+        "angleY": 30.0,
+        "angleZ": -30.0,
+        "bodyAngleX": -10.0,
+        "bodyAngleY": -10.0,
+        "bodyAngleZ": 10.0,
+        "breath": 1.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "opp3:head++-/breath1"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            624.7385774454995,
+            279.762698151732
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            481.28626222931825,
+            599.4627337436815
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            480.5017274490921,
+            677.6798427587331
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            488.6703323345377,
+            820.8918936121966
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            477.84220055532813,
+            641.9033590616107
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            627.0252150729091,
+            569.66326179146
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            601.8604391788936,
+            334.7086301332507
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            677.0572464093906,
+            833.8887745519327
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            691.9420629371311,
+            412.30930660806075
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 30.0,
+        "angleY": -30.0,
+        "angleZ": 30.0,
+        "bodyAngleX": -10.0,
+        "bodyAngleY": 10.0,
+        "bodyAngleZ": -10.0,
+        "breath": 1.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "opp3:head+-+/breath1"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            696.7753806039409,
+            260.84682087022315
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            521.1362119608114,
+            577.8216417775028
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            531.1883090500744,
+            668.3286715397805
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            527.7310909025423,
+            815.17194297065
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            533.1735734633781,
+            630.2601118218188
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            690.9848299389014,
+            575.952996304923
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            661.5978794929882,
+            310.3151725923418
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            707.9407189683518,
+            855.8064189113193
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            735.6941120032911,
+            401.2521909542294
+          ]
+        }
+      ],
+      "params": {
+        "angleX": -30.0,
+        "angleY": -30.0,
+        "angleZ": 30.0,
+        "bodyAngleX": -10.0,
+        "bodyAngleY": -10.0,
+        "bodyAngleZ": 10.0,
+        "breath": 1.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 0.0,
+        "hairBack": 0.0,
+        "hairSide": 0.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "same3:head--+/breath1"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            512.0,
+            259.99999999999994
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            517.9999922811985,
+            609.9999909102917
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            517.9999942108989,
+            679.9999924004078
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            512.0,
+            820.0
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            517.9999922811985,
+            644.999990388751
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            689.387054640817,
+            560.0
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            519.3600001335144,
+            320.0
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            752.7514251351676,
+            840.0000250339508
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            624.0,
+            352.0
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 0.0,
+        "angleY": 0.0,
+        "angleZ": 0.0,
+        "bodyAngleX": 0.0,
+        "bodyAngleY": 0.0,
+        "bodyAngleZ": 0.0,
+        "breath": 0.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 1.0,
+        "hairBack": 1.0,
+        "hairSide": 1.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "hairSign:+++"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            512.0,
+            259.99999999999994
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            517.9999922811985,
+            609.9999909102917
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            517.9999942108989,
+            679.9999924004078
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            512.0,
+            820.0
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            517.9999922811985,
+            644.999990388751
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            677.0683066490643,
+            560.0
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            519.3600001335144,
+            320.0
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            752.7514251351676,
+            840.0000250339508
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            624.0,
+            352.0
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 0.0,
+        "angleY": 0.0,
+        "angleZ": 0.0,
+        "bodyAngleX": 0.0,
+        "bodyAngleY": 0.0,
+        "bodyAngleZ": 0.0,
+        "breath": 0.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 1.0,
+        "hairBack": 1.0,
+        "hairSide": -1.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "hairSign:+-+"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            606.8882797228507,
+            308.8637349561209
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            472.54686919943856,
+            621.9334270856298
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            479.0850655774167,
+            676.8582321118483
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            488.26970916973767,
+            815.801493658193
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            475.44730240571175,
+            642.9437678569005
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            602.5709234082932,
+            564.1254373535103
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            576.6672996495697,
+            361.3136934626537
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            643.3572354469669,
+            821.2253905124632
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            674.3152081596736,
+            444.2494552209034
+          ]
+        }
+      ],
+      "params": {
+        "angleX": 30.0,
+        "angleY": 30.0,
+        "angleZ": 30.0,
+        "bodyAngleX": -10.0,
+        "bodyAngleY": -10.0,
+        "bodyAngleZ": -10.0,
+        "breath": 1.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": -1.0,
+        "hairBack": -1.0,
+        "hairSide": -1.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "headHairBody:head++/hair-"
+    },
+    {
+      "outputs": [
+        {
+          "label": "headRigid",
+          "out": [
+            397.91361985761876,
+            284.9826834367939
+          ]
+        },
+        {
+          "label": "neckMid",
+          "out": [
+            552.7714858053134,
+            599.5127877677013
+          ]
+        },
+        {
+          "label": "neckBase",
+          "out": [
+            555.042041074213,
+            678.2995818373275
+          ]
+        },
+        {
+          "label": "torsoRigid",
+          "out": [
+            535.3296676654624,
+            820.8918936121966
+          ]
+        },
+        {
+          "label": "collarBlend",
+          "out": [
+            557.5349135572517,
+            642.5081783083597
+          ]
+        },
+        {
+          "label": "hairSeamShared",
+          "out": [
+            719.9949654025833,
+            539.7749088410293
+          ]
+        },
+        {
+          "label": "bangsTipFree",
+          "out": [
+            426.908609418436,
+            337.39035727460237
+          ]
+        },
+        {
+          "label": "backHairTipFree",
+          "out": [
+            784.7765367998743,
+            821.6647542182429
+          ]
+        },
+        {
+          "label": "eyeIrisLocal",
+          "out": [
+            534.9372404380484,
+            321.63612542675116
+          ]
+        }
+      ],
+      "params": {
+        "angleX": -30.0,
+        "angleY": -30.0,
+        "angleZ": -30.0,
+        "bodyAngleX": 10.0,
+        "bodyAngleY": 10.0,
+        "bodyAngleZ": 10.0,
+        "breath": 1.0,
+        "browLForm": 0.0,
+        "browLY": 0.0,
+        "browRForm": 0.0,
+        "browRY": 0.0,
+        "eyeBallX": 0.0,
+        "eyeBallY": 0.0,
+        "eyeL": 1.0,
+        "eyeLSmile": 0.0,
+        "eyeR": 1.0,
+        "eyeRSmile": 0.0,
+        "hair": 1.0,
+        "hairBack": 1.0,
+        "hairSide": 1.0,
+        "mouth": 0.0,
+        "mouthForm": 0.0
+      },
+      "pose": "headHairBody:head--/hair+"
+    }
+  ],
+  "description": "v0.3 6-channel skinning Rust/TS parity: representative vertices with [wHead, wNeck, wTorso, wSwayFront, wSwaySide, wSwayBack] evaluated across 12 extreme envelope poses via core::deform_mesh_vertex (eyeL_iris must bypass skinWeights and use local facial deform).",
+  "height": 1024,
+  "landmarks": {
+    "chin": {
+      "x": 520.0,
+      "y": 560.0
+    },
+    "crown": {
+      "x": 502.0,
+      "y": 120.0
+    },
+    "eyeL": {
+      "x": 624.0,
+      "y": 352.0
+    },
+    "eyeR": {
+      "x": 400.0,
+      "y": 368.0
+    },
+    "mouth": {
+      "x": 516.0,
+      "y": 492.0
+    }
+  },
+  "vertices": [
+    {
+      "label": "headRigid",
+      "partId": "face",
+      "point": [
+        512.0,
+        260.0
+      ],
+      "skinWeights": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "neckMid",
+      "partId": "neck",
+      "point": [
+        518.0,
+        610.0
+      ],
+      "skinWeights": [
+        0.3499999940395355,
+        0.44999998807907104,
+        0.20000000298023224,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "neckBase",
+      "partId": "neck",
+      "point": [
+        518.0,
+        680.0
+      ],
+      "skinWeights": [
+        0.05000000074505806,
+        0.25,
+        0.699999988079071,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "torsoRigid",
+      "partId": "clothes",
+      "point": [
+        512.0,
+        820.0
+      ],
+      "skinWeights": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "collarBlend",
+      "partId": "clothes",
+      "point": [
+        518.0,
+        645.0
+      ],
+      "skinWeights": [
+        0.07999999821186066,
+        0.2199999988079071,
+        0.699999988079071,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "hairSeamShared",
+      "partId": "hair_side_L",
+      "point": [
+        670.0,
+        560.0
+      ],
+      "skinWeights": [
+        0.30000001192092896,
+        0.0,
+        0.699999988079071,
+        0.0,
+        0.44999998807907104,
+        0.3499999940395355
+      ]
+    },
+    {
+      "label": "bangsTipFree",
+      "partId": "hair_front",
+      "point": [
+        512.0,
+        320.0
+      ],
+      "skinWeights": [
+        1.0,
+        0.0,
+        0.0,
+        0.9200000166893005,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "backHairTipFree",
+      "partId": "hair_back",
+      "point": [
+        720.0,
+        840.0
+      ],
+      "skinWeights": [
+        0.15000000596046448,
+        0.0,
+        0.8500000238418579,
+        0.0,
+        0.0,
+        0.949999988079071
+      ]
+    },
+    {
+      "label": "eyeIrisLocal",
+      "partId": "eyeL_iris",
+      "point": [
+        624.0,
+        352.0
+      ],
+      "skinWeights": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "width": 1024
+}
