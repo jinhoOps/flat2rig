@@ -22,6 +22,7 @@ import {
   updateExpressionPreset,
 } from "../rig/state";
 import type { ThumbnailSpec } from "../rig/thumbnails";
+import { missingExpressionParts } from "../workspace/workflow";
 import { useThumbnailCache } from "./useThumbnailCache";
 
 interface Props {
@@ -61,17 +62,10 @@ export default function ExpressionPanel({
     project.expressions.find((e) => e.id === project.activeExpressionId) ??
     project.expressions[0];
 
-  const missingCriticalParts = useMemo(() => {
-    const needed = [
-      { id: "eyeL_white", label: "왼눈 흰자/눈매" },
-      { id: "eyeR_white", label: "오른눈 흰자/눈매" },
-      { id: "mouth_upper", label: "윗입술" },
-    ];
-    return needed.filter((item) => {
-      const p = project.parts.find((t) => t.id === item.id);
-      return !p || p.status === "missing" || !p.visible;
-    });
-  }, [project.parts]);
+  const missingCriticalParts = useMemo(
+    () => missingExpressionParts(project.parts),
+    [project.parts],
+  );
 
   const specs = useMemo<ThumbnailSpec[]>(
     () =>
@@ -130,7 +124,7 @@ export default function ExpressionPanel({
     <>
       {missingCriticalParts.length > 0 && (
         <section>
-          <div className="analysis-banner status-no-face">
+          <div className="analysis-banner status-no-face with-icon">
             <AlertCircle size={15} />
             <div>
               <strong>누락·숨김 파츠 확인 필요</strong>
@@ -259,6 +253,8 @@ export default function ExpressionPanel({
           </div>
         </div>
 
+        <details className="ux-more">
+        <summary>이름 변경 · 복제 · 기본 자세</summary>
         {renamingId === activeExp.id ? (
           <div className="rig-inline-form">
             <input
@@ -330,26 +326,6 @@ export default function ExpressionPanel({
           </button>
         </div>
 
-        <div className="rig-save-box">
-          <label className="field-label" htmlFor="new-expr-name">
-            현재 눈·입·포즈 상태로 새 표정 저장
-          </label>
-          <div className="rig-inline-form">
-            <input
-              id="new-expr-name"
-              type="text"
-              placeholder="새 표정 이름 (예: 반짝 웃음)"
-              value={newName}
-              disabled={busy}
-              onChange={(e) => setNewName(e.target.value)}
-            />
-            <button className="primary" disabled={busy} onClick={handleSaveCustom}>
-              <Plus size={14} />
-              저장
-            </button>
-          </div>
-        </div>
-
         <div className="two-buttons compact" style={{ marginTop: 10 }}>
           <button disabled={busy} onClick={onResetPoseToNeutral}>
             <RotateCcw size={13} />
@@ -368,6 +344,28 @@ export default function ExpressionPanel({
             기본 자세로 저장
           </button>
         </div>
+        </details>
+
+        <div className="rig-save-box">
+          <label className="field-label" htmlFor="new-expr-name">
+            현재 눈·입·포즈 상태로 새 표정 저장
+          </label>
+          <div className="rig-inline-form">
+            <input
+              id="new-expr-name"
+              type="text"
+              placeholder="새 표정 이름 (예: 반짝 웃음)"
+              value={newName}
+              disabled={busy}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+            <button disabled={busy} onClick={handleSaveCustom}>
+              <Plus size={14} />
+              저장
+            </button>
+          </div>
+        </div>
+
       </section>
     </>
   );

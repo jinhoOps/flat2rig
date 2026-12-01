@@ -13,6 +13,8 @@ export interface StatusBarProps {
   error: string;
   busy: string;
   progress: CombinedProgress;
+  /** Where images are processed ("로컬 처리" / "브라우저 미리보기"). */
+  place: string;
   onFit: () => void;
 }
 
@@ -33,15 +35,15 @@ export default function StatusBar(props: StatusBarProps) {
             메쉬 계산 중
           </>
         ) : width ? (
-          `${props.vertices} VERTICES`
+          `정점 ${props.vertices.toLocaleString("ko-KR")}`
         ) : (
-          "READY"
+          "대기"
         )}
       </span>
-      <span className={`sb-msg${error ? " error-text" : ""}`}>
+      <span className={`sb-msg${error ? " error-text" : ""}`} title={error || message || undefined}>
         {error ? <X size={12} /> : <CheckCircle2 size={12} />}
         <span role={error ? "alert" : "status"}>
-          {error || message || "PNG 또는 JPG 이미지를 불러오세요."}
+          {error || message || "레이어 PSD를 열어 시작하세요."}
         </span>
       </span>
       {busy && (
@@ -55,6 +57,10 @@ export default function StatusBar(props: StatusBarProps) {
           />
         </span>
       )}
+      <span className="sb-cell sb-place local-status" title="이미지는 이 기기에서 처리됩니다">
+        <i />
+        {props.place}
+      </span>
     </footer>
   );
 }

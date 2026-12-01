@@ -3,10 +3,9 @@ import {
   Box,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Eye,
   EyeOff,
-  FolderOpen,
-  ImagePlus,
   Layers,
   Lock,
   Plus,
@@ -77,8 +76,8 @@ export interface LayersPanelProps {
   onSelectThumb: (row: LayerRow, kind: LayerThumbKind) => void;
   onToggleVisible: (id: string) => void;
   onToggleGroup: (group: string) => void;
-  onOpenImage: () => void;
-  onOpenProject: () => void;
+  /** Selects the next part nobody has decided on yet; absent when all are decided. */
+  onNextUnreviewed?: () => void;
   onAddPart: () => void;
   onAddDynamic: (kind: DynamicLayerKind) => void;
 }
@@ -137,9 +136,9 @@ export default function LayersPanel(props: LayersPanelProps) {
       </div>
       <div className="lp-colhead" aria-hidden="true">
         <span>표시</span>
-        <span>텍스처</span>
-        <span>가시</span>
-        <span>숨은</span>
+        <span>그림</span>
+        <span>보임</span>
+        <span>숨음</span>
         <span>이름</span>
       </div>
       <div className="lp-list" role="list">
@@ -174,7 +173,7 @@ export default function LayersPanel(props: LayersPanelProps) {
                   disabled
                     ? `${label} 없음`
                     : kind === "fill"
-                      ? `${label} — 클릭: 편집 대상을 숨은 영역으로 (붓질 연결은 T11b)`
+                      ? `${label} — 클릭: 편집 대상을 숨은 영역으로`
                       : kind === "mask"
                         ? `${label} — 클릭: 편집 대상을 가시 영역으로`
                         : label
@@ -202,7 +201,7 @@ export default function LayersPanel(props: LayersPanelProps) {
                       disabled={busy}
                       onClick={() => props.onToggleGroup(row.group)}
                     >
-                      {g.any ? <Eye size={13} /> : <EyeOff size={13} />}
+                      {g.any ? <Eye size={15} /> : <EyeOff size={15} />}
                     </button>
                     <span className="lp-group-name">{row.group}</span>
                     <span className="lp-group-count">{g.count}</span>
@@ -224,7 +223,7 @@ export default function LayersPanel(props: LayersPanelProps) {
                     disabled={busy}
                     onClick={() => props.onToggleVisible(p.id)}
                   >
-                    {p.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                    {p.visible ? <Eye size={15} /> : <EyeOff size={15} />}
                   </button>
                   {thumb(
                     "texture",
@@ -333,15 +332,15 @@ export default function LayersPanel(props: LayersPanelProps) {
           <div className="progress-track">
             <div style={{ width: `${total ? (approved / total) * 100 : 0}%` }} />
           </div>
+          {props.onNextUnreviewed && (
+            <button type="button" className="lp-next" disabled={busy} onClick={props.onNextUnreviewed}>
+              다음 미확인
+              <ChevronRight size={13} />
+            </button>
+          )}
         </div>
-        <p className="lp-note">좌우(L/R)는 캐릭터 기준입니다. 화면 오른쪽 = 캐릭터 왼쪽(L).</p>
+        <p className="lp-note">좌우는 캐릭터 기준 (화면 오른쪽 = L)</p>
         <div className="lp-actions">
-          <button type="button" className="icon-button" aria-label="이미지 열기" title="이미지 열기" disabled={busy} onClick={props.onOpenImage}>
-            <ImagePlus size={15} />
-          </button>
-          <button type="button" className="icon-button" aria-label="프로젝트 열기" title="프로젝트 열기" disabled={busy} onClick={props.onOpenProject}>
-            <FolderOpen size={15} />
-          </button>
           <div className="lp-add" ref={addRef}>
             <button
               type="button"

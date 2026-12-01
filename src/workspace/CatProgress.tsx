@@ -53,6 +53,11 @@ function CatStrip({ still }: { still: boolean }) {
   );
 }
 
+/** One still frame, for a finished job. */
+export function CatStill() {
+  return <CatStrip still />;
+}
+
 export interface CatProgressProps {
   /** What is running (also the accessible name). */
   label: string;

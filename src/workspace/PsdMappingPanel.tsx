@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -31,6 +32,7 @@ import {
 } from "../seethrough";
 import { describeDynamicPart, PARENT_PART_DEFS, PART_DEFS } from "../types";
 import type { PsdSession } from "../layerProject";
+import { groupTargets } from "./workflow";
 
 /**
  * B1 mapping screen: PSD layer tree (left, T11a layer-panel rows) → flat2rig parts (right).
@@ -271,11 +273,15 @@ export default function PsdMappingPanel({
       onClick={(e) => e.stopPropagation()}
     >
       <option value="">{placeholder}</option>
-      {value && !options.includes(value) && <option value={value}>{value} · {targetLabel(value)}</option>}
-      {options.map((id) => (
-        <option key={id} value={id}>
-          {id.includes("{S}") ? id.replace("{S}", "L/R") : id} · {targetLabel(id)}
-        </option>
+      {value && !options.includes(value) && <option value={value}>{targetLabel(value)} · {value}</option>}
+      {groupTargets(options).map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.ids.map((id) => (
+            <option key={id} value={id}>
+              {targetLabel(id)} · {id.includes("{S}") ? id.replace("{S}", "L/R") : id}
+            </option>
+          ))}
+        </optgroup>
       ))}
     </select>
   );
@@ -326,10 +332,10 @@ export default function PsdMappingPanel({
         </div>
       </header>
       {psd.seeThrough && (
-        <div className="pm-seethrough-banner" role="region" aria-label="See-through PSD 안내 및 보정">
+        <div className={`pm-seethrough-banner${session.applySeeThroughOrderFix ? " is-fixed" : ""}`} role="region" aria-label="See-through PSD 안내 및 보정">
           <div className="pm-seethrough-top">
             <span className="pm-seethrough-title">
-              <AlertTriangle size={13} />
+              {session.applySeeThroughOrderFix ? <CheckCircle2 size={14} /> : <AlertTriangle size={13} />}
               <strong>
                 {session.applySeeThroughOrderFix
                   ? "See-through PSD 감지됨 — 깊이 순서 보정 적용됨 (원본 순서로 되돌리기)"
@@ -363,14 +369,15 @@ export default function PsdMappingPanel({
           ) : (
             <p className="pm-seethrough-ok">깊이 순서 역전 없음 · {SEE_THROUGH_LICENSE_NOTE}</p>
           )}
-          <div className="pm-seethrough-limits">
+          <details className="ux-more pm-seethrough-limits">
+            <summary>See-through 결과의 알려진 한계 {SEE_THROUGH_LIMITATIONS.length}가지</summary>
             {SEE_THROUGH_LIMITATIONS.map((lim) => (
               <span key={lim.id} title={lim.detail}>
                 <strong>{lim.title}</strong>: {lim.detail}
               </span>
             ))}
             {seeThroughOrder?.changed && <span className="pm-seethrough-license">{SEE_THROUGH_LICENSE_NOTE}</span>}
-          </div>
+          </details>
         </div>
       )}
       <div className="pm-body">
@@ -525,8 +532,8 @@ export default function PsdMappingPanel({
             {parts.map((p) => (
               <li key={p.id} data-part-id={p.id}>
                 <i className="lp-color" style={{ background: targetColor(p.id) }} />
-                <span className="pm-part-id">{p.id}</span>
                 <span className="pm-part-name">{targetLabel(p.id)}</span>
+                <span className="pm-part-id">{p.id}</span>
                 {reorderedPartIds.has(p.id) && (
                   <em className={`pm-badge ${session.applySeeThroughOrderFix ? "is-fixed" : "is-warn"}`}>
                     {session.applySeeThroughOrderFix ? "순서 보정" : "순서 역전"}
@@ -541,8 +548,8 @@ export default function PsdMappingPanel({
             {missing.map((id) => (
               <li key={id} className="is-missing" data-part-id={id}>
                 <i className="lp-color" style={{ background: targetColor(id) }} />
-                <span className="pm-part-id">{id}</span>
                 <span className="pm-part-name">{targetLabel(id)}</span>
+                <span className="pm-part-id">{id}</span>
                 <small className="pm-none">없음</small>
               </li>
             ))}

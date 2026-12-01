@@ -23,6 +23,7 @@
   --line-glass: rgba(255, 255, 255, 0.1);
   --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.03);
   --rim-crystal: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --rim-control: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --shadow-hud: 0 8px 24px rgba(0, 0, 0, 0.35);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.55);
   --ink-primary: #e7e8eb;
@@ -100,11 +101,13 @@
   --ws-line: var(--line-subtle);
   --ws-hover: rgba(var(--shade-rgb), 0.07);
   --ws-active: var(--accent-tint);
-  --ws-dock-w: 316px;
+  --ws-surface: var(--surface);
+  --ws-well: rgba(var(--shade-rgb), 0.05);
+  --ws-dock-w: 324px;
   --ws-rail-w: 40px;
   --ws-toolbox-w: 46px;
   display: grid;
-  grid-template-rows: 38px 40px minmax(0, 1fr) 26px;
+  grid-template-rows: 44px 40px minmax(0, 1fr) 30px;
   height: 100dvh;
   min-height: 560px;
   overflow: hidden;
@@ -623,27 +626,6 @@
 .ws-props .inspector-scroll section {
   padding: 14px 14px;
 }
-.ws-steps.editor-tabs {
-  height: 34px;
-  flex-shrink: 0;
-  padding: 0 4px;
-  background: var(--ws-chrome-2);
-  border-bottom: 1px solid var(--ws-line);
-  box-shadow: none;
-}
-.ws-steps.editor-tabs > div {
-  gap: 0;
-  width: 100%;
-}
-.ws-steps.editor-tabs button {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0 2px;
-  gap: 4px;
-  font-size: 12px;
-  height: 100%;
-}
-
 /* ---------- layers panel ---------- */
 .lp {
   flex: 1;
@@ -1194,9 +1176,9 @@
   .ws-app {
     --ws-dock-w: 288px;
   }
-  .ws-actions .local-status,
   .ws-title .version,
-  .ws-doctabs .stage-tag {
+  .ws-doctab-mode,
+  .sb-place {
     display: none;
   }
   .ws-actions .ws-btn-text {
@@ -1981,4 +1963,708 @@
 }
 .ew-export-btn:hover:not(:disabled) {
   border-color: var(--accent);
+}
+
+/* ==========================================================================
+   UX pass: one task per screen, one primary action per step, grouped controls.
+   See DESIGN.md section 8.
+   ========================================================================== */
+
+/* ---------- bars: the old 64px / 36px heights overflowed the grid rows ---------- */
+.ws-titlebar.topbar {
+  height: auto;
+  padding: 0 10px 0 6px;
+}
+.ws-status.editor-status {
+  height: auto;
+  gap: 0;
+  padding: 0 6px;
+  justify-content: flex-start;
+  font-size: 12px;
+}
+.ws-status.editor-status > span,
+.ws-status.editor-status > span:first-child,
+.ws-status.editor-status > span:last-child {
+  flex: 0 0 auto;
+  font: inherit;
+}
+.ws-status.editor-status > .sb-msg {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ws-status .sb-msg > span {
+  white-space: nowrap;
+  font-family: var(--font-sans);
+}
+.sb-zoom {
+  font-size: 12px;
+}
+.sb-place.local-status {
+  border: 0;
+  border-left: 1px solid var(--ws-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---------- focus mode: start screen and PSD mapping ---------- */
+.ws-app.is-focus {
+  grid-template-rows: 44px minmax(0, 1fr) 30px;
+}
+.ws-app.is-focus .ws-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.welcome-alt {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.welcome-alt > button {
+  min-height: 40px;
+  padding: 8px 14px;
+}
+.welcome .primary.large {
+  min-height: 52px;
+  min-width: 260px;
+  font-size: 16px;
+}
+.welcome .welcome-experimental {
+  margin-top: 26px;
+}
+
+/* ---------- document row + step navigation ---------- */
+.ws-doctabs {
+  height: 46px;
+  align-items: center;
+  gap: 16px;
+}
+.ws-doctab {
+  height: 32px;
+  border-radius: 6px;
+  max-width: none;
+  flex: 0 1 auto;
+}
+.ws-doctab.is-active {
+  background: transparent;
+  border-color: transparent;
+}
+.ws-doctab-mode {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.ws-steps {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.ws-steps > button {
+  min-height: 36px;
+  padding: 4px 14px 4px 9px;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ws-steps > button:hover:not(:disabled) {
+  background: var(--ws-hover);
+  border-color: transparent;
+  color: var(--ink-primary);
+}
+.ws-steps > button.active {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.st-num {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ws-steps > button.active .st-num {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+.ws-steps > button.is-done:not(.active) .st-num {
+  border-color: var(--ok-border);
+  background: var(--ok-tint);
+  color: var(--ok);
+}
+.st-gap {
+  width: 1px;
+  height: 20px;
+  margin: 0 8px;
+  background: var(--line-strong);
+}
+.ws-steps > .tab-advanced {
+  padding: 4px 11px;
+  color: var(--ink-muted);
+}
+
+/* ---------- properties: primary action in a fixed footer ---------- */
+.step-footer {
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line-strong);
+  background: var(--ws-chrome-2);
+}
+.step-footer > button {
+  min-height: 42px;
+  flex: 0 0 auto;
+}
+.step-footer > .primary {
+  flex: 1 1 auto;
+  font-size: 14px;
+}
+/* Step order lives in the navigation above the canvas; section numbers only competed with it. */
+.ws-app .inspector .section-title > span {
+  display: none;
+}
+.ws-props .inspector-scroll section {
+  padding: 16px 14px;
+}
+.ws-props .inspector-scroll section > .field-label:not(:first-child) {
+  margin-top: 18px;
+}
+.ws-props .part-section {
+  scroll-margin-top: 0;
+}
+
+/* ---------- mode switch (one of N) vs action button ---------- */
+.ws-app .seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 3px;
+  margin: 6px 0 12px;
+  border-radius: 8px;
+  background: var(--ws-well);
+  border: 1px solid var(--ws-line);
+}
+.ws-app .seg > button,
+.ws-app .ew-segmented > button {
+  min-height: 34px;
+  padding: 4px 8px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.ws-app .seg > button:hover:not(:disabled),
+.ws-app .ew-segmented > button:hover:not(:disabled) {
+  background: var(--ws-hover);
+  color: var(--ink-primary);
+}
+.ws-app .seg > button.active,
+.ws-app .ew-segmented > button.active {
+  background: var(--ws-surface);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.ws-app button.is-next {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+.param-group-tabs {
+  gap: 2px;
+}
+.ws-props .param-group-tab {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 4px 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- disclosure ---------- */
+.ux-more {
+  margin: 10px 0;
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  background: var(--ws-well);
+}
+.ux-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  border-radius: 8px;
+}
+.ux-more > summary::-webkit-details-marker {
+  display: none;
+}
+.ux-more > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.ux-more[open] > summary::before {
+  transform: rotate(45deg);
+}
+.ux-more > summary:hover {
+  color: var(--ink-primary);
+  background: var(--ws-hover);
+}
+.ux-more > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ux-more > summary em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--warn);
+}
+.ux-more > :not(summary) {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+.ux-more > .full,
+.ux-more > .model-button {
+  width: calc(100% - 24px);
+}
+.ux-more > :last-child:not(summary) {
+  margin-bottom: 12px;
+}
+
+/* ---------- prepare (layered PSD) ---------- */
+.prep-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.prep-head > svg {
+  color: var(--ok);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.prep-head strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink-primary);
+}
+.prep-head small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+.prep-note {
+  margin: 12px 0;
+  padding: 9px 11px;
+  border-left: 2px solid var(--warn);
+  background: var(--warn-tint);
+  border-radius: 0 6px 6px 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+.prep-note strong {
+  display: block;
+  color: var(--ink-primary);
+}
+.approve {
+  min-height: 42px;
+}
+.part-missing {
+  width: 100%;
+  margin-bottom: 4px;
+}
+.analysis-banner.with-icon {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.analysis-banner.with-icon > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.analysis-banner.with-icon .text-button {
+  padding-left: 0;
+  justify-content: flex-start;
+}
+
+/* ---------- playback controls under the canvas ---------- */
+.ws-transport {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--ws-line);
+  background: var(--ws-chrome-2);
+}
+.tr-side {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.tr-now {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+.tr-now strong {
+  font-size: 13px;
+  color: var(--ink-primary);
+}
+.tr-now small {
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ws-transport button {
+  box-shadow: none;
+}
+.tr-reset,
+.tr-step {
+  min-height: 44px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-secondary);
+}
+.tr-step {
+  width: 48px;
+  padding: 0;
+}
+.tr-reset:hover:not(:disabled),
+.tr-step:hover:not(:disabled) {
+  background: var(--ws-hover);
+  border-color: transparent;
+  color: var(--ink-primary);
+}
+.ws-transport .tr-play {
+  min-width: 190px;
+  min-height: 48px;
+  border-radius: 999px;
+  border-color: var(--ink-primary);
+  background: var(--ink-primary);
+  color: var(--bg-desk);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ws-transport .tr-play:hover:not(:disabled) {
+  background: var(--ink-strong, var(--ink-primary));
+  border-color: var(--ink-strong, var(--ink-primary));
+  opacity: 0.92;
+}
+
+/* ---------- layers: larger targets, next unreviewed ---------- */
+.lp-colhead {
+  grid-template-columns: 28px 34px 34px 34px 1fr;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.lp-row {
+  grid-template-columns: 28px 34px 34px 34px minmax(0, 1fr) auto;
+}
+.lp-eye {
+  width: 28px;
+  height: 32px;
+  min-height: 32px;
+}
+.lp-group .lp-eye {
+  height: 28px;
+  min-height: 28px;
+}
+.lp-progress .progress-track {
+  min-width: 30px;
+}
+.lp-next {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 4px 8px 4px 10px;
+  gap: 2px;
+  font-size: 12px;
+  box-shadow: none;
+}
+
+/* ---------- finished-job notice ---------- */
+.done-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100% - 32px);
+  padding: 10px 10px 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ok-border);
+  background: var(--glass-t3);
+  box-shadow: var(--shadow-modal);
+  animation: done-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.ws-app:not([data-theme="dark"]) .done-toast {
+  background: #ffffff;
+}
+.dt-cat {
+  position: relative;
+  width: 44px;
+  height: 36px;
+  flex-shrink: 0;
+}
+.dt-cat .cat-strip {
+  width: 100%;
+  animation: none;
+}
+.dt-cat i {
+  position: absolute;
+  right: -6px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ok);
+  color: var(--glass-t3);
+}
+.dt-text {
+  min-width: 0;
+}
+.dt-text strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-primary);
+}
+.dt-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.dt-action {
+  flex-shrink: 0;
+  min-height: 38px;
+  font-weight: 600;
+}
+@keyframes done-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+}
+/* Blocks input at once, but a job under 0.25 s never flashes the scrim. */
+.ws-app .busy-overlay {
+  animation: busy-in 0.15s 0.25s both;
+}
+@keyframes busy-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .done-toast {
+    animation: none;
+  }
+}
+
+/* ---------- export: the everyday choice leads ---------- */
+.export-choice.is-main {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  padding-top: 18px;
+  padding-bottom: 18px;
+}
+.export-group {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.export-choice:not(.is-main) {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.export-choice:not(.is-main) .choice-icon {
+  width: 34px;
+  height: 34px;
+}
+
+/* ---------- PSD mapping ---------- */
+.pm-part-name {
+  color: var(--ink-primary);
+}
+.pm-part-id {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.pm-parts li {
+  min-width: 0;
+}
+.pm-parts small,
+.pm-badge {
+  white-space: nowrap;
+}
+.pm-foot .primary {
+  min-height: 44px;
+  flex: 1;
+  font-size: 14px;
+}
+
+@media (max-width: 1240px) {
+  .ws-doctab-mode {
+    display: none;
+  }
+  .ws-steps > button {
+    padding: 4px 10px 4px 7px;
+  }
+}
+@media (max-width: 1100px) {
+  .ws-doctab {
+    display: none;
+  }
+  .ws-doctabs {
+    justify-content: center;
+  }
+  .tr-reset {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 960px) {
+  .st-gap {
+    margin: 0 3px;
+  }
+  .ws-steps > button {
+    padding: 4px 8px 4px 5px;
+  }
+}
+
+/* keep the chosen step visible while the pointer still rests on it */
+.ws-steps > button.active:hover:not(:disabled) {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+/* layers footer: one row for progress, one for adding */
+.lp-progress {
+  display: flex;
+  font-size: 12px;
+}
+.lp-progress > span,
+.lp-progress > strong {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.lp-progress .progress-track {
+  flex: 1 1 auto;
+}
+.lp-colhead span {
+  white-space: nowrap;
+}
+.lp-note {
+  font-size: 12px;
+  margin: 0;
+}
+/* mapping: the choice sits next to the layer it belongs to */
+.pm-body {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+.pm-colhead.lp-colhead,
+.pm-row.lp-row {
+  grid-template-columns: 32px 34px minmax(150px, 320px) minmax(220px, 360px);
+  column-gap: 8px;
+  justify-content: start;
+}
+.pm-group .pm-target {
+  margin-left: 0;
+}
+.pm-parts li {
+  display: flex;
+}
+.pm-parts .pm-part-name {
+  flex-shrink: 0;
+}
+.pm-parts .pm-part-id {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pm-seethrough-banner {
+  font-size: 12px;
+}
+.pm-seethrough-banner.is-fixed {
+  background: var(--ws-chrome-2);
+}
+.pm-seethrough-banner.is-fixed .pm-seethrough-title svg {
+  color: var(--ok);
+}
+.pm-seethrough-limits {
+  display: block;
+  margin: 0;
+  max-width: 760px;
+}
+.pm-seethrough-limits > span {
+  display: block;
+  padding: 3px 0;
+}
+.choice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.export-choice:not(.is-main) .choice-icon {
+  padding: 0;
+}
+.export-choice:not(.is-main) .choice-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.modal .export-warning {
+  margin-top: 16px;
+}
+.analysis-banner.with-icon .text-button.small {
+  margin: 6px 0 0;
+}
+.ws-app[data-theme="dark"] .brand-loop .rig-scene {
+  color: #8f97a6;
+}
+/* light theme: the bar's backdrop-filter makes a stacking context, so lift the menus above the canvas */
+.ws-titlebar.topbar {
+  position: relative;
+  z-index: 20;
+}
+/* label and bar share one line with "분리 레이어" below */
+.lp-footer {
+  padding-bottom: 8px;
 }

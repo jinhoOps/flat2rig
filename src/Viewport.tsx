@@ -735,6 +735,24 @@ export default function Viewport(props: Props) {
   const useLocalBrush = !preview && !!props.onCommitMask && (tool === "add" || tool === "erase");
   const navTool = props.navTool ?? null;
   const isPanCursor = (!preview && spaceHeld) || panDragging || navTool === "hand";
+  // Ctrl+wheel (and trackpad pinch) zooms like other image editors; non-passive so the page does not.
+  const zoomStepRef = useRef(props.onZoomStep);
+  zoomStepRef.current = props.onZoomStep;
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let acc = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      acc += e.deltaY;
+      if (Math.abs(acc) < 30) return;
+      zoomStepRef.current?.(acc < 0 ? 1 : -1);
+      acc = 0;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   return (
     <div className="viewport" ref={root}>
       <div className="canvas-space">

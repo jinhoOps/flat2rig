@@ -8,6 +8,9 @@ export type ShortcutAction =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "save" }
+  | { type: "open" }
+  | { type: "export" }
+  | { type: "zoom"; step: 1 | -1 | 0 }
   | { type: "tool"; tool: Tool }
   | { type: "nav"; nav: NavTool }
   | { type: "brush"; delta: 1 | -1 }
@@ -71,6 +74,13 @@ export function resolveShortcut(e: ShortcutKey, ctx: ShortcutContext): ShortcutA
     if (key === "z") return e.shiftKey ? { type: "redo" } : { type: "undo" };
     if (key === "y") return { type: "redo" };
     if (key === "s") return { type: "save" };
+    if (ctx.modal) return null;
+    if (key === "o") return { type: "open" };
+    if (!ctx.hasProject) return null;
+    if (key === "e" && ctx.hasParts) return { type: "export" };
+    if (key === "0") return { type: "zoom", step: 0 };
+    if (key === "=" || key === "+") return { type: "zoom", step: 1 };
+    if (key === "-") return { type: "zoom", step: -1 };
     return null;
   }
   if (e.key === "Escape") return { type: "escape" };

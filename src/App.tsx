@@ -11,8 +11,8 @@ import {
   Download,
   Eraser,
   FileImage,
-  FolderOpen,
   ImagePlus,
+  FolderOpen,
   Layers,
   MousePointer2,
   Pause,
@@ -23,7 +23,6 @@ import {
   ScanFace,
   Settings,
   SlidersHorizontal,
-  Smile,
   Sparkles,
   Upload,
   WandSparkles,
@@ -153,6 +152,11 @@ import ExposureWarningsPanel, {
   type WorstPosePreset,
 } from "./workspace/ExposureWarningsPanel";
 import PsdMappingPanel from "./workspace/PsdMappingPanel";
+import DoneToast, { type DoneNotice } from "./workspace/DoneToast";
+import LayerPreparePanel from "./workspace/LayerPreparePanel";
+import StepNav, { StepFooter } from "./workspace/StepNav";
+import TransportBar from "./workspace/TransportBar";
+import { nextUnreviewed, unreviewedCount } from "./workspace/workflow";
 import SeeThroughModal from "./workspace/SeeThroughModal";
 import {
   buildPsdParts,
@@ -320,6 +324,12 @@ export default function App() {
   const [outerProgress, setOuterProgress] = useState<StepProgress | null>(null);
   const [innerProgress, setInnerProgress] = useState<StepProgress | null>(null);
   const [tab, setTab] = useState<AppTab>("prepare");
+  /** Steps opened and results saved since this project was loaded (step check marks). */
+  const [visited, setVisited] = useState<ReadonlySet<AppTab>>(new Set());
+  const [delivered, setDelivered] = useState(false);
+  const [doneNotice, setDoneNotice] = useState<DoneNotice | null>(null);
+  const celebrate = (title: string, detail?: string, action?: DoneNotice["action"]) =>
+    setDoneNotice((prev) => ({ id: (prev?.id ?? 0) + 1, title, detail, action }));
   const [advancedPreview, setAdvancedPreview] = useState(false);
   const projectTextures = useProjectTextures(project);
   const [zoom, setZoom] = useState(1),
@@ -347,7 +357,7 @@ export default function App() {
   const [styleMode, setStyleMode] = useState<"preserve" | "override">("preserve");
   const [subtractHairOnPrompt, setSubtractHairOnPrompt] = useState(true);
   const [parameters, setParameters] = useState<Parameters>({ ...REST }),
-    [paramGroupFilter, setParamGroupFilter] = useState<string>("all"),
+    [paramGroupFilter, setParamGroupFilter] = useState<string>(PARAM_GROUPS[0].id),
     [playing, setPlaying] = useState(false);
   const [meshes, setMeshes] = useState<Map<string, Mesh>>(new Map()),
     [meshWarnings, setMeshWarnings] = useState<MeshQualityReport[]>([]),
@@ -490,6 +500,7 @@ export default function App() {
     projectInput = useRef<HTMLInputElement>(null),
     psdInput = useRef<HTMLInputElement>(null),
     reimportPsdInput = useRef<HTMLInputElement>(null),
+    openInput = useRef<HTMLInputElement>(null),
     partInput = useRef<HTMLInputElement>(null),
     csvInput = useRef<HTMLInputElement>(null);
   const dragSnapshot = useRef<Project | null>(null);
@@ -598,7 +609,14 @@ export default function App() {
         bytes,
         "image/png",
       );
-      if (saved) notify("투명 배경 현재 표정 PNG를 저장했습니다.");
+      if (saved) {
+        setDelivered(true);
+        notify("투명 배경 현재 표정 PNG를 저장했습니다.");
+        celebrate(
+          "현재 표정 PNG를 저장했습니다",
+          `${p.expressions.find((e) => e.id === p.activeExpressionId)?.name ?? "기본"} · 투명 배경 ${p.width} × ${p.height}px`,
+        );
+      }
     });
   };
   const task = async (
@@ -665,6 +683,15 @@ export default function App() {
     setStyleSelection(loadedSel);
     setStyleMode(countStyleOverrides(loadedSel) > 0 ? "override" : "preserve");
     setTab("prepare");
+    setVisited(new Set());
+    setDelivered(false);
+    setDoneNotice(null);
+    setLayersOpen(p.parts.length > 0);
+    if (!isExperimentalAutoProject(p)) {
+      // A layered PSD opens as the plain artwork; the overlays stay one click away.
+      setOverlay(false);
+      setFillOverlay(false);
+    }
     setAdvancedPreview(false);
     setTool(p.parts.length ? "select" : "face");
     setSelected(
@@ -984,6 +1011,13 @@ export default function App() {
       notify(
         `레이어로 파츠 ${build.parts.length}개를 만들었습니다. ${res.message}${missing.length ? ` 레이어가 없는 기본 파츠: ${missing.join(", ")} (자동으로 채우지 않음).` : ""}`,
       );
+      celebrate(`${next.name} · 파츠 ${build.parts.length}개 완성`, `눈 · 입 모양과 표정 ${next.expressions.length}종을 준비했습니다`, {
+        label: "움직임 보기",
+        onSelect: () => {
+          changeTab("play");
+          setPlaying(true);
+        },
+      });
     });
   };
   /** Routes one dropped or pasted file to the project, layered PSD or illustration loader. */
@@ -1171,6 +1205,7 @@ export default function App() {
       }
       setTool("select");
       setTab("prepare");
+      setLayersOpen(true);
       setAdvancedPreview(false);
       const overrideCount = countStyleOverrides(styles);
       const propLabel =
@@ -1218,7 +1253,9 @@ export default function App() {
       );
       if (saved) {
         setDirty(false);
+        setDelivered(true);
         notify("프로젝트를 저장했습니다.");
+        celebrate("프로젝트를 저장했습니다", `${safeName(p.name)}.flat2rig · 표정과 움직임 설정 포함`);
       }
     });
   };
@@ -1248,6 +1285,19 @@ export default function App() {
           document
             .querySelector<HTMLButtonElement>('[data-action="save"]')
             ?.click();
+          return;
+        case "open":
+          e.preventDefault();
+          openInput.current?.click();
+          return;
+        case "export":
+          e.preventDefault();
+          setModal("export");
+          return;
+        case "zoom":
+          e.preventDefault();
+          if (action.step === 0) setZoom(1);
+          else setZoom((z) => clamp(z + action.step * 0.25, 0.25, 4));
           return;
         case "togglePlay":
           e.preventDefault();
@@ -1284,6 +1334,7 @@ export default function App() {
           return;
         case "escape":
           setModal(null);
+          setDoneNotice(null);
           setPlaying(false);
           return;
       }
@@ -1971,12 +2022,18 @@ export default function App() {
           `${safeName(project.name)}${kind === "bundle" ? "_cubism.zip" : "_import.psd"}`,
           bytes,
         );
-        if (saved)
+        if (saved) {
+          setDelivered(true);
           notify(
             kind === "bundle"
               ? "PSD · 파츠 PNG · 리깅 초안 · 가이드를 내보냈습니다."
               : "레이어드 PSD를 내보냈습니다.",
           );
+          celebrate(
+            kind === "bundle" ? "Cubism 인계 패키지를 내보냈습니다" : "레이어드 PSD를 내보냈습니다",
+            `파츠 ${project.parts.length}개 · Cubism Editor 가져오기는 직접 확인이 필요합니다`,
+          );
+        }
       },
     );
   };
@@ -1992,6 +2049,10 @@ export default function App() {
         notify(
           "외부 편집용 PSD를 내보냈습니다. PhotoCraft 등에서 수정 후 '수정된 PSD 다시 가져오기'로 반영하세요.",
         );
+        celebrate("외부 편집용 PSD를 내보냈습니다", "수정한 뒤 다시 가져오면 리깅 설정은 유지됩니다", {
+          label: "수정본 가져오기",
+          onSelect: () => reimportPsdInput.current?.click(),
+        });
       }
     });
   };
@@ -2038,6 +2099,7 @@ export default function App() {
   const preview = isRigStage || (tab === "advanced" && advancedPreview);
   const changeTab = (t: AppTab) => {
     setTab(t);
+    setVisited((v) => (v.has(t) ? v : new Set(v).add(t)));
     setLayersOpen(t === "prepare" || t === "advanced");
     if (t === "expressions" || t === "adjust" || t === "play") {
       setOriginal(false);
@@ -2055,6 +2117,53 @@ export default function App() {
   };
   // ---- T11a workspace shell helpers -------------------------------------------------------
   const rows = project ? layerRows(project.parts) : [];
+  const layerProject = !!project && !isExperimentalAutoProject(project);
+  /** Start screen or PSD mapping: one task fills the window, so the editing panels stay away. */
+  const focusMode = !project || !!psdSession;
+  const stepCtx = { hasParts: total > 0, visited, delivered };
+  const remaining = project ? unreviewedCount(project.parts) : 0;
+  const rowParts = rows.map((row) => row.part);
+  const goToUnreviewed = () => {
+    const id = nextUnreviewed(rowParts, selected);
+    if (!id) return;
+    setSelected(id);
+    requestAnimationFrame(() =>
+      document.querySelector(`.lp-row[data-part-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }),
+    );
+  };
+  const toggleApproved = () => {
+    if (!part) return;
+    if (part.status === "approved") {
+      patchPart({ status: "draft" });
+      return;
+    }
+    patchPart({ status: "approved" });
+    if (nextUnreviewed(rowParts, part.id)) goToUnreviewed();
+    else celebrate("모든 파츠를 확인했습니다", `확인 ${approved + 1} · 원본에 없음 ${total - approved - 1}`, {
+      label: "표정 고르기",
+      onSelect: () => changeTab("expressions"),
+    });
+  };
+  const expressionIndex = Math.max(
+    0,
+    project?.expressions.findIndex((e) => e.id === project.activeExpressionId) ?? 0,
+  );
+  const stepExpression = (delta: 1 | -1) => {
+    if (!project?.expressions.length) return;
+    const n = project.expressions.length;
+    const exp = project.expressions[(expressionIndex + delta + n) % n];
+    commitRig(selectExpressionPreset(project, exp.id), `표정 '${exp.name}' 전환`);
+    if (exp.id === "neutral") setParameters({ ...(project.rigProfile?.neutralParameters ?? REST) });
+  };
+  const resetToNeutral = () => {
+    if (!project) return;
+    setPlaying(false);
+    setParameters({ ...(project.rigProfile?.neutralParameters ?? REST) });
+    commitRig(
+      selectExpressionPreset(project, project.expressions[0]?.id ?? "neutral"),
+      "기본 상태로 복귀했습니다.",
+    );
+  };
   const taskProgress = combineProgress(outerProgress, innerProgress);
   const zoomIn = () => setZoom((z) => clamp(z + 0.25, 0.25, 4));
   const zoomOut = () => setZoom((z) => clamp(z - 0.25, 0.25, 4));
@@ -2083,16 +2192,16 @@ export default function App() {
   const captionMode = !project
     ? ""
     : original
-      ? "ORIGINAL"
+      ? "원본"
       : tab === "play"
         ? playing
-          ? "LIVE PLAYBACK"
-          : "CLEAN STAGE"
+          ? "재생 중"
+          : "무대"
         : tab === "expressions"
-          ? `EXPRESSION · ${project.expressions.find((e) => e.id === project.activeExpressionId)?.name ?? "기본"}`
+          ? `표정 · ${project.expressions.find((e) => e.id === project.activeExpressionId)?.name ?? "기본"}`
           : preview
-            ? "MOTION PREVIEW"
-            : "WORKING CANVAS";
+            ? "움직임 미리보기"
+            : "작업";
   const viewToggles = [
     {
       key: "original",
@@ -2135,12 +2244,12 @@ export default function App() {
       id: "file",
       label: "파일",
       items: [
-        { label: "레이어 PSD 열기…", disabled: isBusy, onSelect: () => psdInput.current?.click() },
+        { label: "열기 (PSD · 프로젝트)…", shortcut: "Ctrl+O", disabled: isBusy, onSelect: () => openInput.current?.click() },
         { label: "See-through로 분해 (외부 도구)…", disabled: isBusy, onSelect: () => void runSeeThroughDecompose() },
-        { label: "프로젝트 열기…", disabled: isBusy, onSelect: () => projectInput.current?.click() },
+        { label: "See-through 외부 도구 설정…", disabled: isBusy, onSelect: openSeeThroughSettings },
         "separator",
         { label: "저장", shortcut: "Ctrl+S", disabled: !project || isBusy, onSelect: save },
-        { label: "내보내기…", disabled: !total || isBusy, onSelect: () => setModal("export") },
+        { label: "내보내기…", shortcut: "Ctrl+E", disabled: !total || isBusy, onSelect: () => setModal("export") },
         { label: "외부 편집용 PSD 내보내기 (PhotoCraft)…", disabled: !total || isBusy, onSelect: exportArtPsdForEdit },
         { label: "수정된 PSD 다시 가져오기…", disabled: !total || isBusy, onSelect: () => reimportPsdInput.current?.click() },
         { label: "현재 표정 PNG 저장", disabled: !total || isBusy, onSelect: exportCurrentFramePng },
@@ -2171,9 +2280,9 @@ export default function App() {
       id: "view",
       label: "보기",
       items: [
-        { label: "확대", disabled: !project, onSelect: zoomIn },
-        { label: "축소", disabled: !project, onSelect: zoomOut },
-        { label: "화면에 맞춤", disabled: !project, onSelect: () => setZoom(1) },
+        { label: "확대", shortcut: "Ctrl+=", disabled: !project, onSelect: zoomIn },
+        { label: "축소", shortcut: "Ctrl+-", disabled: !project, onSelect: zoomOut },
+        { label: "화면에 맞춤", shortcut: "Ctrl+0", disabled: !project, onSelect: () => setZoom(1) },
         "separator",
         ...viewToggles.map((t) => ({
           label: t.label === "보완" ? "가림 보완 영역" : t.label === "차이" ? "원본 대비 합성 차이" : t.label,
@@ -2212,7 +2321,7 @@ export default function App() {
   ];
   return (
     <div
-      className={`app ws-app${dragging ? " is-dragging" : ""}`}
+      className={`app ws-app${dragging ? " is-dragging" : ""}${focusMode ? " is-focus" : ""}`}
       data-theme={theme}
       onDragEnter={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
@@ -2273,6 +2382,18 @@ export default function App() {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (file) openPsd(file);
+        }}
+      />
+      <input
+        aria-label="파일 열기 입력"
+        ref={openInput}
+        type="file"
+        hidden
+        accept=".psd,.flat2rig,image/vnd.adobe.photoshop"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) openIncomingFile(file);
         }}
       />
       <input
@@ -2341,37 +2462,19 @@ export default function App() {
           <span className="version">v{appVersion}</span>
         </span>
         <div className="header-actions ws-actions">
-          <span className="local-status">
-            <i />
-            {desktop ? "로컬 처리" : "브라우저 미리보기"}
-          </span>
-          <button
-            className={
-              updateInfo?.status === "available"
-                ? "compact-pill active"
-                : undefined
-            }
-            disabled={!!busy}
-            onClick={openUpdates}
-            title="앱 버전 확인 및 자동 업데이트"
-          >
-            <RefreshCw size={14} className={checkingUpdate ? "spin" : ""} />
-            <span className="ws-btn-text">
-              {updateInfo?.status === "available" && updateInfo.latestVersion
-                ? `업데이트 v${updateInfo.latestVersion}`
-                : "업데이트"}
-            </span>
-          </button>
-          <button
-            disabled={!!busy}
-            onClick={openModels}
-            title="ONNX 모델 설치 · SHA-256 검증 설정"
-          >
-            <Settings size={15} />
-            <span className="ws-btn-text">
-              모델 {modelStatus.length ? `${modelStatus.filter((m) => m.hashMatches).length}/${modelStatus.length}` : "관리"}
-            </span>
-          </button>
+          {updateInfo?.status === "available" && (
+            <button
+              className="compact-pill active"
+              disabled={!!busy}
+              onClick={openUpdates}
+              title="앱 버전 확인 및 자동 업데이트"
+            >
+              <RefreshCw size={14} className={checkingUpdate ? "spin" : ""} />
+              <span className="ws-btn-text">
+                {updateInfo.latestVersion ? `업데이트 v${updateInfo.latestVersion}` : "업데이트"}
+              </span>
+            </button>
+          )}
           <button
             className="icon-button"
             aria-label="사용 가이드"
@@ -2390,17 +2493,17 @@ export default function App() {
             저장
           </button>
           <button
-            className="primary"
+            data-action="header-export"
             disabled={!total || !!busy}
             onClick={() => setModal("export")}
+            title="내보내기 (Ctrl+E)"
           >
             <Upload size={15} />
             내보내기
-            <ChevronRight size={14} />
           </button>
         </div>
       </header>
-      <OptionsBar
+      {!focusMode && <OptionsBar
         tab={tab}
         tool={tool}
         navTool={navTool}
@@ -2423,11 +2526,11 @@ export default function App() {
         onZoomOut={zoomOut}
         onZoomIn={zoomIn}
         onFit={() => setZoom(1)}
-      />
+      />}
       <div
         className={`ws-body${dockOpen && (propsOpen || layersOpen) ? "" : " is-dock-collapsed"}`}
       >
-        <Toolbox
+        {!focusMode && <Toolbox
           tool={tool}
           navTool={navTool}
           editEnabled={!preview}
@@ -2436,37 +2539,18 @@ export default function App() {
           busy={!!busy}
           onTool={setTool}
           onNav={setNavTool}
-        />
+        />}
         <main className="ws-center editor">
-          <div className="ws-doctabs">
-            {project ? (
+          {!focusMode && project && (
+            <div className="ws-doctabs">
               <div className="ws-doctab is-active" title={`${project.name} · ${project.width} × ${project.height}px`}>
                 <FileImage size={13} />
-                <span className="ws-doctab-name">
-                  {project.name} @ {Math.round(zoom * 100)}%
-                </span>
-                <span className="ws-doctab-mode">({captionMode}){dirty ? "*" : ""}</span>
+                <span className="ws-doctab-name">{project.name}</span>
+                <span className="ws-doctab-mode">{captionMode}</span>
               </div>
-            ) : (
-              <div className="ws-doctab">
-                <ImagePlus size={13} />
-                <span className="ws-doctab-name">시작하기</span>
-              </div>
-            )}
-            <span className="stage-tag">
-              {tab === "prepare"
-                ? "01 PREPARE"
-                : tab === "expressions"
-                  ? "02 EXPRESSIONS"
-                  : tab === "adjust"
-                    ? "03 ADJUST"
-                    : tab === "play"
-                      ? playing
-                        ? "04 LIVE PLAYING"
-                        : "04 STAGE"
-                      : "ADVANCED"}
-            </span>
-          </div>
+              <StepNav tab={tab} ctx={stepCtx} busy={!!busy} onTab={changeTab} />
+            </div>
+          )}
           <div className={`stage ${busy ? "working" : ""}`} aria-busy={busy ? true : undefined}>
             {psdSession && (
               <PsdMappingPanel
@@ -2511,7 +2595,7 @@ export default function App() {
                 navTool={navTool}
                 onZoomStep={(d) => (d > 0 ? zoomIn() : zoomOut())}
               />
-            ) : (
+            ) : psdSession ? null : (
               <div
                 className="welcome"
                 role="region"
@@ -2519,11 +2603,11 @@ export default function App() {
               >
                 <div className="welcome-drop-zone">
                   <BrandLoop />
-                  <h1>레이어 PSD 가져오기</h1>
+                  <h1>캐릭터 PSD를 움직이게</h1>
                   <p>
-                    파츠별 레이어 PSD를 열거나, 외부 See-through 도구로 일러스트를 분해해 리깅합니다.
+                    파츠별 레이어 PSD를 열면 눈 · 입 · 표정을 자동으로 준비합니다.
                     <br />
-                    끌어 놓기 · Ctrl+V(파일 · 파일 경로)도 지원합니다.
+                    여기에 끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.
                   </p>
                   <button
                     className="primary large"
@@ -2534,28 +2618,23 @@ export default function App() {
                     <Layers size={18} />
                     레이어 PSD 열기
                   </button>
-                  <button
-                    className="text-button"
-                    data-action="open-seethrough"
-                    disabled={!!busy}
-                    onClick={() => void runSeeThroughDecompose()}
-                  >
-                    <Layers size={14} />
-                    See-through로 일러스트 분해 (외부 도구)
-                  </button>
-                  <button
-                    className="text-button"
-                    disabled={!!busy}
-                    onClick={() => projectInput.current?.click()}
-                  >
-                    <FolderOpen size={14} />
-                    프로젝트(.flat2rig) 열기
-                  </button>
-                  <span className="drop-hint">
-                    파츠 매핑 · PhotoCraft 외부 수정 왕복 · 표정·모션 재생 · Cubism PSD
-                  </span>
+                  <div className="welcome-alt">
+                    <button disabled={!!busy} onClick={() => projectInput.current?.click()}>
+                      <FolderOpen size={14} />
+                      저장한 프로젝트 열기
+                    </button>
+                    <button
+                      data-action="open-seethrough"
+                      disabled={!!busy}
+                      onClick={() => void runSeeThroughDecompose()}
+                      title="그림 한 장을 외부 See-through 도구로 레이어 PSD로 나눕니다"
+                    >
+                      <ImagePlus size={14} />
+                      See-through로 그림 분해
+                    </button>
+                  </div>
                   <details className="welcome-experimental">
-                    <summary>실험 기능 · 내장 단일 이미지 자동 분리 (품질 제한)</summary>
+                    <summary>PSD가 없나요? 실험 기능 · 그림 한 장 자동 분리</summary>
                     <p className="welcome-exp-note">
                       내장 규칙 기반 자동 분리는 빠른 시연·오프라인 폴백용입니다. 정확한 파츠 분리와 숨은
                       영역은 레이어 PSD 또는 See-through 분해를 권장합니다.
@@ -2585,22 +2664,8 @@ export default function App() {
                     onClick={openSpriteGuide}
                   >
                     <CircleHelp size={14} />
-                    권장 일러스트 · 텍스처 아틀라스 예시 보기 (?)
+                    어떤 그림을 준비해야 하나요?
                   </button>
-                </div>
-                <div className="welcome-features">
-                  <span>
-                    <Layers size={14} />
-                    21개 모션 실루엣 파츠
-                  </span>
-                  <span>
-                    <Box size={14} />
-                    메쉬 · 22 파라미터 변형
-                  </span>
-                  <span>
-                    <FileImage size={14} />
-                    레이어드 PSD
-                  </span>
                 </div>
               </div>
             )}
@@ -2626,9 +2691,24 @@ export default function App() {
                 </div>
               </div>
             )}
+            {doneNotice && !busy && (
+              <DoneToast key={doneNotice.id} notice={doneNotice} onClose={() => setDoneNotice(null)} />
+            )}
           </div>
+          {!focusMode && project && isRigStage && total > 0 && (
+            <TransportBar
+              playing={playing}
+              busy={!!busy}
+              expression={project.expressions[expressionIndex]?.name ?? "기본"}
+              index={expressionIndex}
+              count={project.expressions.length}
+              onTogglePlay={() => setPlaying((v) => !v)}
+              onStep={stepExpression}
+              onReset={resetToNeutral}
+            />
+          )}
         </main>
-        <aside className="ws-dock" aria-label="패널 도크">
+        {!focusMode && <aside className="ws-dock" aria-label="패널 도크">
           {dockOpen && (propsOpen || layersOpen) && (
             <div className="ws-dock-panels">
               {propsOpen && (
@@ -2636,88 +2716,18 @@ export default function App() {
                   <div className="ws-panel-head">
                     <span>
                       <SlidersHorizontal size={14} />
-                      속성 ·{" "}
                       {tab === "prepare"
-                        ? "준비 · 파츠 생성"
+                        ? "준비 · 파츠 확인"
                         : tab === "expressions"
-                          ? "표정 선택 · 저장"
+                          ? "표정 고르기 · 저장"
                           : tab === "adjust"
-                            ? "부위 · 움직임 조정"
+                            ? "눈 · 입 · 고개 조정"
                             : tab === "play"
-                              ? "재생 · PNG 저장"
-                              : "고급 · 파츠·Cubism"}
-                    </span>
-                    <span className="tiny-label">
-                      {tab === "prepare"
-                        ? "STEP 1"
-                        : tab === "expressions"
-                          ? "STEP 2"
-                          : tab === "adjust"
-                            ? "STEP 3"
-                            : tab === "play"
-                              ? "STEP 4"
-                              : "ADVANCED"}
+                              ? "재생 · 저장"
+                              : "고급 · 파츠 · Cubism"}
                     </span>
                   </div>
-                  <div className="editor-tabs ws-steps">
-                    <div role="tablist" aria-label="작업 단계">
-                      <button
-                        role="tab"
-                        aria-selected={tab === "prepare"}
-                        className={tab === "prepare" ? "active" : ""}
-                        onClick={() => changeTab("prepare")}
-                        title="1. 준비"
-                      >
-                        <ScanFace size={14} />
-                        1 준비
-                      </button>
-                      <button
-                        role="tab"
-                        aria-selected={tab === "expressions"}
-                        disabled={!total || !!busy}
-                        className={tab === "expressions" ? "active" : ""}
-                        onClick={() => changeTab("expressions")}
-                        title="2. 표정"
-                      >
-                        <Smile size={14} />
-                        2 표정
-                      </button>
-                      <button
-                        role="tab"
-                        aria-selected={tab === "adjust"}
-                        disabled={!total || !!busy}
-                        className={tab === "adjust" ? "active" : ""}
-                        onClick={() => changeTab("adjust")}
-                        title="3. 조정"
-                      >
-                        <SlidersHorizontal size={14} />
-                        3 조정
-                      </button>
-                      <button
-                        role="tab"
-                        aria-selected={tab === "play"}
-                        disabled={!total || !!busy}
-                        className={tab === "play" ? "active" : ""}
-                        onClick={() => changeTab("play")}
-                        title="4. 재생"
-                      >
-                        <Play size={14} />
-                        4 재생
-                      </button>
-                      <button
-                        role="tab"
-                        aria-selected={tab === "advanced"}
-                        disabled={!!busy}
-                        className={`tab-advanced${tab === "advanced" ? " active" : ""}`}
-                        onClick={() => changeTab("advanced")}
-                        title="고급 (파츠·메쉬·PSD)"
-                      >
-                        <Layers size={13} />
-                        고급
-                      </button>
-                    </div>
-                  </div>
-                  <div className="inspector-scroll">
+                  <div className="inspector-scroll" key={tab}>
             {tab === "expressions" && project ? (
               <ExpressionPanel
                 project={project}
@@ -2764,28 +2774,12 @@ export default function App() {
             ) : tab === "play" && project ? (
               <PlaybackPanel
                 project={project}
-                playing={playing}
                 busy={!!busy}
-                onTogglePlay={() => setPlaying((v) => !v)}
-                onResetToNeutral={() => {
-                  setPlaying(false);
-                  setParameters({
-                    ...(project.rigProfile?.neutralParameters ?? REST),
-                  });
-                  commitRig(
-                    selectExpressionPreset(
-                      project,
-                      project.expressions[0]?.id ?? "neutral",
-                    ),
-                    "기본 상태로 복귀했습니다.",
-                  );
-                }}
                 onCommit={commitRig}
                 onBeginDrag={beginDrag}
                 onPreviewDrag={previewDrag}
                 onCommitDrag={commitDrag}
                 onExportPng={exportCurrentFramePng}
-                onOpenAdvancedExport={() => setModal("export")}
               />
             ) : (
               <>
@@ -2795,7 +2789,7 @@ export default function App() {
                       <span>00</span>
                       <h2>고급 작업 보기</h2>
                     </div>
-                    <div className="two-buttons compact">
+                    <div className="seg" role="group" aria-label="고급 작업 보기">
                       <button
                         className={!advancedPreview ? "active" : ""}
                         disabled={!!busy}
@@ -2816,7 +2810,20 @@ export default function App() {
                     </div>
                   </section>
                 )}
-                {tab === "prepare" && (
+                {tab === "prepare" && project && layerProject && (
+                  <LayerPreparePanel
+                    project={project}
+                    busy={!!busy}
+                    remaining={remaining}
+                    onAnalyze={() => runFaceAnalysis(null, false)}
+                    onReview={() => {
+                      if (!part || part.status === "approved" || part.status === "missing") goToUnreviewed();
+                      document.querySelector(".part-section")?.scrollIntoView({ block: "start" });
+                    }}
+                    onSelectFace={selectFaceCandidate}
+                  />
+                )}
+                {tab === "prepare" && !layerProject && (
                 <>
                 {isExperimentalAutoProject(project) && (
                   <div className="exp-banner" role="note">
@@ -2910,6 +2917,8 @@ export default function App() {
                       )}
                     </div>
                   )}
+                  <details className="ux-more">
+                  <summary>분리 세부 설정</summary>
                   <label className="field-label">
                     배경 제거
                     <span>
@@ -2937,7 +2946,7 @@ export default function App() {
                     분할 단위
                     <span>{detailMode === "parent" ? "통합(눈·입)" : "세부 파츠"}</span>
                   </div>
-                  <div className="two-buttons compact">
+                  <div className="seg" role="group" aria-label="분할 단위">
                     <button
                       className={detailMode === "detail" ? "active" : ""}
                       disabled={!!busy}
@@ -3009,14 +3018,14 @@ export default function App() {
                       </div>
                       <div className="seg" style={{ marginBottom: 8 }}>
                         <button
-                          className={styleMode === "preserve" ? "on" : ""}
+                          className={styleMode === "preserve" ? "active" : ""}
                           disabled={!!busy}
                           onClick={() => setStyleMode("preserve")}
                         >
                           원화 유지 (기본)
                         </button>
                         <button
-                          className={styleMode === "override" ? "on" : ""}
+                          className={styleMode === "override" ? "active" : ""}
                           disabled={!!busy}
                           onClick={() => setStyleMode("override")}
                         >
@@ -3097,6 +3106,7 @@ export default function App() {
                       )}
                     </div>
                   )}
+                  </details>
                   {(() => {
                     const s1Done =
                       project?.parts.some(
@@ -3234,6 +3244,22 @@ export default function App() {
                             })}
                           </div>
                         </div>
+                        <button
+                          className="full"
+                          disabled={!project || !!busy}
+                          onClick={() =>
+                            total
+                              ? setModal("regenerate")
+                              : generate(undefined, undefined, false, "full")
+                          }
+                        >
+                          <WandSparkles size={16} />
+                          {total
+                            ? "파츠 초안 다시 생성"
+                            : "전체 한 번에 생성 (1→4단계)"}
+                        </button>
+                        <details className="ux-more" open={total > 0 && !!nextStage}>
+                        <summary>한 단계씩 만들기</summary>
                         <div
                           style={{
                             display: "grid",
@@ -3248,7 +3274,7 @@ export default function App() {
                               className={
                                 nextStage === st.key &&
                                 (total > 0 || st.key === "base_silhouette")
-                                  ? "primary"
+                                  ? "is-next"
                                   : undefined
                               }
                               disabled={!project || !!busy}
@@ -3266,25 +3292,12 @@ export default function App() {
                             </button>
                           ))}
                         </div>
-                        <button
-                          className={
-                            nextStage && total > 0 ? "full" : "primary full"
-                          }
-                          disabled={!project || !!busy}
-                          onClick={() =>
-                            total
-                              ? setModal("regenerate")
-                              : generate(undefined, undefined, false, "full")
-                          }
-                        >
-                          <WandSparkles size={16} />
-                          {total
-                            ? "파츠 초안 다시 생성"
-                            : "전체 한 번에 생성 (1→4단계)"}
-                        </button>
+                        </details>
                       </>
                     );
                   })()}
+                  <details className="ux-more">
+                  <summary>모델 · 외부 도구</summary>
                   <button
                     className="model-button"
                     style={{ marginTop: 8 }}
@@ -3329,17 +3342,7 @@ export default function App() {
                     </span>
                     <ChevronRight size={14} />
                   </button>
-                  {total > 0 && (
-                    <button
-                      className="full"
-                      style={{ marginTop: 8 }}
-                      disabled={!!busy}
-                      onClick={() => changeTab("expressions")}
-                    >
-                      <Smile size={15} />
-                      다음: 2. 표정 고르기 →
-                    </button>
-                  )}
+                  </details>
                   <div className="note">
                     <Sparkles size={13} />
                     <span>
@@ -3351,7 +3354,7 @@ export default function App() {
                 </>
                 )}
                 {(tab === "prepare" || (tab === "advanced" && !advancedPreview)) && (
-                <section>
+                <section className="part-section">
                   <div className="section-title">
                     <span>02</span>
                     <h2>선택 파츠 보정</h2>
@@ -3398,6 +3401,35 @@ export default function App() {
                           </span>
                         ))}
                       </div>
+                      <button
+                        className={`full approve ${part.status === "approved" ? "is-approved" : ""}`}
+                        disabled={
+                          !!busy ||
+                          !bounds(part.mask, project!.width, project!.height)
+                        }
+                        onClick={toggleApproved}
+                      >
+                        <Check size={15} />
+                        {part.status === "approved"
+                          ? "확인 완료 · 클릭하여 해제"
+                          : remaining > 1
+                            ? "확인하고 다음 파츠"
+                            : "이 파츠 확인 완료"}
+                      </button>
+                      <button
+                        className="text-button small part-missing"
+                        disabled={!!busy}
+                        onClick={() =>
+                          patchPart({
+                            status:
+                              part.status === "missing" ? "draft" : "missing",
+                          })
+                        }
+                      >
+                        {part.status === "missing"
+                          ? "미해당 해제"
+                          : "원본에 없는 파츠로 표시"}
+                      </button>
                       <label className="field-label" htmlFor="part-name">
                         레이어 이름
                       </label>
@@ -3412,7 +3444,8 @@ export default function App() {
                           if (name && name !== part.name) patchPart({ name });
                         }}
                       />
-                      <div className="three-buttons compact">
+                      <div className="field-label">마스크 고치기</div>
+                      <div className="seg" role="group" aria-label="마스크 고치기 도구">
                         <button
                           className={tool === "prompt" ? "active" : ""}
                           disabled={!!busy}
@@ -3488,6 +3521,7 @@ export default function App() {
                           )}
                         </div>
                       )}
+                      <div className="field-label">화면에 표시</div>
                       <div className="check-options">
                         <label>
                           <input
@@ -3496,26 +3530,6 @@ export default function App() {
                             onChange={(e) => setOverlay(e.target.checked)}
                           />
                           마스크 색상 표시
-                        </label>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={fillOverlay}
-                            onChange={(e) => setFillOverlay(e.target.checked)}
-                          />
-                          가림 보완 영역 표시
-                        </label>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={compareDiff}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setCompareDiff(checked);
-                              if (checked) setOriginal(false);
-                            }}
-                          />
-                          원본 대비 합성 차이
                         </label>
                         <label>
                           <input
@@ -3533,7 +3547,7 @@ export default function App() {
                               disabled={!!busy || !project?.parts.length}
                               onChange={(e) => toggleExposureOverlay(e.target.checked)}
                             />
-                            노출 빈도 히트맵 (T13b)
+                            노출 빈도 히트맵
                           </label>
                         )}
                       </div>
@@ -3578,6 +3592,8 @@ export default function App() {
                           onExportArtPsd={exportArtPsdForEdit}
                         />
                       )}
+                      <details className="ux-more" open={tab === "advanced"}>
+                      <summary>가림 보완 · 순서 · 합성</summary>
                       <div className="two-buttons">
                         <button disabled={!!busy} onClick={fillPart}>
                           <Sparkles size={14} />
@@ -3640,7 +3656,7 @@ export default function App() {
                         </button>
                       </div>
                       <label className="field-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 6, marginBottom: 6 }}>
-                        <span className="tiny">합성 모드 (normal만 PSD 지원)</span>
+                        <span className="tiny">합성 모드 (PSD는 일반만)</span>
                         <select
                           aria-label="레이어 합성 모드"
                           disabled={!!busy}
@@ -3656,38 +3672,7 @@ export default function App() {
                           <option value="additive">가산 (Additive)</option>
                         </select>
                       </label>
-                      <button
-                        className={`full approve ${part.status === "approved" ? "is-approved" : ""}`}
-                        disabled={
-                          !!busy ||
-                          !bounds(part.mask, project!.width, project!.height)
-                        }
-                        onClick={() =>
-                          patchPart({
-                            status:
-                              part.status === "approved" ? "draft" : "approved",
-                          })
-                        }
-                      >
-                        <Check size={15} />
-                        {part.status === "approved"
-                          ? "확인 완료 · 클릭하여 해제"
-                          : "이 파츠 확인 완료"}
-                      </button>
-                      <button
-                        className="text-button small"
-                        disabled={!!busy}
-                        onClick={() =>
-                          patchPart({
-                            status:
-                              part.status === "missing" ? "draft" : "missing",
-                          })
-                        }
-                      >
-                        {part.status === "missing"
-                          ? "미해당 해제"
-                          : "원본에 없는 파츠로 표시"}
-                      </button>
+                      </details>
                     </>
                   ) : (
                     <div className="placeholder-info">
@@ -3742,7 +3727,7 @@ export default function App() {
                         className={`param-group-tab ${paramGroupFilter === g.id ? "active" : ""}`}
                         onClick={() => setParamGroupFilter(g.id)}
                       >
-                        {g.label}
+                        {g.label === "XYZ" ? "고개" : g.label}
                         <span className="param-group-badge">
                           {PARAM_DEFS.filter((d) => d.groupId === g.id).length}
                         </span>
@@ -3782,7 +3767,7 @@ export default function App() {
                     </div>
                   ))}
                   <button
-                    className="primary full"
+                    className="full"
                     onClick={() => setPlaying((v) => !v)}
                   >
                     {playing ? <Pause size={15} /> : <Play size={15} />}자동
@@ -3895,6 +3880,15 @@ export default function App() {
             </>
             )}
                   </div>
+                  <StepFooter
+                    tab={tab}
+                    hasParts={total > 0}
+                    busy={!!busy}
+                    onTab={changeTab}
+                    onExport={() => setModal("export")}
+                    onSave={save}
+                    onGenerate={layerProject ? undefined : () => generate(undefined, undefined, false, "full")}
+                  />
                 </section>
               )}
               <section
@@ -3925,7 +3919,7 @@ export default function App() {
                     hasProject={!!project}
                     partTextures={projectTextures.partTextures}
                     missingParts={project?.layerSource?.missingDefaultParts}
-                    approved={approved}
+                    approved={total - remaining}
                     total={total}
                     onSelectRow={(row) => {
                       const next = selectLayerRow({ selected, editTarget }, row);
@@ -3939,8 +3933,7 @@ export default function App() {
                     }}
                     onToggleVisible={toggleVisible}
                     onToggleGroup={toggleGroupVisible}
-                    onOpenImage={() => input.current?.click()}
-                    onOpenProject={() => projectInput.current?.click()}
+                    onNextUnreviewed={nextUnreviewed(rowParts, selected) ? goToUnreviewed : undefined}
                     onAddPart={addEmptyPart}
                     onAddDynamic={addDynamicLayer}
                   />
@@ -3989,7 +3982,7 @@ export default function App() {
               <ChevronRight size={16} className={dockOpen ? "" : "is-flipped"} />
             </button>
           </div>
-        </aside>
+        </aside>}
       </div>
       <StatusBar
         zoom={zoom}
@@ -4002,6 +3995,7 @@ export default function App() {
         error={error}
         busy={busy}
         progress={taskProgress}
+        place={desktop ? "로컬 처리" : "브라우저 미리보기"}
         onFit={() => setZoom(1)}
       />
       {modal && (
@@ -4052,7 +4046,6 @@ export default function App() {
             </button>
             {modal === "export" ? (
               <>
-                <span className="eyebrow">EXPORT</span>
                 <h2>내보내기</h2>
                 <p>현재 표정 이미지(PNG) 또는 후반 작업용 Cubism 자료를 내보냅니다.</p>
                 <div className="export-summary">
@@ -4062,14 +4055,8 @@ export default function App() {
                   <span>{total}개 파츠</span>
                   <span>{approved}개 확인됨</span>
                 </div>
-                {approved < total && (
-                  <div className="export-warning">
-                    확인하지 않은 초안과 미해당 파츠가 있습니다. 상태를 작업
-                    가이드에 기록합니다.
-                  </div>
-                )}
                 <button
-                  className="export-choice"
+                  className="export-choice is-main"
                   onClick={exportCurrentFramePng}
                 >
                   <span className="choice-icon">
@@ -4081,6 +4068,7 @@ export default function App() {
                   </span>
                   <Download size={18} />
                 </button>
+                <h3 className="export-group">이어서 작업하기</h3>
                 <button
                   className="export-choice"
                   onClick={exportArtPsdForEdit}
@@ -4104,7 +4092,7 @@ export default function App() {
                     <Box size={22} />
                   </span>
                   <span>
-                    <strong>Cubism 인계 패키지 (고급)</strong>
+                    <strong>Cubism 인계 패키지</strong>
                     <small>
                       PSD · 파츠 PNG · 프로젝트 · JSON · CSV · 가이드
                     </small>
@@ -4116,11 +4104,16 @@ export default function App() {
                     <FileImage size={22} />
                   </span>
                   <span>
-                    <strong>레이어드 PSD만 (고급)</strong>
+                    <strong>레이어드 PSD만</strong>
                     <small>기준(Rest) 파츠 이미지 레이어 · normal 모드 · RGB 8bit</small>
                   </span>
                   <Download size={18} />
                 </button>
+                {remaining > 0 && (
+                  <p className="export-warning">
+                    확인하지 않은 파츠 {remaining}개의 상태는 작업 가이드에 기록합니다.
+                  </p>
+                )}
                 <p className="muted tiny">
                   활성 대체 눈·입 모양 및 저장한 표정·물리 설정은 .flat2rig 프로젝트에만
                   저장됩니다. 기본 PSD에는 기준 원본 파츠만 포함되며, 자체 메쉬·변형 키는
@@ -4130,7 +4123,6 @@ export default function App() {
               </>
             ) : modal === "reanalysis" && pendingReanalysis && project ? (
               <>
-                <span className="eyebrow">PRESERVE MANUAL EDITS</span>
                 <h2>수동 보정한 랜드마크가 있습니다</h2>
                 <p>
                   사용자가 직접 드래그한 좌표({pendingReanalysis.manualKeys.join(", ")})를
@@ -4200,7 +4192,6 @@ export default function App() {
               </>
             ) : modal === "replaceWorkspace" && pendingDrop ? (
               <>
-                <span className="eyebrow">WORKSPACE</span>
                 <h2>현재 워크스페이스를 저장할까요?</h2>
                 <p>
                   새 파일(<strong>{pendingDrop.file.name}</strong>)을 열기 전에
@@ -4276,7 +4267,6 @@ export default function App() {
               </>
             ) : modal === "models" ? (
               <>
-                <span className="eyebrow">LOCAL ONNX RUNTIME</span>
                 <h2>ONNX 모델 관리 · SHA-256 검증</h2>
                 <p>
                   models/manifest.json 기준으로 무결성을 검증하며 모든 추론은
@@ -4487,7 +4477,6 @@ export default function App() {
               </>
             ) : modal === "updates" ? (
               <>
-                <span className="eyebrow">AUTO UPDATE</span>
                 <h2>앱 버전 및 자동 업데이트</h2>
                 <p>
                   현재 설치된 버전은 <strong>v{appVersion}</strong>입니다. 서명 검증(Minisign)된 공식 업데이트 매니페스트만 자동 설치합니다.
@@ -4581,7 +4570,6 @@ export default function App() {
               </>
             ) : modal === "seethrough" ? (
               <>
-                <span className="eyebrow">EXTERNAL TOOL</span>
                 <h2>See-through 외부 도구 설정</h2>
                 <SeeThroughModal
                   desktop={desktop}
@@ -4621,7 +4609,6 @@ export default function App() {
               </>
             ) : modal === "artReimport" && pendingArtReimport ? (
               <>
-                <span className="eyebrow">EXTERNAL PSD REIMPORT</span>
                 <h2>수정된 PSD 다시 가져오기</h2>
                 <ArtPsdReimportModal
                   fileName={pendingArtReimport.fileName}
@@ -4636,7 +4623,6 @@ export default function App() {
               </>
             ) : (
               <>
-                <span className="eyebrow">GUIDE</span>
                 <h2>작업 순서</h2>
                 <div className="modal-actions-row">
                   <button
@@ -4685,8 +4671,8 @@ export default function App() {
                   </li>
                 </ol>
                 <p className="muted tiny">
-                  저장 Ctrl+S · 실행 취소 Ctrl+Z · 다시 실행 Ctrl+Shift+Z · 선택
-                  V · 얼굴 F · 랜드마크 L · 클릭 보정 P · 브러시 B · 지우개 E
+                  열기 Ctrl+O · 저장 Ctrl+S · 내보내기 Ctrl+E · 실행 취소 Ctrl+Z · 다시 실행
+                  Ctrl+Shift+Z · 확대/축소 Ctrl+휠 · 맞춤 Ctrl+0 · 선택 V · 얼굴 F · 랜드마크 L · 클릭 보정 P · 브러시 B · 지우개 E
                 </p>
               </>
             )}

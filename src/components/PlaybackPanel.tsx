@@ -1,39 +1,27 @@
 import {
   Download,
-  FileImage,
-  Pause,
-  Play,
-  RotateCcw,
 } from "lucide-react";
 import type { Project } from "../types";
 import { selectExpressionPreset, updatePlayback } from "../rig/state";
 
 interface Props {
   project: Project;
-  playing: boolean;
   busy: boolean;
-  onTogglePlay: () => void;
-  onResetToNeutral: () => void;
   onCommit: (next: Project, message?: string) => void;
   onBeginDrag: () => void;
   onPreviewDrag: (next: Project) => void;
   onCommitDrag: () => void;
   onExportPng: () => void;
-  onOpenAdvancedExport: () => void;
 }
 
 export default function PlaybackPanel({
   project,
-  playing,
   busy,
-  onTogglePlay,
-  onResetToNeutral,
   onCommit,
   onBeginDrag,
   onPreviewDrag,
   onCommitDrag,
   onExportPng,
-  onOpenAdvancedExport,
 }: Props) {
   const pb = project.playback;
 
@@ -42,31 +30,7 @@ export default function PlaybackPanel({
       <section>
         <div className="section-title">
           <span>01</span>
-          <h2>재생 제어</h2>
-        </div>
-        <button
-          className="primary full"
-          disabled={busy}
-          onClick={onTogglePlay}
-        >
-          {playing ? <Pause size={15} /> : <Play size={15} />}
-          {playing ? "일시정지 (Space)" : "라이브 재생 시작 (Space)"}
-        </button>
-        <button
-          className="full"
-          style={{ marginTop: 8 }}
-          disabled={busy}
-          onClick={onResetToNeutral}
-        >
-          <RotateCcw size={14} />
-          기본 상태로 복귀 (1)
-        </button>
-      </section>
-
-      <section>
-        <div className="section-title">
-          <span>02</span>
-          <h2>수동 표정 전환 (1~9 키)</h2>
+          <h2>표정 바꾸기 (1~9 키)</h2>
         </div>
         <div className="candidate-pills" style={{ gap: 6 }}>
           {project.expressions.map((exp, idx) => {
@@ -96,8 +60,8 @@ export default function PlaybackPanel({
 
       <section>
         <div className="section-title">
-          <span>03</span>
-          <h2>자동 동작 설정</h2>
+          <span>02</span>
+          <h2>자동 동작</h2>
         </div>
         <div className="check-options">
           <label>
@@ -181,13 +145,13 @@ export default function PlaybackPanel({
         </div>
       </section>
 
-      <section className="handoff-card">
+      <section>
         <div className="section-title">
-          <span>04</span>
-          <h2>현재 프레임 출력</h2>
+          <span>03</span>
+          <h2>지금 모습 저장</h2>
         </div>
         <button
-          className="primary full"
+          className="full"
           disabled={busy}
           onClick={onExportPng}
         >
@@ -196,19 +160,6 @@ export default function PlaybackPanel({
         </button>
         <p className="muted tiny" style={{ marginTop: 8 }}>
           핸들·메쉬·안내선 없이 현재 표정·포즈 상태를 투명 RGBA PNG로 저장합니다.
-        </p>
-        <button
-          className="full"
-          style={{ marginTop: 8 }}
-          disabled={busy}
-          onClick={onOpenAdvancedExport}
-        >
-          <FileImage size={14} />
-          고급 · Cubism용 PSD 내보내기
-        </button>
-        <p className="muted tiny" style={{ marginTop: 6 }}>
-          참고: 기본 PSD 내보내기는 원화 기반 기본 파츠를 출력하며, 앱에서 만든
-          대체 모양·표정은 Cubism으로 자동 이전되지 않습니다.
         </p>
       </section>
     </>

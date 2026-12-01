@@ -20,7 +20,7 @@ export function canvasHint(tab: WorkTab, preview: boolean, tool: Tool, navTool: 
   if (navTool === "hand") return "드래그: 캔버스 이동 · 가운데 버튼 드래그도 이동";
   if (navTool === "zoom") return "클릭: 확대 · Alt+클릭: 축소 · 배율 버튼: 화면 맞춤";
   if (tab === "play") return "Space: 재생/일시정지 · 1~9 키: 표정 빠른 전환";
-  if (tab === "expressions") return "우측 표정 카드를 클릭하거나 1~9 키로 즉시 전환할 수 있습니다";
+  if (tab === "expressions") return "오른쪽 표정 카드를 클릭하거나 1~9 키로 즉시 전환할 수 있습니다";
   if (tab === "adjust") return "왼쪽/오른쪽 눈·입 모양을 고르고 슬라이더로 각도를 다듬으세요";
   if (preview) return "고급 메쉬/변형 확인 모드입니다";
   if (tool === "face") return "얼굴 피부 영역의 좌상단에서 우하단까지 드래그하세요 · Space+드래그: 이동";
@@ -36,12 +36,11 @@ export function canvasHint(tab: WorkTab, preview: boolean, tool: Tool, navTool: 
  */
 export function EditTargetIndicator({ target }: { target: EditTarget }) {
   return (
-    <span className={`ob-target is-${target}`} data-edit-target={target} title="레이어 패널의 가시/숨은 썸네일을 눌러 바꿉니다">
+    <span className={`ob-target is-${target}`} data-edit-target={target} title="레이어 패널의 보이는/숨은 영역 썸네일을 눌러 바꿉니다">
       <span className="ob-k">편집 대상</span>
-      <span className={`ob-chip${target === "visible" ? " is-on" : ""}`}>가시</span>
-      <span className={`ob-chip${target === "hidden" ? " is-on" : ""}`}>숨은</span>
+      <strong>{target === "visible" ? "보이는 영역" : "숨은 영역"}</strong>
       {target === "hidden" && (
-        <span className="ob-warn">숨은 영역 붓질은 T11b 예정 · 지금은 가시 mask에 적용</span>
+        <span className="ob-warn">숨은 영역 붓질은 준비 중 · 지금은 보이는 영역에 적용</span>
       )}
     </span>
   );
@@ -188,16 +187,16 @@ export default function OptionsBar(props: OptionsBarProps) {
           <Redo2 size={15} />
         </button>
         <span className="ob-sep" />
-        <button type="button" className="icon-button" aria-label="축소" title="축소" disabled={!props.hasProject} onClick={props.onZoomOut}>
+        <button type="button" className="icon-button" aria-label="축소" title="축소 (Ctrl+- · Ctrl+휠)" disabled={!props.hasProject} onClick={props.onZoomOut}>
           <ZoomOut size={15} />
         </button>
-        <button type="button" className="ob-zoom" aria-label="화면에 맞춤" title="화면에 맞춤" disabled={!props.hasProject} onClick={props.onFit}>
+        <button type="button" className="ob-zoom" aria-label="화면에 맞춤" title="화면에 맞춤 (Ctrl+0)" disabled={!props.hasProject} onClick={props.onFit}>
           {Math.round(props.zoom * 100)}%
         </button>
-        <button type="button" className="icon-button" aria-label="확대" title="확대" disabled={!props.hasProject} onClick={props.onZoomIn}>
+        <button type="button" className="icon-button" aria-label="확대" title="확대 (Ctrl+= · Ctrl+휠)" disabled={!props.hasProject} onClick={props.onZoomIn}>
           <ZoomIn size={15} />
         </button>
-        <button type="button" className="icon-button ob-fit" aria-label="맞춤" title="맞춤 (100%)" disabled={!props.hasProject} onClick={props.onFit}>
+        <button type="button" className="icon-button ob-fit" aria-label="맞춤" title="맞춤 (Ctrl+0)" disabled={!props.hasProject} onClick={props.onFit}>
           <Maximize size={14} />
         </button>
       </span>

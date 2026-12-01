@@ -36,16 +36,35 @@ interface HandleControlSpec {
   step: number;
 }
 
-const SHAPE_HANDLE_CONTROLS: HandleControlSpec[] = [
-  { key: "width", label: "가로 폭", min: 0.65, max: 1.35, step: 0.02 },
-  { key: "open", label: "열림 높이", min: 0, max: 1.25, step: 0.02 },
-  { key: "roundness", label: "둥글기", min: 0, max: 1, step: 0.02 },
-  { key: "corner", label: "꼬리 / 입꼬리", min: -1, max: 1, step: 0.04 },
-  { key: "upperCurve", label: "윗곡률", min: -1, max: 1, step: 0.04 },
-  { key: "lowerCurve", label: "아랫곡률", min: -1, max: 1, step: 0.04 },
-  { key: "interiorVisibility", label: "안쪽(눈동자·입안) 노출", min: 0, max: 1, step: 0.04 },
-  { key: "offsetX", label: "좌우 위치 보정", min: -0.35, max: 0.35, step: 0.02 },
-  { key: "offsetY", label: "상하 위치 보정", min: -0.35, max: 0.35, step: 0.02 },
+/** Nine handles in three groups of three; only the first group starts open. */
+const SHAPE_HANDLE_GROUPS: { id: string; label: string; controls: HandleControlSpec[] }[] = [
+  {
+    id: "size",
+    label: "크기",
+    controls: [
+      { key: "open", label: "열림 높이", min: 0, max: 1.25, step: 0.02 },
+      { key: "width", label: "가로 폭", min: 0.65, max: 1.35, step: 0.02 },
+      { key: "corner", label: "꼬리 / 입꼬리", min: -1, max: 1, step: 0.04 },
+    ],
+  },
+  {
+    id: "curve",
+    label: "곡선",
+    controls: [
+      { key: "roundness", label: "둥글기", min: 0, max: 1, step: 0.02 },
+      { key: "upperCurve", label: "윗곡률", min: -1, max: 1, step: 0.04 },
+      { key: "lowerCurve", label: "아랫곡률", min: -1, max: 1, step: 0.04 },
+    ],
+  },
+  {
+    id: "place",
+    label: "위치 · 안쪽",
+    controls: [
+      { key: "offsetX", label: "좌우 위치 보정", min: -0.35, max: 0.35, step: 0.02 },
+      { key: "offsetY", label: "상하 위치 보정", min: -0.35, max: 0.35, step: 0.02 },
+      { key: "interiorVisibility", label: "안쪽(눈동자·입안) 노출", min: 0, max: 1, step: 0.04 },
+    ],
+  },
 ];
 
 interface Props {
@@ -187,7 +206,7 @@ export default function AdjustPanel({
             )}
 
             {missingRegionPart && (
-              <div className="analysis-banner status-no-face">
+              <div className="analysis-banner status-no-face with-icon">
                 <AlertCircle size={15} />
                 <div>
                   <strong>해당 부위 파츠가 비어 있습니다</strong>
@@ -263,9 +282,9 @@ export default function AdjustPanel({
             </div>
 
             <div className="two-buttons compact" style={{ marginTop: 10 }}>
-              <button disabled={busy} onClick={onRegenerateShapeAssets}>
+              <button disabled={busy} onClick={onRegenerateShapeAssets} title="캐릭터 대체 파츠를 다시 합성합니다">
                 <RefreshCw size={13} />
-                캐릭터 대체 파츠 재합성
+                모양 다시 만들기
               </button>
               {activePreset && (
                 <button
@@ -300,7 +319,10 @@ export default function AdjustPanel({
             <span>02</span>
             <h2>형상 핸들 조정 · {activePreset.label}</h2>
           </div>
-          {SHAPE_HANDLE_CONTROLS.map((ctrl) => {
+          {SHAPE_HANDLE_GROUPS.map((group) => (
+          <details key={group.id} className="ux-more" open={group.id === "size"}>
+          <summary>{group.label}</summary>
+          {group.controls.map((ctrl) => {
             const val = activePreset.handles[ctrl.key];
             return (
               <div className="param-row" key={ctrl.key}>
@@ -335,6 +357,8 @@ export default function AdjustPanel({
               </div>
             );
           })}
+          </details>
+          ))}
         </section>
       )}
 
@@ -346,7 +370,7 @@ export default function AdjustPanel({
               <h2>고개 · 시선 · 물리 강도</h2>
             </div>
 
-            <div className="two-buttons compact" style={{ marginBottom: 10 }}>
+            <div className="seg" role="group" aria-label="고개 회전 범위">
               <button
                 className={!isWideHeadBounds ? "active" : ""}
                 disabled={busy}
@@ -446,7 +470,7 @@ export default function AdjustPanel({
                   className={`param-group-tab${paramGroupId === grp.id ? " active" : ""}`}
                   onClick={() => setParamGroupId(grp.id)}
                 >
-                  {grp.label}
+                  {grp.label === "XYZ" ? "고개" : grp.label}
                 </button>
               ))}
             </div>

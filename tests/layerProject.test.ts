@@ -294,8 +294,6 @@ describe("B1 mapping screen and layer panel", () => {
         onSelectThumb: () => {},
         onToggleVisible: () => {},
         onToggleGroup: () => {},
-        onOpenImage: () => {},
-        onOpenProject: () => {},
         onAddPart: () => {},
         onAddDynamic: () => {},
       }),
