@@ -1,0 +1,95 @@
+import { X } from "lucide-react";
+import HelpModal from "./HelpModal";
+import ArtReimportModal from "./ArtReimportModal";
+import SeeThroughSettingsModal from "./SeeThroughSettingsModal";
+import UpdatesModal from "./UpdatesModal";
+import SpriteGuideModal from "./SpriteGuideModal";
+import RegenerateModal from "./RegenerateModal";
+import ModelsModal from "./ModelsModal";
+import ReplaceWorkspaceModal from "./ReplaceWorkspaceModal";
+import ReanalysisModal from "./ReanalysisModal";
+import ExportModal from "./ExportModal";
+import type { Workspace } from "../useWorkspace";
+
+/** The open dialog. */
+export default function ModalHost({ ws }: { ws: Workspace }) {
+  const {
+    setModal,
+    setPendingArtReimport,
+    modal,
+    project,
+    pendingReanalysis,
+    pendingDrop,
+    pendingArtReimport,
+  } = ws;
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          setModal(null);
+          setPendingArtReimport(null);
+        }
+      }}
+    >
+      <div
+        className={`modal${modal === "spriteGuide" ? " modal-wide" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          modal === "export"
+            ? "내보내기"
+            : modal === "help"
+              ? "사용 가이드"
+              : modal === "spriteGuide"
+                ? "권장 일러스트 및 텍스처 아틀라스 예시"
+                : modal === "reanalysis"
+                  ? "랜드마크 재추출 확인"
+                  : modal === "replaceWorkspace"
+                    ? "워크스페이스 저장 확인"
+                    : modal === "models"
+                      ? "모델 관리"
+                      : modal === "seethrough"
+                        ? "See-through 외부 도구 설정"
+                        : modal === "artReimport"
+                          ? "수정된 PSD 다시 가져오기"
+                          : modal === "updates"
+                            ? "앱 자동 업데이트"
+                            : "파츠 재생성"
+        }
+      >
+        <button
+          className="modal-close icon-button"
+          aria-label="닫기"
+          onClick={() => {
+            setModal(null);
+            setPendingArtReimport(null);
+          }}
+        >
+          <X size={19} />
+        </button>
+        {modal === "export" ? (
+          <ExportModal ws={ws} />
+        ) : modal === "reanalysis" && pendingReanalysis && project ? (
+          <ReanalysisModal ws={ws} />
+        ) : modal === "replaceWorkspace" && pendingDrop ? (
+          <ReplaceWorkspaceModal ws={ws} />
+        ) : modal === "models" ? (
+          <ModelsModal ws={ws} />
+        ) : modal === "regenerate" ? (
+          <RegenerateModal ws={ws} />
+        ) : modal === "spriteGuide" ? (
+          <SpriteGuideModal ws={ws} />
+        ) : modal === "updates" ? (
+          <UpdatesModal ws={ws} />
+        ) : modal === "seethrough" ? (
+          <SeeThroughSettingsModal ws={ws} />
+        ) : modal === "artReimport" && pendingArtReimport ? (
+          <ArtReimportModal ws={ws} />
+        ) : (
+          <HelpModal ws={ws} />
+        )}
+      </div>
+    </div>
+  );
+}

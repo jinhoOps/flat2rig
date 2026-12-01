@@ -1,0 +1,225 @@
+import { useRef, useState } from "react";
+import {
+  buildPsdParts,
+  landmarkMidlinePsd,
+  openPsdSession,
+  projectFromLayerBuild,
+  type PsdSession,
+  splitChangesWithMidline,
+  withRebuiltLayerParts,
+} from "../layerProject";
+import type { Project } from "../types";
+import { loadProject } from "../io";
+import { loadImage, pixels, readImage } from "../images";
+import { synthesizeShapeAssetsForProject } from "../rig/shapes";
+import { analyzeFace } from "../native";
+import { MAX_PSD_BYTES } from "../psdLayers";
+import { demoFile } from "../demo";
+import type { TaskRunner } from "./useTaskRunner";
+import type { ProjectStore } from "./useProjectStore";
+import type { WorkspaceView } from "./useWorkspaceView";
+import type { RigMeshes } from "./useRigMeshes";
+import type { Prompts } from "./usePrompts";
+import { applyAnalysisResponse } from "./landmarks";
+import type { AutoSeparation } from "./useAutoSeparation";
+
+interface PendingDrop {
+  kind: "image" | "project" | "psd";
+  file: File;
+}
+
+/** Opening projects, layered PSDs and illustrations. */
+export function useDocument(
+  runner: TaskRunner,
+  store: ProjectStore,
+  view: WorkspaceView,
+  rig: RigMeshes,
+  prompts: Prompts,
+  autoSeparation: AutoSeparation,
+) {
+  const { setDoneNotice, task, notify, analysisJobSeq, celebrate, setError } = runner;
+  const { replaceProject, setDirty, update, projectRef, dirty, project } = store;
+  const { resetView, setPlaying, setModal, changeTab } = view;
+  const { resetRig } = rig;
+  const { resetPrompts } = prompts;
+  const { loadSettings } = autoSeparation;
+  const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
+  /** B1: an opened layered PSD waiting on the mapping screen (null = none). */
+  const [psdSession, setPsdSession] = useState<PsdSession | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const projectInput = useRef<HTMLInputElement>(null);
+  const psdInput = useRef<HTMLInputElement>(null);
+  const openInput = useRef<HTMLInputElement>(null);
+  const partInput = useRef<HTMLInputElement>(null);
+  /** Shows another project with everything that belonged to the previous one cleared. */
+  const reset = (p: Project) => {
+    replaceProject(p);
+    resetView(p);
+    resetRig(p);
+    resetPrompts();
+    loadSettings(p);
+    setDoneNotice(null);
+  };
+  /** Holds the file back behind the save dialog while there is work that it would replace. */
+  const asksBeforeReplacing = (kind: PendingDrop["kind"], file: File) => {
+    const cur = projectRef.current;
+    if (!cur || !(dirty || cur.parts.length > 0)) return false;
+    setPendingDrop({ kind, file });
+    setModal("replaceWorkspace");
+    return true;
+  };
+  const openProjectFile = (file?: File, force = false) => {
+    if (!file || (!force && asksBeforeReplacing("project", file))) return;
+    setPendingDrop(null);
+    void task("프로젝트 불러오는 중", async (signal) => {
+      const loaded = loadProject(new Uint8Array(await file.arrayBuffer()));
+      const img = await loadImage(loaded.source);
+      signal.throwIfAborted();
+      const prepared =
+        loaded.parts.length > 0
+          ? synthesizeShapeAssetsForProject(loaded, pixels(img, loaded.width, loaded.height), false)
+          : loaded;
+      reset(prepared);
+      notify("프로젝트를 불러왔습니다.");
+    });
+  };
+  const openImage = (file?: File, force = false) => {
+    if (!file || (!force && asksBeforeReplacing("image", file))) return;
+    setPendingDrop(null);
+    const jobId = ++analysisJobSeq.current;
+    void task("이미지 준비 · 얼굴 검출 중", async (signal, report) => {
+      report(0, 2, "이미지 준비");
+      const p = await readImage(file);
+      signal.throwIfAborted();
+      reset(p);
+      const data = pixels(await loadImage(p.source), p.width, p.height);
+      report(1, 2, "얼굴 검출");
+      const res = await analyzeFace(data, p.width, p.height, null, jobId, signal);
+      signal.throwIfAborted();
+      const current = projectRef.current;
+      if (!current || jobId !== analysisJobSeq.current || current.source !== p.source) return;
+      const updated = applyAnalysisResponse(current, res, false);
+      update(updated);
+      notify(res.message);
+    });
+  };
+  const openPsd = (file?: File, force = false) => {
+    if (!file || (!force && asksBeforeReplacing("psd", file))) return;
+    setPendingDrop(null);
+    void task("레이어 PSD 읽는 중", async (signal, report) => {
+      if (file.size > MAX_PSD_BYTES) throw new Error("PSD 최대 크기는 300MB입니다.");
+      report(0, 2, "PSD 읽기");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      signal.throwIfAborted();
+      await new Promise((r) => setTimeout(r, 0));
+      report(1, 2, "레이어 → 파츠 제안");
+      const session = await openPsdSession(bytes, file.name);
+      signal.throwIfAborted();
+      setPsdSession(session);
+      const todo = session.mappings.filter((m) => m.include && !m.target).length;
+      notify(
+        `레이어 ${session.psd.layers.length}개를 읽었습니다. 제안을 확인하고 「파츠 생성」을 누르세요.${todo ? ` 미지정 ${todo}개는 생성에서 빠집니다.` : ""}`,
+      );
+    });
+  };
+  /** B1: builds parts from the mapping, then runs face analysis on the composite. */
+  const generateFromPsd = () => {
+    const session = psdSession;
+    if (!session) return;
+    const jobId = ++analysisJobSeq.current;
+    void task("레이어 파츠 생성 중", async (signal, report) => {
+      const steps = 3;
+      report(0, steps, "레이어 합성 · 가시/숨은 분리");
+      await new Promise((r) => setTimeout(r, 0));
+      let build = buildPsdParts(session);
+      signal.throwIfAborted();
+      let next = projectFromLayerBuild(session, build);
+      reset(next);
+      report(1, steps, "얼굴 검출 (합성 이미지)");
+      const res = await analyzeFace(build.composite, build.width, build.height, null, jobId, signal);
+      signal.throwIfAborted();
+      if (jobId !== analysisJobSeq.current) return;
+      next = applyAnalysisResponse(next, res, false);
+      // Re-split one-layer L/R pairs around the landmark midline when it moves a component.
+      const mid = landmarkMidlinePsd(next, build.sx);
+      if (mid !== null && build.splits.length && splitChangesWithMidline(session, build, mid)) {
+        report(2, steps, "좌우 분리 다시 계산 (랜드마크 중심선)");
+        const resplit = { ...session, midlineX: mid };
+        build = buildPsdParts(resplit);
+        next = withRebuiltLayerParts(next, resplit, build);
+      }
+      report(2, steps, "표정 준비");
+      next = synthesizeShapeAssetsForProject(next, build.composite, true);
+      signal.throwIfAborted();
+      update(next);
+      setPsdSession(null);
+      setDirty(true);
+      const missing = next.layerSource?.missingDefaultParts ?? [];
+      notify(
+        `레이어로 파츠 ${build.parts.length}개를 만들었습니다. ${res.message}${missing.length ? ` 레이어가 없는 기본 파츠: ${missing.join(", ")} (자동으로 채우지 않음).` : ""}`,
+      );
+      celebrate(
+        `${next.name} · 파츠 ${build.parts.length}개 완성`,
+        `눈 · 입 모양과 표정 ${next.expressions.length}종을 준비했습니다`,
+        {
+          label: "움직임 보기",
+          onSelect: () => {
+            changeTab("play");
+            setPlaying(true);
+          },
+        },
+      );
+    });
+  };
+  /** Routes one dropped or pasted file to the project, layered PSD or illustration loader. */
+  const openIncomingFile = (file: File) => {
+    if (/\.flat2rig$/i.test(file.name)) {
+      openProjectFile(file);
+      return;
+    }
+    if (/\.psd$/i.test(file.name)) {
+      openPsd(file);
+      return;
+    }
+    if (!/^image\/(png|jpeg)$/.test(file.type) && !/\.(png|jpe?g)$/i.test(file.name)) {
+      setError("PNG, JPG 이미지, 레이어 PSD 또는 .flat2rig 파일만 불러올 수 있습니다.");
+      return;
+    }
+    openImage(file);
+  };
+  /** Opens the file that waited behind the save dialog. */
+  const openPendingDrop = () => {
+    const drop = pendingDrop;
+    setPendingDrop(null);
+    setModal(null);
+    if (!drop) return;
+    const open = { project: openProjectFile, psd: openPsd, image: openImage }[drop.kind];
+    open(drop.file, true);
+  };
+  /** Start screen or PSD mapping: one task fills the window, so the editing panels stay away. */
+  const focusMode = !project || !!psdSession;
+  const openSample = () => {
+    void demoFile().then(openImage);
+  };
+  return {
+    pendingDrop,
+    setPendingDrop,
+    psdSession,
+    setPsdSession,
+    input,
+    projectInput,
+    psdInput,
+    openInput,
+    partInput,
+    openProjectFile,
+    openImage,
+    openPsd,
+    generateFromPsd,
+    openIncomingFile,
+    openPendingDrop,
+    focusMode,
+    openSample,
+  };
+}
+
+export type Document = ReturnType<typeof useDocument>;

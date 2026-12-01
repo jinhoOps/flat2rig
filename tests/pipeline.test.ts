@@ -73,10 +73,10 @@ import eyeSealParity from "./fixtures/eye-seal-parity.json";
 import meshCoverageParity from "./fixtures/mesh-coverage-parity.json";
 import hairBodyParity from "./fixtures/hair-body-parity.json";
 import mouthRigParity from "./fixtures/mouth-rig-parity.json";
+import { UndoHistory } from "../src/rig/history";
 import { POSE_ENVELOPE, POSE_ENVELOPE_RANGES } from "../src/rig/poseEnvelope";
 import {
   createCustomExpression,
-  createUndoHistory,
   deleteExpressionPreset,
   saveNeutralParameters,
   selectExpressionPreset,
@@ -1108,26 +1108,31 @@ describe("preserved part merging on regeneration", () => {
 
   it("batches shape/expression drags into single undo/redo steps and protects built-in defaults", () => {
     const p0 = fixture();
-    const history = createUndoHistory(p0);
-    history.beginDrag();
+    const open = (p: Project, id: string) => p.shapePresets.find((s) => s.id === id)?.handles.open;
+    const history = new UndoHistory<Project>();
     const pMid = updateShapePresetHandles(p0, "eye_L_half_closed", { open: 0.38 }, true);
-    history.previewDrag(pMid);
     const pFinal = updateShapePresetHandles(pMid, "eye_L_half_closed", { open: 0.3 }, true);
-    history.previewDrag(pFinal);
-    const afterCommit = history.commitDrag();
+    for (const before of [p0, pMid]) history.beginDrag(before);
+    const dragged = history.endDrag(pFinal);
+    expect(dragged).toBe(p0);
+    expect(history.endDrag(pFinal)).toBe(null);
+    history.commit(dragged);
 
-    expect(afterCommit.past.length).toBe(1);
-    expect(afterCommit.current.shapePresets.find((s) => s.id === "eye_L_half_closed")?.handles.open).toBeCloseTo(0.3, 6);
-    expect(afterCommit.current.shapePresets.find((s) => s.id === "eye_R_half_closed")?.handles.open).toBeCloseTo(0.3, 6);
+    expect(history.counts).toEqual([1, 0]);
+    expect(open(pFinal, "eye_L_half_closed")).toBeCloseTo(0.3, 6);
+    expect(open(pFinal, "eye_R_half_closed")).toBeCloseTo(0.3, 6);
 
-    const undone = history.undo();
-    expect(undone.current.shapePresets.find((s) => s.id === "eye_L_half_closed")?.handles.open).toBeCloseTo(0.45, 6);
-    expect(undone.future.length).toBe(1);
-    const redone = history.redo();
-    expect(redone.current.shapePresets.find((s) => s.id === "eye_L_half_closed")?.handles.open).toBeCloseTo(0.3, 6);
+    const undone = history.undo(pFinal)!;
+    expect(open(undone, "eye_L_half_closed")).toBeCloseTo(0.45, 6);
+    expect(history.counts).toEqual([0, 1]);
+    expect(history.undo(undone)).toBe(null);
+    const redone = history.redo(undone)!;
+    expect(redone).toBe(pFinal);
+    for (let i = 0; i < 30; i++) history.commit(redone);
+    expect(history.counts).toEqual([24, 0]);
 
     const { project: withCustom, expression: custom } = createCustomExpression(
-      redone.current,
+      redone,
       "커스텀 윙크",
       "wink",
     );
