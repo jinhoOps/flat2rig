@@ -1,15 +1,15 @@
 import { useState } from "react";
-import type { PipelineStage, Project, TemplateStyleSelection } from "../types";
-import { countStyleOverrides } from "./labels";
-import { mergePreservedParts, mergeStageParts, partPipelineStage } from "../io";
-import { loadImage, pixels } from "../images";
-import { proposeParts } from "../native";
-import { synthesizeShapeAssetsForProject } from "../rig/shapes";
-import type { TaskRunner } from "./useTaskRunner";
-import type { ProjectStore } from "./useProjectStore";
-import type { WorkspaceView } from "./useWorkspaceView";
-import type { Models } from "./useModels";
-import type { Prompts } from "./usePrompts";
+import type { PipelineStage, Project, TemplateStyleSelection } from "../../types";
+import { countStyleOverrides } from "../labels";
+import { mergePreservedParts, mergeStageParts, partPipelineStage } from "../../io";
+import { loadImage, pixels } from "../../images";
+import { proposeParts } from "../../native";
+import { synthesizeShapeAssetsForProject } from "../../rig/shapes";
+import type { TaskRunner } from "../useTaskRunner";
+import type { ProjectStore } from "../useProjectStore";
+import type { WorkspaceView } from "../useWorkspaceView";
+import type { Models } from "../useModels";
+import type { Prompts } from "../usePrompts";
 
 /** Experimental and frozen: single-image separation settings and runs. */
 export function useAutoSeparation(

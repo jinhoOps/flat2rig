@@ -5,9 +5,11 @@ use flat2rig_lib::analysis::{
     layer_input,
     lineart,
     models::{ModelRegistry, ModelRole},
-    parts::{propose_parts_auto_with_template_stage, propose_parts_with_sam_with_options},
     state::AnalysisState,
-    templates::{with_eval_holdout, TemplateStyleSelection},
+    single_image::{
+        propose_parts_auto_with_template_stage, propose_parts_with_sam_with_options,
+        with_eval_holdout, TemplateStyleSelection,
+    },
 };
 use flat2rig_lib::core;
 use flat2rig_lib::rig::{exposure, eye_seal, fidelity, gate, islands, raster, seams, skinning};
@@ -500,14 +502,14 @@ fn run_fidelity<F>(
     eval: &EvalOptions,
     is_layers: bool,
     output: &std::path::Path,
-    proposed: &flat2rig_lib::analysis::parts::PartsProposalOutput,
+    proposed: &flat2rig_lib::analysis::proposal::PartsProposalOutput,
     propose: &F,
     requirements: &[seams::SeamRequirement],
     exposure: &exposure::ExposureMap,
     img: &image::RgbaImage,
 ) -> Result<serde_json::Value, Box<dyn std::error::Error>>
 where
-    F: Fn() -> Result<flat2rig_lib::analysis::parts::PartsProposalOutput, String>,
+    F: Fn() -> Result<flat2rig_lib::analysis::proposal::PartsProposalOutput, String>,
 {
     let (w, h) = img.dimensions();
     let (wu, hu) = (w as usize, h as usize);
@@ -642,7 +644,7 @@ const LINEART_RENDER_POSES: &[&str] = &[
 #[allow(clippy::too_many_arguments)]
 fn lineart_outputs(
     output: &std::path::Path,
-    proposed: &flat2rig_lib::analysis::parts::PartsProposalOutput,
+    proposed: &flat2rig_lib::analysis::proposal::PartsProposalOutput,
     meshes: &[core::Mesh],
     layer_textures: &[Vec<u8>],
     landmarks: &core::Landmarks,

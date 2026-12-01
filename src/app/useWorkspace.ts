@@ -12,7 +12,7 @@ import { useReview } from "./useReview";
 import { useExposure } from "./useExposure";
 import { useRigStage } from "./useRigStage";
 import { useFaceAnalysis } from "./useFaceAnalysis";
-import { useAutoSeparation } from "./useAutoSeparation";
+import { useAutoSeparation } from "./autoSeparation/useAutoSeparation";
 import { useDocument } from "./useDocument";
 import { useExports } from "./useExports";
 import { useSeeThrough } from "./useSeeThrough";

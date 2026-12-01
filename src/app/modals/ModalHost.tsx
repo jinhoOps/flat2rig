@@ -4,7 +4,7 @@ import ArtReimportModal from "./ArtReimportModal";
 import SeeThroughSettingsModal from "./SeeThroughSettingsModal";
 import UpdatesModal from "./UpdatesModal";
 import SpriteGuideModal from "./SpriteGuideModal";
-import RegenerateModal from "./RegenerateModal";
+import RegenerateModal from "../autoSeparation/RegenerateModal";
 import ModelsModal from "./ModelsModal";
 import ReplaceWorkspaceModal from "./ReplaceWorkspaceModal";
 import ReanalysisModal from "./ReanalysisModal";

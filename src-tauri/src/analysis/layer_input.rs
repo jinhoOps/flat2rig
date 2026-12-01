@@ -28,7 +28,7 @@
 //! (`default_layer_order`) is used. Unknown keys (`excluded`, `unmappedParts`, …) are kept
 //! verbatim in the report so missing artwork is recorded, not hidden.
 
-use crate::analysis::parts::{PartProposalMeta, PartsProposalOutput};
+use crate::analysis::proposal::{PartProposalMeta, PartsProposalOutput};
 use crate::analysis::state::hash_rgba_bytes;
 use crate::core::{blend_straight_pixel, IDS};
 use base64::{engine::general_purpose::STANDARD, Engine};

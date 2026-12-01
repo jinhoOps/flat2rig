@@ -8,13 +8,14 @@ use analysis::{
     detector::{detect_faces, FaceCandidate, DEFAULT_FACE_SCORE_THRESHOLD},
     landmarks::{detect_landmarks, Landmark28Point, RigLandmarkProvenance},
     models::{atomic_write_bytes, download_and_install_model, ModelRole, ModelStatusEntry},
-    parts::{
-        propose_parts_auto, propose_parts_auto_with_template_stage, refine_part_with_prompts,
-        PartProposalMeta,
-    },
+    prompt::refine_part_with_prompts,
+    proposal::PartProposalMeta,
     segmentation::PromptInput,
+    single_image::{
+        propose_parts_auto, propose_parts_auto_with_template_stage, StyleMatchReport,
+        TemplateStyleSelection,
+    },
     state::{hash_rgba_bytes, AnalysisState},
-    templates::{StyleMatchReport, TemplateStyleSelection},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};

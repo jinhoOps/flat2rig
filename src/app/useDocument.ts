@@ -21,7 +21,7 @@ import type { WorkspaceView } from "./useWorkspaceView";
 import type { RigMeshes } from "./useRigMeshes";
 import type { Prompts } from "./usePrompts";
 import { applyAnalysisResponse } from "./landmarks";
-import type { AutoSeparation } from "./useAutoSeparation";
+import type { AutoSeparation } from "./autoSeparation/useAutoSeparation";
 
 interface PendingDrop {
   kind: "image" | "project" | "psd";

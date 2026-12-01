@@ -11,7 +11,7 @@ import { nextUnreviewed } from "../../workspace/workflow";
 import HandoffPanel from "./HandoffPanel";
 import ParameterPanel from "./ParameterPanel";
 import PartPropertiesPanel from "./PartPropertiesPanel";
-import AutoSeparationPanel from "./AutoSeparationPanel";
+import AutoSeparationPanel from "../autoSeparation/AutoSeparationPanel";
 import type { Workspace } from "../useWorkspace";
 
 /** Right dock: properties of the current step, layers and the rail. */

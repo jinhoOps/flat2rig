@@ -12,7 +12,7 @@
 //! - **Self-supervised holdout** (`build_holdout_plan` / `holdout_fidelity`): for each seam the lower
 //!   layer's visible pixels within the seam's measured maximum exposure depth (T13
 //!   `SeamRequirement::max_exposure_depth_px`) of the upper layer are held out, re-synthesized by the
-//!   *same* texture path as hidden texels (`templates::with_eval_holdout`), and compared with the
+//!   *same* texture path as hidden texels (`single_image::with_eval_holdout`), and compared with the
 //!   original pixels. Weight = exposure frequency of the lower layer's hidden texels under the same
 //!   upper layer at the mirrored depth (empty profile → no weighted value).
 //!
@@ -20,7 +20,6 @@
 //! across the visible↔hidden texture seam (synth vs truth), line-art strokes crossing that seam that
 //! break, and local-variance texture difference. Each has an exposure-frequency-weighted variant.
 
-use crate::analysis::templates::EvalHoldout;
 use crate::rig::exposure::ExposureMap;
 use crate::rig::seams::{outside_distance, visible_owner, SeamRequirement};
 use serde::Serialize;
@@ -636,6 +635,33 @@ pub struct HoldoutSeam {
     pub skipped: Option<&'static str>,
 }
 
+/// T14 (evaluation only) — self-supervised holdout. Visible pixels of a layer listed in `layers`
+/// are treated as that layer's hidden area by the texture stage: they are removed from every
+/// colour-field seed, they take the same hidden-texel branch as `fillMask` texels, and the source
+/// colour at those pixels is replaced by `occluder_rgb` (the colour of the upper layer that would
+/// cover them), so no branch can read the held-out original pixel. Masks, evidence analysis, and
+/// palettes are computed from the unmodified input, so the partition is unchanged. The result is
+/// never written to a project; `flat2rig-cli --eval-holdout` compares it with the original pixels.
+#[derive(Debug, Clone, Default)]
+pub struct EvalHoldout {
+    /// Per final layer id: held-out visible pixels (canvas-sized).
+    pub layers: HashMap<String, Vec<bool>>,
+    /// Source colour substituted at held-out pixels (`(pixel index, rgb)`).
+    pub occluder_rgb: Vec<(usize, [u8; 3])>,
+}
+
+impl EvalHoldout {
+    pub(crate) fn union(&self, n: usize) -> Vec<bool> {
+        let mut u = vec![false; n];
+        for m in self.layers.values() {
+            for (o, &b) in u.iter_mut().zip(m) {
+                *o |= b;
+            }
+        }
+        u
+    }
+}
+
 pub struct HoldoutPlan {
     pub holdout: EvalHoldout,
     pub seams: Vec<HoldoutSeam>,
@@ -943,7 +969,7 @@ pub fn triptych(
 }
 
 /// Self-supervised holdout report. `holdout_tex[p]` = the layer textures (straight RGBA, canvas
-/// sized) synthesized under `templates::with_eval_holdout(plan.holdout)`; `rgba` = the original
+/// sized) synthesized under `single_image::with_eval_holdout(plan.holdout)`; `rgba` = the original
 /// input. `image_dir` receives one triptych per layer (`holdout_<id>.png`).
 #[allow(clippy::too_many_arguments)]
 pub fn holdout_fidelity(

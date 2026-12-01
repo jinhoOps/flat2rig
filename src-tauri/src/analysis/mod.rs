@@ -1,13 +1,15 @@
 pub mod detector;
+pub mod foreground;
 pub mod landmarks;
 pub mod layer_input;
 pub mod lineart;
 pub mod models;
-pub mod parts;
+pub mod prompt;
+pub mod proposal;
 pub mod region_fill;
 pub mod segmentation;
+pub mod single_image;
 pub mod state;
-pub mod templates;
 pub mod transforms;
 
 #[cfg(test)]
@@ -15,9 +17,8 @@ mod tests {
     use super::detector::{detect_faces, DEFAULT_FACE_SCORE_THRESHOLD};
     use super::landmarks::detect_landmarks;
     use super::models::{ModelRegistry, ModelRole};
-    use super::parts::{
-        propose_parts_with_sam, propose_parts_with_sam_with_options, refine_part_with_prompts,
-    };
+    use super::prompt::refine_part_with_prompts;
+    use super::single_image::{propose_parts_with_sam, propose_parts_with_sam_with_options};
     use super::segmentation::PromptInput;
     use super::state::AnalysisState;
     use std::path::PathBuf;

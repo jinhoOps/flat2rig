@@ -9,6 +9,7 @@ use crate::analysis::landmarks::Landmark28Point;
 use crate::analysis::lineart;
 use crate::analysis::region_fill::{self, RegionKind, RegionReport};
 use crate::core::{HeadFrame, Landmarks, RigModes};
+use crate::rig::fidelity::EvalHoldout;
 use crate::rig::seams;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use glam::DVec2;
@@ -506,33 +507,6 @@ fn sample_quantile_color(
     samples.sort_by(|a, b| a.0.total_cmp(&b.0));
     let idx = ((samples.len() - 1) as f64 * quantile.clamp(0.0, 1.0)).round() as usize;
     samples[idx.min(samples.len() - 1)].1
-}
-
-/// T14 (evaluation only) — self-supervised holdout. Visible pixels of a layer listed in `layers`
-/// are treated as that layer's hidden area by the texture stage: they are removed from every
-/// colour-field seed, they take the same hidden-texel branch as `fillMask` texels, and the source
-/// colour at those pixels is replaced by `occluder_rgb` (the colour of the upper layer that would
-/// cover them), so no branch can read the held-out original pixel. Masks, evidence analysis, and
-/// palettes are computed from the unmodified input, so the partition is unchanged. The result is
-/// never written to a project; `flat2rig-cli --eval-holdout` compares it with the original pixels.
-#[derive(Debug, Clone, Default)]
-pub struct EvalHoldout {
-    /// Per final layer id: held-out visible pixels (canvas-sized).
-    pub layers: HashMap<String, Vec<bool>>,
-    /// Source colour substituted at held-out pixels (`(pixel index, rgb)`).
-    pub occluder_rgb: Vec<(usize, [u8; 3])>,
-}
-
-impl EvalHoldout {
-    fn union(&self, n: usize) -> Vec<bool> {
-        let mut u = vec![false; n];
-        for m in self.layers.values() {
-            for (o, &b) in u.iter_mut().zip(m) {
-                *o |= b;
-            }
-        }
-        u
-    }
 }
 
 thread_local! {
@@ -3868,6 +3842,7 @@ pub fn stage_includes_layer(id: &str, stage: &str) -> bool {
     }
 }
 
+#[cfg(test)]
 /// Generates layered parametric masks (`masks`, `fill_masks`, `textures`) in Z-order plus separated hats/clothes/accessories.
 #[allow(clippy::too_many_arguments)]
 pub fn synthesize_template_bank(
