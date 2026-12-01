@@ -215,7 +215,7 @@
   color: var(--ink-primary);
 }
 .ws-title .version {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-muted);
 }
 .ws-actions {
@@ -2667,4 +2667,14 @@
 /* label and bar share one line with "분리 레이어" below */
 .lp-footer {
   padding-bottom: 8px;
+}
+/* long labels: stack instead of pushing the panel sideways */
+.ws-props .handoff-card .two-buttons {
+  flex-direction: column;
+}
+.ws-props .two-buttons > button {
+  white-space: normal;
+}
+.ws-props .inspector-scroll {
+  overflow-x: hidden;
 }
