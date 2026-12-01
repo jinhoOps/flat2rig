@@ -37,6 +37,10 @@ await page.addInitScript(() => {
 const states = {};
 async function snap(name) {
   await page.waitForTimeout(350);
+  // Thumbnails are drawn when idle.
+  await page
+    .waitForFunction(() => !document.querySelector(".rig-thumb-placeholder, .sb-mesh .spin"), null, { timeout: 8000 })
+    .catch(() => {});
   const html = await page.evaluate(() => {
     const root = document.querySelector("#root").cloneNode(true);
     // Toasts close on a timer and thumbnails are redrawn lazily: neither belongs to the comparison.
