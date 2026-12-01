@@ -1091,3 +1091,30 @@ T15 패스(합성 1회당; 평가 실행은 홀드아웃 합성 포함 2회)와 
 - **단일 이미지 경로 비활성화(사용자 결정)**: 위 표의 `default-*` 행은 켜져 있을 때의 측정이다. 이후 앱은 `isExperimentalAutoProject`, CLI는 `--from-layers` 여부로 단일 이미지에서 Auto-Glue를 끈다(저장된 캐시도 무시). 재측정: `default-himikan` 구멍 41 / 노출 38,153, `default-sd2` 구멍 0 / 노출 16,401로 기존값과 같고, `himikan-b1` 레이어 입력은 361 그대로다. 접힘은 기존값으로 돌아간다. `cargo test --lib` 116, `vitest run tests` 215 통과, WebView2 스모크 예외 0(`autoGlue: false`일 때 가중치 0개 확인).
 - **T12 게이트**: 10종 모두 `defects_found`(`artifacts/v03-t12/REPORT.md`, 클리핑 제외 전 실행).
 - **`미검증`**: 실제 Cubism Editor 가져오기, 신규 사용자 3인 사용성, 클린 Windows `.msi`, 원화별 사람 품질 판정, 저장→재열기 캐시 복원의 WebView2 실화면(단위 테스트로만 확인).
+
+## 2026-12-02 구조 정리 (동작 변경 없음)
+
+**목적**: 기능 추가만 쌓인 구조를 나눈다. 리그 결과는 바꾸지 않는다.
+
+| 대상 | 전 | 후 |
+| --- | --- | --- |
+| `src/App.tsx` | 4,684줄, `App` 함수 하나 | 447줄 + `src/app/` 훅·패널·대화 상자. 실행 취소는 `rig/history.ts` 하나 |
+| `rig/skinning.rs` | `solve_rig_skinning` 1,195줄 | `rig/skinning/` 8개 모듈(한계·문맥·격자·이음새 스프링·사전값·머리카락 접점·장벽), 스프링 세기에 이름 |
+| `core.rs` | 4,882줄 | `core/` 13개 모듈 |
+| 리그 전역 스위치 | `thread_local` 5개 | `Landmarks::modes`(`RigModes`)와 CLI 인자 |
+| 단일 이미지 경로 | `analysis/parts.rs`, `templates.rs` | `analysis/single_image/`(동결, 진입점만 공개), UI는 `src/app/autoSeparation/` |
+| CI | 태그 릴리스만 | `.github/workflows/check.yml`: 빌드·TS 테스트·fmt·clippy·Rust 테스트 (`미검증`: 푸시 전이라 GitHub에서 실행한 적 없음) |
+
+**동작이 바뀐 것** (이 네 가지뿐이다)
+- **비결정성 수정**: `HashMap` 순회 순서 때문에 같은 입력에서 단일 이미지 분할(`default-himikan`)과 `sutteang-psd`의 스킨 가중치가 실행마다 달라졌다. 순서가 있는 맵으로 바꿨고 `solving_twice_gives_the_same_bits`로 막았다. 이전 문서의 단일 이미지 수치는 이 편차를 포함한다.
+- `build_rig`의 자세 샘플은 내보낼 때만 계산한다(`rig-draft.json` 내용은 같다).
+- `rig-draft.json`의 `skinWeights`가 배열이 됐다(이전에는 `Float32Array`가 `{"0": …}` 객체로 저장됐다). 채널 이름 `skinChannels`를 함께 적는다.
+- 인계 문서(`handoff.md`)가 PSD 프로젝트에 "YOLOv3·MobileSAM으로 분리"라고 적지 않는다.
+
+**검증**
+- `scripts/regression.mjs`: 레이어 9종 · 단일 이미지 8종의 CLI 출력 파일 전부가 바이트까지 같다(`stats.json`의 `elapsedMs` 제외). 기준은 `2397aaa`의 실행 파일이고, `single-himikan`만 비결정성 수정 뒤 다시 기록했다.
+- `scripts/ui-regression.mjs`: 브라우저 빌드의 37개 상태(시작·매핑·5개 탭·대화 상자·붓·실행 취소·표정·실험 경로) DOM이 분할 전 커밋 `dbf8ffa`와 같다. 두 번 반복.
+- `cargo test --lib` 116개, clippy 경고 0, `npm test` 153개, WebView2 스모크 예외 0.
+- **정정**: 이전에 적은 TS 테스트 개수에는 `artifacts/v2`에 남은 옛 사본이 포함돼 있었다(예: 2026-12-01의 215개 중 실제는 143개). 이제 `tests/`만 센다.
+
+**남긴 것**: `src/engine.ts`(약 3,000줄)와 `templates.rs`의 3,110줄 함수(동결 대상)는 나누지 않았다. 단일 이미지 경로의 평가용 `thread_local` 3개(`EVAL_HOLDOUT`, `LINEART_ON`, `REST_GATE_ON`)도 그대로다. `core`는 아직 `rig::islands`·`rig::raster`·`analysis::region_fill`을 부른다.

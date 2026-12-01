@@ -2,7 +2,7 @@
 
 파츠별 레이어가 분리된 PSD(또는 외부 See-through 분해 결과)를 불러와 **원본 일러스트의 시각적 정체성을 유지하면서 보이지 않는 숨은 영역(`fillMask`)까지 정리하고, 앱 안에서 표정 선택·움직임 조정·실시간 재생·저장까지 완결**하는 로컬 데스크톱 2D 리깅 스튜디오(Tauri v2 + Rust + React/TypeScript)입니다. Live2D Cubism Editor 후반 작업용 PSD·리깅 초안·파라미터 참고 CSV 내보내기도 선택적인 고급 출력으로 지원합니다.
 
-Rust 백엔드는 메쉬·변형 엔진(`src-tauri/src/core.rs`), 이음새 결합 및 품질 게이트(`src-tauri/src/rig/`), `ort` CPU 기반 선택적 ONNX 추론(`YOLOv3`, `HRNetV2`, `U2NetP`, `MobileSAM`)과 CLI 파이프라인(`flat2rig-cli`)을 제공합니다. React·TypeScript 프론트엔드는 4단계 + 고급 작업 탭(`1 준비 → 2 표정 → 3 조정 → 4 재생`, `고급`), 브라우저 대체 연산 경로(`src/engine.ts`), WebGL/Canvas 2D 실시간 재생을 제공합니다.
+Rust 백엔드는 메쉬·변형 엔진(`src-tauri/src/core/`), 이음새 결합 및 품질 게이트(`src-tauri/src/rig/`), `ort` CPU 기반 선택적 ONNX 추론(`YOLOv3`, `HRNetV2`, `U2NetP`, `MobileSAM`)과 CLI 파이프라인(`flat2rig-cli`)을 제공합니다. React·TypeScript 프론트엔드는 4단계 + 고급 작업 탭(`1 준비 → 2 표정 → 3 조정 → 4 재생`, `고급`), 브라우저 대체 연산 경로(`src/engine.ts`), WebGL/Canvas 2D 실시간 재생을 제공합니다.
 
 ## 빠른 실행 방법
 

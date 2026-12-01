@@ -22,7 +22,7 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -30,6 +30,8 @@ jobs:
       # The Rust build embeds dist/, so the frontend is built first.
       - run: npm run build
       - run: npm test
+      - run: cargo fmt --check
+        working-directory: src-tauri
       - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
       - run: cargo test --locked --lib

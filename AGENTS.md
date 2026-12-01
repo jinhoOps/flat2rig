@@ -14,7 +14,7 @@ flat2rig는 일러스트 1장에서 눈·입 모양과 표정을 선택하고 �
     - **레이어 입력(PSD·레이어 디렉터리, 기본 경로)**: 가시 `mask` = 위 파츠에 덮이지 않은 알파 `a_p · Π_{q 위}(1 − a_q)`인 **알파 가중 분할**이다. 안티에일리어싱 내부 경계와 반투명 레이어 픽셀은 여러 파츠가 나눠 가진다. `fillMask` = 덮인 곳의 레이어 알파이므로 `effective_part_mask` = 레이어 알파다. 정의는 `src-tauri/src/analysis/layer_input.rs`와 `src/layerParts.ts`가 같게 유지하고 `tests/fixtures/layer-split-parity.json`으로 검사한다. 픽셀 소유자가 필요한 계산(`visible_owner`, `rest_owner`)은 `mask > 0`인 가장 위 파츠를 쓴다.
     - **단일 이미지 자동 분리(레거시)**: 한 픽셀에 한 파츠인 비겹침 분할을 유지한다(`mobilesam_parts_preserve_partition`).
   - 숨은 영역(`fillMask` / 확장 텍스처)은 상위 파츠 아래 겹침을 허용하며 별도 필드(`masks/<id>.fill.bin`)로 보존한다. 메쉬(`effective_part_mask`)와 최종 텍스처(`texture`)는 `mask`와 `fillMask`를 모두 덮는 완전한 형태를 기준으로 생성한다.
-- **부위별 모션 비례 겹침 여유분**: 2~4px 고정 패딩으로 끝내지 않고 원화 해상도와 실제 모션 변형량(`core.rs`/`engine.ts`)을 반영해 부위별 여유분(얼굴 이마·두피, 턱 아래 목 연결, 눈 흰자·홍채 가림 확장, 머리카락 뿌리, 옷깃 뒤 목/몸통)을 확보한다.
+- **부위별 모션 비례 겹침 여유분**: 2~4px 고정 패딩으로 끝내지 않고 원화 해상도와 실제 모션 변형량(`src-tauri/src/core/`/`engine.ts`)을 반영해 부위별 여유분(얼굴 이마·두피, 턱 아래 목 연결, 눈 흰자·홍채 가림 확장, 머리카락 뿌리, 옷깃 뒤 목/몸통)을 확보한다.
   - 여유분은 `deform` 계수를 다른 함수에 손으로 옮겨 적어 계산하지 않는다. 이음새 계약(`SeamGraph`)별로 `deform`을 포즈 포락선에서 수치 샘플링해 산출한다(T13). 기존 `part_overlap_margins`는 폴백이다.
   - 이음새 양쪽 변형장을 결합해 **이음새의 상대 변위**를 줄이는 것은 허용되며 권장된다. 이것은 최대 각도·파라미터 범위 축소(금지)와 다르다.
 - **내측 샘플링 · 국소 색상 필드 · 추정 영역 관리**:
@@ -27,7 +27,7 @@ flat2rig는 일러스트 1장에서 눈·입 모양과 표정을 선택하고 �
 - **모션·이음새 우선 검증**: 모션 최대 각도를 줄여 결함을 숨기지 않고, ① 기본 포즈 색상·실루엣 자연스러움 ② 얼굴·목 반대 이동 시 틈 ③ 눈 감김 시 홍채·흰자 누출 ④ 머리카락 이동 시 빈 배경 노출 ⑤ 겹침 경계 이중 선화·흰 테두리를 움직임 상태에서 검증하고, ⑥ 노출 영역 원본감(정답 PSD 비교·자기 지도 홀드아웃 지표)을 수치로 기록한다. 결함 0만으로 "원본처럼 보인다"고 보고하지 않는다.
 
 ## 3. Rust ↔ TypeScript 리깅/메쉬 일치
-- `src-tauri/src/core.rs`의 `deform` / 파라미터 범위와 브라우저 대체 경로 `src/engine.ts`는 동일한 수식·축 부호·피벗 규칙을 유지한다. 한쪽을 수정하면 반대쪽과 테스트(`tests/pipeline.test.ts`, `cargo test`)를 함께 갱신한다.
+- `src-tauri/src/core/`의 `deform`(`core/deform.rs`) / 파라미터 범위와 브라우저 대체 경로 `src/engine.ts`는 동일한 수식·축 부호·피벗 규칙을 유지한다. 한쪽을 수정하면 반대쪽과 테스트(`tests/pipeline.test.ts`, `cargo test`)를 함께 갱신한다.
 - Live2D 파라미터 기본 범위(`PARAM_DEFS` in `src/types.ts`):
   - `ParamAngleX` / `ParamAngleY` / `ParamAngleZ`: `-30 .. 30`
   - `ParamEyeLOpen` / `ParamEyeROpen`: `0 .. 1` (기본 `1`)
