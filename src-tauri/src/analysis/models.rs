@@ -290,7 +290,9 @@ impl ModelRegistry {
                 },
                 None => {
                     let missing_msg = match override_path {
-                        Some(op) => Some(format!("Configured model path not found: {}", op.display())),
+                        Some(op) => {
+                            Some(format!("Configured model path not found: {}", op.display()))
+                        }
                         None => Some(format!(
                             "Model {} not installed (run `tools/model-export` or link local .onnx)",
                             entry.filename
@@ -439,8 +441,8 @@ pub fn atomic_write_bytes(dest: &Path, bytes: &[u8]) -> Result<(), String> {
 
 /// Downloads a direct `.onnx` URL declared in `models/manifest.json` and verifies SHA-256 before atomic install.
 pub fn download_and_install_model(role_str: &str, dest_dir: &Path) -> Result<PathBuf, String> {
-    let role = ModelRole::parse_id(role_str)
-        .ok_or_else(|| format!("Unknown model role `{role_str}`"))?;
+    let role =
+        ModelRole::parse_id(role_str).ok_or_else(|| format!("Unknown model role `{role_str}`"))?;
     let manifest = ModelManifest::embedded()?;
     let entry = manifest
         .entry(role)
@@ -483,7 +485,10 @@ pub fn download_and_install_model(role_str: &str, dest_dir: &Path) -> Result<Pat
             }
             total += n as u64;
             if total > MAX_MODEL_BYTES {
-                return Err(format!("Downloaded file for {} exceeded size limit", entry.filename));
+                return Err(format!(
+                    "Downloaded file for {} exceeded size limit",
+                    entry.filename
+                ));
             }
             hasher.update(&buf[..n]);
             file.write_all(&buf[..n]).map_err(|e| e.to_string())?;

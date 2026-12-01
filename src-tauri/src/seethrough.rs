@@ -59,7 +59,9 @@ fn validate_safe_absolute_path(raw: &str, label: &str) -> Result<PathBuf, String
     }
     let path = PathBuf::from(trimmed);
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
-        return Err(format!("{label} 경로에 상위 디렉터리 이동(..)을 포함할 수 없습니다."));
+        return Err(format!(
+            "{label} 경로에 상위 디렉터리 이동(..)을 포함할 수 없습니다."
+        ));
     }
     if !path.is_absolute() {
         return Err(format!("{label} 경로는 절대 경로여야 합니다."));
@@ -69,14 +71,19 @@ fn validate_safe_absolute_path(raw: &str, label: &str) -> Result<PathBuf, String
 
 fn check_readable_dir(path: &Path, label: &str) -> Result<(), String> {
     let meta = std::fs::metadata(path).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => format!("{label} 폴더를 찾을 수 없습니다: {}", path.display()),
+        std::io::ErrorKind::NotFound => {
+            format!("{label} 폴더를 찾을 수 없습니다: {}", path.display())
+        }
         std::io::ErrorKind::PermissionDenied => {
             format!("{label} 폴더에 접근할 권한이 없습니다: {}", path.display())
         }
         _ => format!("{label} 폴더를 확인할 수 없습니다({}): {e}", path.display()),
     })?;
     if !meta.is_dir() {
-        return Err(format!("{label} 경로가 폴더가 아닙니다: {}", path.display()));
+        return Err(format!(
+            "{label} 경로가 폴더가 아닙니다: {}",
+            path.display()
+        ));
     }
     std::fs::read_dir(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::PermissionDenied => {
@@ -187,7 +194,10 @@ pub fn build_seethrough_command_spec(
     seed: Option<u64>,
 ) -> Result<SeeThroughCommandSpec, String> {
     if !status.installed {
-        return Err(format!("See-through가 설치되지 않았습니다: {}", status.message));
+        return Err(format!(
+            "See-through가 설치되지 않았습니다: {}",
+            status.message
+        ));
     }
     let python_path = PathBuf::from(
         status
@@ -204,14 +214,25 @@ pub fn build_seethrough_command_spec(
 
     let img = validate_safe_absolute_path(image_path, "입력 이미지")?;
     let meta = std::fs::metadata(&img).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => format!("입력 이미지 파일을 찾을 수 없습니다: {}", img.display()),
-        std::io::ErrorKind::PermissionDenied => {
-            format!("입력 이미지 파일에 접근할 권한이 없습니다: {}", img.display())
+        std::io::ErrorKind::NotFound => {
+            format!("입력 이미지 파일을 찾을 수 없습니다: {}", img.display())
         }
-        _ => format!("입력 이미지 파일을 확인할 수 없습니다({}): {e}", img.display()),
+        std::io::ErrorKind::PermissionDenied => {
+            format!(
+                "입력 이미지 파일에 접근할 권한이 없습니다: {}",
+                img.display()
+            )
+        }
+        _ => format!(
+            "입력 이미지 파일을 확인할 수 없습니다({}): {e}",
+            img.display()
+        ),
     })?;
     if !meta.is_file() {
-        return Err(format!("입력 이미지 경로가 파일이 아닙니다: {}", img.display()));
+        return Err(format!(
+            "입력 이미지 경로가 파일이 아닙니다: {}",
+            img.display()
+        ));
     }
     let ext = img
         .extension()
@@ -287,7 +308,9 @@ fn resolve_output_psd(spec: &SeeThroughCommandSpec) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub async fn seethrough_check_install(install_dir: String) -> Result<SeeThroughInstallStatus, String> {
+pub async fn seethrough_check_install(
+    install_dir: String,
+) -> Result<SeeThroughInstallStatus, String> {
     tauri::async_runtime::spawn_blocking(move || check_install_dir(&install_dir))
         .await
         .map_err(|e| e.to_string())?
@@ -307,9 +330,14 @@ pub async fn seethrough_decompose(
     tauri::async_runtime::spawn_blocking(move || {
         emit_progress(&app, my_job, "See-through 설치 및 입력 확인", 0, 3);
         let status = check_install_dir(&install_dir)?;
-        let spec = build_seethrough_command_spec(&status, &image_path, output_dir.as_deref(), seed)?;
-        std::fs::create_dir_all(&spec.output_dir)
-            .map_err(|e| format!("출력 폴더를 생성할 수 없습니다({}): {e}", spec.output_dir.display()))?;
+        let spec =
+            build_seethrough_command_spec(&status, &image_path, output_dir.as_deref(), seed)?;
+        std::fs::create_dir_all(&spec.output_dir).map_err(|e| {
+            format!(
+                "출력 폴더를 생성할 수 없습니다({}): {e}",
+                spec.output_dir.display()
+            )
+        })?;
 
         emit_progress(&app, my_job, "See-through 외부 실행 중", 1, 3);
         let mut cmd = Command::new(&spec.program);
@@ -335,11 +363,22 @@ pub async fn seethrough_decompose(
             } else {
                 stdout.trim()
             };
-            let snippet: String = tail.chars().rev().take(400).collect::<String>().chars().rev().collect();
+            let snippet: String = tail
+                .chars()
+                .rev()
+                .take(400)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
             return Err(format!(
                 "See-through 실행 실패(종료 코드 {:?}): {}",
                 output.status.code(),
-                if snippet.is_empty() { "오류 출력 없음" } else { &snippet }
+                if snippet.is_empty() {
+                    "오류 출력 없음"
+                } else {
+                    &snippet
+                }
             ));
         }
 
@@ -403,9 +442,18 @@ mod tests {
         assert!(status.installed);
         assert_eq!(status.license, SEE_THROUGH_LICENSE_NOTE);
         assert!(!status.limitations.is_empty());
-        assert_eq!(status.python_path.as_deref(), Some(py_exe.to_string_lossy().as_ref()));
-        assert_eq!(status.script_path.as_deref(), Some(script.to_string_lossy().as_ref()));
-        assert_eq!(status.hf_home.as_deref(), Some(hf_dir.to_string_lossy().as_ref()));
+        assert_eq!(
+            status.python_path.as_deref(),
+            Some(py_exe.to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            status.script_path.as_deref(),
+            Some(script.to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            status.hf_home.as_deref(),
+            Some(hf_dir.to_string_lossy().as_ref())
+        );
 
         let out_dir = root.join("out");
         let spec = build_seethrough_command_spec(
@@ -446,7 +494,9 @@ mod tests {
 
         let img = root.join("art.png");
         std::fs::write(&img, b"png").unwrap();
-        assert!(build_seethrough_command_spec(&status, &img.to_string_lossy(), None, None).is_err());
+        assert!(
+            build_seethrough_command_spec(&status, &img.to_string_lossy(), None, None).is_err()
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }

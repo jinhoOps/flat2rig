@@ -233,12 +233,20 @@ impl ImageLab {
         };
         let lab = (0..n)
             .map(|i| {
-                let (r, g, b) = (lut[rgba[i * 4] as usize], lut[rgba[i * 4 + 1] as usize], lut[rgba[i * 4 + 2] as usize]);
+                let (r, g, b) = (
+                    lut[rgba[i * 4] as usize],
+                    lut[rgba[i * 4 + 1] as usize],
+                    lut[rgba[i * 4 + 2] as usize],
+                );
                 let x = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b;
                 let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
                 let z = 0.0193339 * r + 0.1191920 * g + 0.9503041 * b;
                 let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883));
-                [(116.0 * fy - 16.0) as f32, (500.0 * (fx - fy)) as f32, (200.0 * (fy - fz)) as f32]
+                [
+                    (116.0 * fy - 16.0) as f32,
+                    (500.0 * (fx - fy)) as f32,
+                    (200.0 * (fy - fz)) as f32,
+                ]
             })
             .collect();
         ImageLab { lab }
@@ -327,11 +335,17 @@ fn local_erode(m: &[bool], bw: usize, bh: usize, r: usize) -> Vec<bool> {
     }
     let d = local_distance(&outside, bw, bh, r);
     // Cells within `r` of the outside (rings 1..=r) are removed.
-    m.iter().zip(&d).map(|(&v, &dd)| v && dd == u16::MAX).collect()
+    m.iter()
+        .zip(&d)
+        .map(|(&v, &dd)| v && dd == u16::MAX)
+        .collect()
 }
 
 fn local_dilate(m: &[bool], bw: usize, bh: usize, r: usize) -> Vec<bool> {
-    local_distance(m, bw, bh, r).into_iter().map(|d| d != u16::MAX).collect()
+    local_distance(m, bw, bh, r)
+        .into_iter()
+        .map(|d| d != u16::MAX)
+        .collect()
 }
 
 /// Deterministic k-means (farthest-point initialisation from the sample nearest the mean).
@@ -377,7 +391,11 @@ fn kmeans(samples: &[[f32; 3]], k: usize) -> Vec<[f32; 3]> {
         }
         for (c, a) in centers.iter_mut().zip(&acc) {
             if a[3] > 0.0 {
-                *c = [(a[0] / a[3]) as f32, (a[1] / a[3]) as f32, (a[2] / a[3]) as f32];
+                *c = [
+                    (a[0] / a[3]) as f32,
+                    (a[1] / a[3]) as f32,
+                    (a[2] / a[3]) as f32,
+                ];
             }
         }
     }
@@ -439,7 +457,11 @@ fn palette(samples: &[[f32; 3]]) -> Vec<[f32; 3]> {
         }
         for (c, a) in centers.iter_mut().zip(&acc) {
             if a[3] > 0.0 {
-                *c = [(a[0] / a[3]) as f32, (a[1] / a[3]) as f32, (a[2] / a[3]) as f32];
+                *c = [
+                    (a[0] / a[3]) as f32,
+                    (a[1] / a[3]) as f32,
+                    (a[2] / a[3]) as f32,
+                ];
             }
         }
         return centers;
@@ -464,7 +486,11 @@ fn lab_to_rgb(lab: [f32; 3]) -> [u8; 3] {
     let bb = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z;
     let enc = |v: f64| {
         let v = v.clamp(0.0, 1.0);
-        let s = if v <= 0.0031308 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+        let s = if v <= 0.0031308 {
+            12.92 * v
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        };
         (s * 255.0).round().clamp(0.0, 255.0) as u8
     };
     [enc(r), enc(g), enc(bb)]
@@ -547,7 +573,15 @@ impl HGrid {
                 }
             }
         }
-        HGrid { x0: bbox.x0, y0: bbox.y0, gw, gh, step, ch, v }
+        HGrid {
+            x0: bbox.x0,
+            y0: bbox.y0,
+            gw,
+            gh,
+            step,
+            ch,
+            v,
+        }
     }
 
     fn sample(&self, x: usize, y: usize, out: &mut [f32]) {
@@ -655,20 +689,27 @@ pub fn analyze_layer(inp: &LayerInput<'_>) -> LayerRegion {
         return r;
     }
     // Line art: dark (relative to the layer median L*) and thin (removed by an opening).
-    let mut ls: Vec<f32> = (0..bn).filter(|&li| support[li]).map(|li| inp.lab.lab[g(li)][0]).collect();
+    let mut ls: Vec<f32> = (0..bn)
+        .filter(|&li| support[li])
+        .map(|li| inp.lab.lab[g(li)][0])
+        .collect();
     ls.sort_by(|a, b| a.total_cmp(b));
     let med_l = ls[ls.len() / 2];
     let dark: Vec<bool> = (0..bn)
         .map(|li| support[li] && inp.lab.lab[g(li)][0] < med_l - LINE_DROP_L)
         .collect();
-    let opened = local_dilate(&local_erode(&dark, bw, bh, LINE_OPEN_PX), bw, bh, LINE_OPEN_PX);
+    let opened = local_dilate(
+        &local_erode(&dark, bw, bh, LINE_OPEN_PX),
+        bw,
+        bh,
+        LINE_OPEN_PX,
+    );
     let line: Vec<bool> = (0..bn).map(|li| dark[li] && !opened[li]).collect();
     let line_guard = local_dilate(&line, bw, bh, 1);
     // Seeds.
     let visible_any: Vec<bool> = (0..bn).map(|li| inp.vis[g(li)] > 0).collect();
-    let allowed = |li: usize| {
-        support[li] && !line_guard[li] && !inp.exclude.is_some_and(|e| e[g(li)])
-    };
+    let allowed =
+        |li: usize| support[li] && !line_guard[li] && !inp.exclude.is_some_and(|e| e[g(li)]);
     // Thinness is judged at the full erosion even when the seed set below relaxes it.
     let full_eroded = local_erode(&visible_any, bw, bh, SEED_ERODE_PX);
     let thick_px = (0..bn).filter(|&li| full_eroded[li] && support[li]).count();
@@ -684,12 +725,21 @@ pub fn analyze_layer(inp: &LayerInput<'_>) -> LayerRegion {
     let hidden_local: Vec<bool> = (0..bn).map(|li| inp.hidden[g(li)] > 0).collect();
     let has_hidden = hidden_local.iter().any(|&v| v);
     let near_hidden = if has_hidden {
-        Some(local_distance(&hidden_local, bw, bh, inp.band_radius.max(1)))
+        Some(local_distance(
+            &hidden_local,
+            bw,
+            bh,
+            inp.band_radius.max(1),
+        ))
     } else {
         None
     };
     let in_band = |li: usize| near_hidden.as_ref().is_none_or(|d| d[li] != u16::MAX);
-    let mut band: Vec<usize> = seeds_local.iter().copied().filter(|&li| in_band(li)).collect();
+    let mut band: Vec<usize> = seeds_local
+        .iter()
+        .copied()
+        .filter(|&li| in_band(li))
+        .collect();
     if band.len() < MIN_BAND_SEEDS {
         band = seeds_local.clone();
     }
@@ -704,7 +754,11 @@ pub fn analyze_layer(inp: &LayerInput<'_>) -> LayerRegion {
     let seed_frac = thick_px as f64 / support_px as f64;
     // Palette on band seeds (deterministic stride subsample ≤ 16384).
     let stride = band.len().div_ceil(16384).max(1);
-    let samples: Vec<[f32; 3]> = band.iter().step_by(stride).map(|&li| inp.lab.lab[g(li)]).collect();
+    let samples: Vec<[f32; 3]> = band
+        .iter()
+        .step_by(stride)
+        .map(|&li| inp.lab.lab[g(li)])
+        .collect();
     let centers = palette(&samples);
     let (mut core, mut res_sum) = (0usize, 0f64);
     for s in &samples {
@@ -850,7 +904,12 @@ impl RegionFiller {
             (None, Vec::new())
         };
         let _ = h;
-        Some(RegionFiller { snap: indicator.is_some(), all, indicator, per_cluster })
+        Some(RegionFiller {
+            snap: indicator.is_some(),
+            all,
+            indicator,
+            per_cluster,
+        })
     }
 
     pub fn snapped(&self) -> bool {
@@ -864,7 +923,9 @@ impl RegionFiller {
         if let Some(ind) = &self.indicator {
             let mut v = [0f32; PALETTE_K_MAX];
             ind.sample(x, y, &mut v[..ind.ch]);
-            let best = (0..ind.ch).max_by(|&a, &b| v[a].total_cmp(&v[b])).unwrap_or(0);
+            let best = (0..ind.ch)
+                .max_by(|&a, &b| v[a].total_cmp(&v[b]))
+                .unwrap_or(0);
             self.per_cluster[best].sample(x, y, &mut c);
         } else {
             self.all.sample(x, y, &mut c);
@@ -901,8 +962,16 @@ pub fn opaque_background_rgb(rgba: &[u8], fg_alpha: &[u8]) -> Option<[u8; 3]> {
 }
 
 fn mixes_toward(c: [u8; 3], f: [u8; 3], nb: [u8; 3]) -> bool {
-    let cf = [c[0] as f32 - f[0] as f32, c[1] as f32 - f[1] as f32, c[2] as f32 - f[2] as f32];
-    let d = [nb[0] as f32 - f[0] as f32, nb[1] as f32 - f[1] as f32, nb[2] as f32 - f[2] as f32];
+    let cf = [
+        c[0] as f32 - f[0] as f32,
+        c[1] as f32 - f[1] as f32,
+        c[2] as f32 - f[2] as f32,
+    ];
+    let d = [
+        nb[0] as f32 - f[0] as f32,
+        nb[1] as f32 - f[1] as f32,
+        nb[2] as f32 - f[2] as f32,
+    ];
     let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
     if dd < MIX_MIN_SEP * MIX_MIN_SEP {
         return false;
@@ -911,7 +980,9 @@ fn mixes_toward(c: [u8; 3], f: [u8; 3], nb: [u8; 3]) -> bool {
     if !(MIX_T_MIN..=1.15).contains(&t) {
         return false;
     }
-    let perp = ((cf[0] - t * d[0]).powi(2) + (cf[1] - t * d[1]).powi(2) + (cf[2] - t * d[2]).powi(2)).sqrt();
+    let perp =
+        ((cf[0] - t * d[0]).powi(2) + (cf[1] - t * d[1]).powi(2) + (cf[2] - t * d[2]).powi(2))
+            .sqrt();
     perp <= MIX_PERP_BASE + MIX_PERP_REL * dd.sqrt()
 }
 
@@ -1029,7 +1100,11 @@ pub fn decontaminate_rim(
         for dy in -RIM_F_WINDOW..=RIM_F_WINDOW {
             for dx in -RIM_F_WINDOW..=RIM_F_WINDOW {
                 let (nx, ny) = (x + dx, y + dy);
-                if nx < bbox.x0 as i64 || ny < bbox.y0 as i64 || nx >= bbox.x1 as i64 || ny >= bbox.y1 as i64 {
+                if nx < bbox.x0 as i64
+                    || ny < bbox.y0 as i64
+                    || nx >= bbox.x1 as i64
+                    || ny >= bbox.y1 as i64
+                {
                     continue;
                 }
                 let kk = ny as usize * w + nx as usize;
@@ -1119,7 +1194,8 @@ pub fn decontaminate_rim(
             // This layer owns the seam outline: a rim pixel darker than F may be that outline
             // (indistinguishable from a mixture toward a darker lower layer), so only lightening /
             // hue mixtures toward the lower colour are replaced.
-            let replace = lc[0] >= lf[0] - LOWER_MIX_MAX_DARKEN_L && mixes_toward(c, f, rgb_at(ctx.rgba, j));
+            let replace =
+                lc[0] >= lf[0] - LOWER_MIX_MAX_DARKEN_L && mixes_toward(c, f, rgb_at(ctx.rgba, j));
             if replace {
                 rep.lower_mix += 1;
             }
@@ -1171,12 +1247,23 @@ mod tests {
 
     /// Two-tone cel layer: shadow below a boundary; the right third is hidden.
     #[allow(clippy::type_complexity)]
-    fn cel_fixture() -> (Vec<u8>, Vec<u8>, Vec<u8>, usize, usize, impl Fn(usize, usize) -> [u8; 3]) {
+    fn cel_fixture() -> (
+        Vec<u8>,
+        Vec<u8>,
+        Vec<u8>,
+        usize,
+        usize,
+        impl Fn(usize, usize) -> [u8; 3],
+    ) {
         let (w, h) = (96usize, 64usize);
         let truth = move |_x: usize, y: usize| if y > 30 { SHADOW } else { BASE };
         let rgba = canvas(w, h, truth);
-        let vis: Vec<u8> = (0..w * h).map(|i| if i % w < 64 { 255 } else { 0 }).collect();
-        let hidden: Vec<u8> = (0..w * h).map(|i| if i % w >= 64 { 255 } else { 0 }).collect();
+        let vis: Vec<u8> = (0..w * h)
+            .map(|i| if i % w < 64 { 255 } else { 0 })
+            .collect();
+        let hidden: Vec<u8> = (0..w * h)
+            .map(|i| if i % w >= 64 { 255 } else { 0 })
+            .collect();
         (rgba, vis, hidden, w, h, truth)
     }
 
@@ -1185,7 +1272,11 @@ mod tests {
         let (rgba, vis, hidden, w, h, truth) = cel_fixture();
         let reg = analyze(&rgba, &vis, &hidden, w, h);
         assert_eq!(reg.kind(), RegionKind::FlatCel);
-        assert!(reg.report.snap, "two tight clusters must snap: {:?}", reg.report);
+        assert!(
+            reg.report.snap,
+            "two tight clusters must snap: {:?}",
+            reg.report
+        );
         assert_eq!(reg.report.palette.len(), 2);
         let filler = RegionFiller::new(&reg, &rgba, w, h).unwrap();
         // Compare with a plain harmonic field (snap off) on the hidden texels.
@@ -1208,7 +1299,10 @@ mod tests {
         }
         let (ms, mp) = (de_snap / cnt as f64, de_plain / cnt as f64);
         assert!(ms < mp, "snap {ms:.2} must beat plain harmonic {mp:.2}");
-        assert!(ms < 0.5, "level-set extension should follow the boundary (mean ΔE {ms:.2})");
+        assert!(
+            ms < 0.5,
+            "level-set extension should follow the boundary (mean ΔE {ms:.2})"
+        );
         assert_eq!(off_palette, 0, "snapped colours stay on the palette");
         let plain_off = (4..h - 4)
             .flat_map(|y| (64..w - 4).map(move |x| (x, y)))
@@ -1217,7 +1311,10 @@ mod tests {
                 de00(lab(p), lab(BASE)) > 2.0 && de00(lab(p), lab(SHADOW)) > 2.0
             })
             .count();
-        assert!(plain_off > 0, "the plain harmonic field blurs the shadow boundary into a gradient");
+        assert!(
+            plain_off > 0,
+            "the plain harmonic field blurs the shadow boundary into a gradient"
+        );
     }
 
     #[test]
@@ -1231,7 +1328,9 @@ mod tests {
                 (180.0 - 50.0 * t) as u8,
             ]
         });
-        let vis: Vec<u8> = (0..w * h).map(|i| if i % w < 64 { 255 } else { 0 }).collect();
+        let vis: Vec<u8> = (0..w * h)
+            .map(|i| if i % w < 64 { 255 } else { 0 })
+            .collect();
         let hidden: Vec<u8> = vis.iter().map(|&v| 255 - v).collect();
         let reg = analyze(&rgba, &vis, &hidden, w, h);
         assert_eq!(reg.kind(), RegionKind::FlatCel);
@@ -1253,16 +1352,35 @@ mod tests {
             let n = noise[y * w + x];
             [150 + n, 120 + n, 100 + n]
         });
-        let vis: Vec<u8> = (0..w * h).map(|i| if i % w < 64 { 255 } else { 0 }).collect();
+        let vis: Vec<u8> = (0..w * h)
+            .map(|i| if i % w < 64 { 255 } else { 0 })
+            .collect();
         let hidden: Vec<u8> = vis.iter().map(|&v| 255 - v).collect();
-        assert_eq!(analyze(&rgba, &vis, &hidden, w, h).kind(), RegionKind::Texture);
+        assert_eq!(
+            analyze(&rgba, &vis, &hidden, w, h).kind(),
+            RegionKind::Texture
+        );
 
         // 2px dark strokes every 5 rows: 40 % of the support is thin line art.
-        let rgba = canvas(w, h, |_, y| if y % 5 < 2 { [40, 30, 30] } else { [230, 210, 200] });
+        let rgba = canvas(w, h, |_, y| {
+            if y % 5 < 2 {
+                [40, 30, 30]
+            } else {
+                [230, 210, 200]
+            }
+        });
         let reg = analyze(&rgba, &vis, &hidden, w, h);
         assert_eq!(reg.kind(), RegionKind::Line, "{:?}", reg.report);
         // A stroke-thin layer (2px strokes only) is `line` too.
-        let thin: Vec<u8> = (0..w * h).map(|i| if i % w < 64 && (i / w) % 8 < 2 { 255 } else { 0 }).collect();
+        let thin: Vec<u8> = (0..w * h)
+            .map(|i| {
+                if i % w < 64 && (i / w) % 8 < 2 {
+                    255
+                } else {
+                    0
+                }
+            })
+            .collect();
         let reg = analyze(&rgba, &thin, &hidden, w, h);
         assert_eq!(reg.kind(), RegionKind::Line, "{:?}", reg.report);
     }
@@ -1271,15 +1389,27 @@ mod tests {
     fn wide_dark_regions_are_seeds_not_line_art() {
         // Navy collar band (24px) on white: dark but wide → stays a seed, palette has both colours.
         let (w, h) = (96usize, 64usize);
-        let rgba = canvas(w, h, |_, y| if (20..44).contains(&y) { [30, 40, 90] } else { [245, 245, 248] });
-        let vis: Vec<u8> = (0..w * h).map(|i| if i % w < 64 { 255 } else { 0 }).collect();
+        let rgba = canvas(w, h, |_, y| {
+            if (20..44).contains(&y) {
+                [30, 40, 90]
+            } else {
+                [245, 245, 248]
+            }
+        });
+        let vis: Vec<u8> = (0..w * h)
+            .map(|i| if i % w < 64 { 255 } else { 0 })
+            .collect();
         let hidden: Vec<u8> = vis.iter().map(|&v| 255 - v).collect();
         let reg = analyze(&rgba, &vis, &hidden, w, h);
         assert_eq!(reg.kind(), RegionKind::FlatCel);
         assert!(reg.report.line_frac < 0.01, "{:?}", reg.report);
         assert!(reg.report.snap);
         let filler = RegionFiller::new(&reg, &rgba, w, h).unwrap();
-        assert_eq!(filler.color_at(80, 32), [30, 40, 90], "collar continues under the hidden area");
+        assert_eq!(
+            filler.color_at(80, 32),
+            [30, 40, 90],
+            "collar continues under the hidden area"
+        );
         assert_eq!(filler.color_at(80, 8), [245, 245, 248]);
     }
 
@@ -1293,7 +1423,13 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let i = y * w + x;
-                owner[i] = if y < 4 { -1 } else if x < 24 { 0 } else { 1 };
+                owner[i] = if y < 4 {
+                    -1
+                } else if x < 24 {
+                    0
+                } else {
+                    1
+                };
             }
         }
         let set = |rgba: &mut Vec<u8>, x: usize, y: usize, c: [u8; 3]| {
@@ -1318,8 +1454,14 @@ mod tests {
                 rgba[i * 4..i * 4 + 4].copy_from_slice(&[0, 0, 0, 0]);
             }
         }
-        let vis0: Vec<u8> = owner.iter().map(|&o| if o == 0 { 255 } else { 0 }).collect();
-        let hidden0: Vec<u8> = owner.iter().map(|&o| if o == 1 { 255 } else { 0 }).collect();
+        let vis0: Vec<u8> = owner
+            .iter()
+            .map(|&o| if o == 0 { 255 } else { 0 })
+            .collect();
+        let hidden0: Vec<u8> = owner
+            .iter()
+            .map(|&o| if o == 1 { 255 } else { 0 })
+            .collect();
         let lab = ImageLab::new(&rgba, w * h);
         let reg = analyze_layer(&LayerInput {
             rgba: &rgba,
@@ -1333,7 +1475,15 @@ mod tests {
             role_kind: None,
         });
         let mut tex = rgba.clone();
-        let ctx = RimContext { rgba: &rgba, lab: &lab, w, h, owner: &owner, background: None, use_outside_color: false };
+        let ctx = RimContext {
+            rgba: &rgba,
+            lab: &lab,
+            w,
+            h,
+            owner: &owner,
+            background: None,
+            use_outside_color: false,
+        };
         let (rep, moved) = decontaminate_rim(&mut tex, &vis0, 0, &reg, &ctx, None);
         // Every replaced upper-side pixel is handed to the upper layer (layer 1) for overlay.
         assert_eq!(moved.len(), rep.upper_line + rep.upper_mix);
@@ -1348,21 +1498,51 @@ mod tests {
         assert_eq!(tex2, tex);
         assert_eq!(moved2, moved);
         assert_eq!(rep2, rep);
-        let at = |x: usize, y: usize| [tex[(y * w + x) * 4], tex[(y * w + x) * 4 + 1], tex[(y * w + x) * 4 + 2]];
-        assert_eq!(at(3, 4), BASE, "white halo at the silhouette → clean interior colour");
-        assert_eq!(at(10, 4), [40, 25, 25], "own outline at the silhouette is kept");
-        assert_eq!(at(23, 20), BASE, "upper layer's outline in the lower rim is removed");
-        assert_eq!(at(23, 8), [35, 25, 25], "line the upper layer does not keep is not erased");
-        assert!(rep.background_halo >= 15 && rep.upper_line >= 18 && rep.kept_unowned_line >= 3, "{rep:?}");
+        let at = |x: usize, y: usize| {
+            [
+                tex[(y * w + x) * 4],
+                tex[(y * w + x) * 4 + 1],
+                tex[(y * w + x) * 4 + 2],
+            ]
+        };
+        assert_eq!(
+            at(3, 4),
+            BASE,
+            "white halo at the silhouette → clean interior colour"
+        );
+        assert_eq!(
+            at(10, 4),
+            [40, 25, 25],
+            "own outline at the silhouette is kept"
+        );
+        assert_eq!(
+            at(23, 20),
+            BASE,
+            "upper layer's outline in the lower rim is removed"
+        );
+        assert_eq!(
+            at(23, 8),
+            [35, 25, 25],
+            "line the upper layer does not keep is not erased"
+        );
+        assert!(
+            rep.background_halo >= 15 && rep.upper_line >= 18 && rep.kept_unowned_line >= 3,
+            "{rep:?}"
+        );
         // Masks are never touched: only `tex` changed.
-        assert_eq!(vis0.iter().filter(|&&v| v > 0).count(), owner.iter().filter(|&&o| o == 0).count());
+        assert_eq!(
+            vis0.iter().filter(|&&v| v > 0).count(),
+            owner.iter().filter(|&&o| o == 0).count()
+        );
     }
 
     #[test]
     fn opaque_background_is_detected_only_for_opaque_inputs() {
         let (w, h) = (20usize, 20usize);
         let rgba = canvas(w, h, |_, _| [150, 130, 160]);
-        let fg: Vec<u8> = (0..w * h).map(|i| if i % w < 10 { 255 } else { 0 }).collect();
+        let fg: Vec<u8> = (0..w * h)
+            .map(|i| if i % w < 10 { 255 } else { 0 })
+            .collect();
         assert_eq!(opaque_background_rgb(&rgba, &fg), Some([150, 130, 160]));
         let mut t = rgba.clone();
         for i in 0..w * h {

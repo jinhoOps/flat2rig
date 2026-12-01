@@ -31,7 +31,9 @@ impl AffineTransform2D {
     }
 
     pub fn map_point(self, x: f64, y: f64) -> [f64; 2] {
-        self.to_daffine2().transform_point2(DVec2::new(x, y)).to_array()
+        self.to_daffine2()
+            .transform_point2(DVec2::new(x, y))
+            .to_array()
     }
 
     pub fn unmap_point(self, x: f64, y: f64) -> Option<[f64; 2]> {
@@ -41,7 +43,6 @@ impl AffineTransform2D {
         }
         Some(m.inverse().transform_point2(DVec2::new(x, y)).to_array())
     }
-
 }
 
 /// Computes `DAffine2` mapping a source rectangle (`src_w x src_h`) to destination (`dst_w x dst_h`).
@@ -90,7 +91,6 @@ impl YoloResizeSpec {
     pub fn orig_to_model(self) -> DAffine2 {
         DAffine2::from_scale(DVec2::new(self.scale_x, self.scale_y))
     }
-
 }
 
 /// Converts `[x1, y1, x2, y2]` box into `(center, scale)` matching `anime-face-detector`'s
@@ -128,11 +128,7 @@ pub fn affine_from_three_points(src: [DVec2; 3], dst: [DVec2; 3]) -> Option<DAff
     if src_mat.determinant().abs() < 1e-12 {
         return None;
     }
-    let dst_mat = DMat3::from_cols(
-        dst[0].extend(1.0),
-        dst[1].extend(1.0),
-        dst[2].extend(1.0),
-    );
+    let dst_mat = DMat3::from_cols(dst[0].extend(1.0), dst[1].extend(1.0), dst[2].extend(1.0));
     let m = dst_mat * src_mat.inverse();
     Some(DAffine2::from_cols_array(&[
         m.col(0).x,
@@ -331,8 +327,9 @@ mod tests {
     #[test]
     fn hrnet_affine_round_trip_matches_output_corners() {
         let ([cx, cy], [sx, sy]) = bbox_to_center_scale(120.0, 80.0, 360.0, 340.0, 1.0, 1.25);
-        let fwd = hrnet_affine_transform([cx, cy], [sx, sy], 0.0, [256.0, 256.0], [0.0, 0.0], false)
-            .unwrap();
+        let fwd =
+            hrnet_affine_transform([cx, cy], [sx, sy], 0.0, [256.0, 256.0], [0.0, 0.0], false)
+                .unwrap();
         let inv = hrnet_affine_transform([cx, cy], [sx, sy], 0.0, [256.0, 256.0], [0.0, 0.0], true)
             .unwrap();
         let center_dst = fwd.transform_point2(DVec2::new(cx, cy));
@@ -350,7 +347,9 @@ mod tests {
         let spec = SamResizeSpec::new(1200, 1600, 1024);
         assert_eq!(spec.resized_w, 768);
         assert_eq!(spec.resized_h, 1024);
-        let p = spec.orig_to_sam().transform_point2(DVec2::new(600.0, 800.0));
+        let p = spec
+            .orig_to_sam()
+            .transform_point2(DVec2::new(600.0, 800.0));
         let back = spec.sam_to_orig().transform_point2(p);
         assert!((back.x - 600.0).abs() < 1e-9);
         assert!((back.y - 800.0).abs() < 1e-9);

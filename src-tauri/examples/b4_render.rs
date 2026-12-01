@@ -22,7 +22,9 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 fn pose_file(name: &str) -> String {
-    name.replace([':', '/', '='], "_").replace('+', "p").replace('-', "m")
+    name.replace([':', '/', '='], "_")
+        .replace('+', "p")
+        .replace('-', "m")
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -30,7 +32,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.len() < 3 {
         return Err("usage: b4_render LAYER_DIR RUN_DIR OUT_DIR [--poses ..|--group ..] [--opacity app|one] [--drop ..] [--gl-export]".into());
     }
-    let (layer_dir, run_dir, out_dir) = (PathBuf::from(&args[0]), PathBuf::from(&args[1]), PathBuf::from(&args[2]));
+    let (layer_dir, run_dir, out_dir) = (
+        PathBuf::from(&args[0]),
+        PathBuf::from(&args[1]),
+        PathBuf::from(&args[2]),
+    );
     let mut names: Option<Vec<String>> = None;
     let mut groups: Vec<String> = vec!["eye".into(), "eyeSeal".into()];
     let mut opacity_one = false;
@@ -38,7 +44,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut gl_export = false;
     let mut i = 3;
     while i < args.len() {
-        let next = |i: usize| args.get(i + 1).cloned().ok_or_else(|| format!("{} needs a value", args[i]));
+        let next = |i: usize| {
+            args.get(i + 1)
+                .cloned()
+                .ok_or_else(|| format!("{} needs a value", args[i]))
+        };
         match args[i].as_str() {
             "--poses" => {
                 names = Some(next(i)?.split(',').map(String::from).collect());
@@ -68,13 +78,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&out_dir)?;
 
     // Rig of the run: part order, meshes, textures, landmarks.
-    let rig: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(run_dir.join("rig.json"))?)?;
-    let ids: Vec<String> = rig.iter().map(|e| e["id"].as_str().unwrap_or_default().to_string()).collect();
+    let rig: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(run_dir.join("rig.json"))?)?;
+    let ids: Vec<String> = rig
+        .iter()
+        .map(|e| e["id"].as_str().unwrap_or_default().to_string())
+        .collect();
     let meshes: Vec<Mesh> = rig
         .iter()
         .map(|e| serde_json::from_value(e["mesh"].clone()))
         .collect::<Result<_, _>>()?;
-    let stats: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(run_dir.join("stats.json"))?)?;
+    let stats: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(run_dir.join("stats.json"))?)?;
     let lm: Landmarks = serde_json::from_value(stats["landmarks"].clone())?;
 
     let set = layer_input::load_layer_dir(&layer_dir)?;
@@ -96,7 +111,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let lm = lm.with_eye_frames(&ids, &visible, w, h);
     let clip = exposure::default_clip_targets(&ids, &fills, Default::default());
 
-    let tex_paths: Vec<PathBuf> = ids.iter().map(|id| run_dir.join("parts").join(format!("{id}.png"))).collect();
+    let tex_paths: Vec<PathBuf> = ids
+        .iter()
+        .map(|id| run_dir.join("parts").join(format!("{id}.png")))
+        .collect();
     let textures: Vec<raster::Texture> = tex_paths
         .iter()
         .map(|p| -> Result<raster::Texture, Box<dyn std::error::Error>> {
@@ -113,7 +131,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let poses: Vec<&seams::EnvelopePose> = match &names {
         Some(n) => n
             .iter()
-            .map(|name| env.iter().find(|p| &p.name == name).ok_or_else(|| format!("no pose '{name}'")))
+            .map(|name| {
+                env.iter()
+                    .find(|p| &p.name == name)
+                    .ok_or_else(|| format!("no pose '{name}'"))
+            })
             .collect::<Result<_, _>>()?,
         None => env.iter().filter(|p| groups.contains(&p.group)).collect(),
     };
@@ -138,7 +160,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .collect();
         let opacity: Vec<f32> = ids
             .iter()
-            .map(|id| if dropped(id) { 0.0 } else if opacity_one { 1.0 } else { raster::layer_opacity(id, &pe.pose) })
+            .map(|id| {
+                if dropped(id) {
+                    0.0
+                } else if opacity_one {
+                    1.0
+                } else {
+                    raster::layer_opacity(id, &pe.pose)
+                }
+            })
             .collect();
         let layers: Vec<raster::Layer> = (0..ids.len())
             .map(|k| raster::Layer {
@@ -151,7 +181,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })
             .collect();
         let file = pose_file(&pe.name);
-        raster::render_layers(w, h, &layers).to_image().save(out_dir.join(format!("{file}.png")))?;
+        raster::render_layers(w, h, &layers)
+            .to_image()
+            .save(out_dir.join(format!("{file}.png")))?;
         if gl_export {
             let clip_map: serde_json::Map<String, serde_json::Value> = (0..ids.len())
                 .filter_map(|k| clip[k].map(|t| (ids[k].clone(), json!(ids[t]))))
@@ -169,7 +201,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .collect();
             let doc = json!({ "pose": pe.name, "width": w, "height": h, "clip": clip_map, "layers": gl_layers });
-            std::fs::write(out_dir.join(format!("{file}.json")), serde_json::to_string(&doc)?)?;
+            std::fs::write(
+                out_dir.join(format!("{file}.json")),
+                serde_json::to_string(&doc)?,
+            )?;
         }
         rows.push(json!({
             "pose": pe.name,
@@ -189,8 +224,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "eyeFrames": lm.eye_frames,
         "poses": rows,
     });
-    std::fs::write(out_dir.join("summary.json"), serde_json::to_string_pretty(&summary)?)?;
-    println!("{} poses -> {}", summary["poses"].as_array().map_or(0, |a| a.len()), out_dir.display());
+    std::fs::write(
+        out_dir.join("summary.json"),
+        serde_json::to_string_pretty(&summary)?,
+    )?;
+    println!(
+        "{} poses -> {}",
+        summary["poses"].as_array().map_or(0, |a| a.len()),
+        out_dir.display()
+    );
     Ok(())
 }
 

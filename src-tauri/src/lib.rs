@@ -18,10 +18,10 @@ use analysis::{
     state::{hash_rgba_bytes, AnalysisState},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
+use image::ImageEncoder;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use image::ImageEncoder;
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
@@ -136,10 +136,11 @@ async fn download_model(
         let parsed_role =
             ModelRole::parse_id(&role).ok_or_else(|| format!("Unknown model role: {role}"))?;
         let state = app.state::<AnalysisState>();
-        let dest_dir = state
-            .models_dir
-            .clone()
-            .unwrap_or_else(|| std::env::current_dir().map(|d| d.join("models")).unwrap_or_else(|_| PathBuf::from("models")));
+        let dest_dir = state.models_dir.clone().unwrap_or_else(|| {
+            std::env::current_dir()
+                .map(|d| d.join("models"))
+                .unwrap_or_else(|_| PathBuf::from("models"))
+        });
         let installed_path = download_and_install_model(&role, &dest_dir)?;
         let status = {
             let mut reg = state
@@ -327,7 +328,10 @@ async fn detect_landmarks_for_face(
             job_id: my_job,
             image_hash,
             status: "detected".into(),
-            message: format!("후보 #{} 기준 28점 랜드마크를 갱신했습니다.", selected_face_id + 1),
+            message: format!(
+                "후보 #{} 기준 28점 랜드마크를 갱신했습니다.",
+                selected_face_id + 1
+            ),
             candidates: Vec::new(),
             selected_face_id: Some(selected_face_id),
             best_raw_score: 0.0,
@@ -669,8 +673,10 @@ async fn compute_exposure_map(
         let summary = rig::exposure::compute_exposure_map_with_meshes(
             &ids, &visible, &fills, &meshes, &landmarks, width, height, env,
         );
-        let roles: Vec<core::PartRole> =
-            ids.iter().map(|id| core::infer_part_role(id, None)).collect();
+        let roles: Vec<core::PartRole> = ids
+            .iter()
+            .map(|id| core::infer_part_role(id, None))
+            .collect();
         let fg: Vec<u8> = (0..n)
             .map(|i| visible.iter().map(|m| m[i]).max().unwrap_or(0))
             .collect();
@@ -755,9 +761,7 @@ fn parameter_samples(mesh: &core::Mesh, id: &str, landmarks: &core::Landmarks) -
             samples.push(Sample {
                 parameter: parameter.into(),
                 value,
-                vertices: core::deform_mesh_vertices_batch(
-                    mesh, id, landmarks, &pose, None,
-                ),
+                vertices: core::deform_mesh_vertices_batch(mesh, id, landmarks, &pose, None),
             });
         }
     }
@@ -938,12 +942,18 @@ fn validate_pasted_path(path: &std::path::Path) -> Result<(String, u64), String>
         "png" | "jpg" | "jpeg" => PASTED_IMAGE_MAX_BYTES,
         "psd" => PASTED_PSD_MAX_BYTES,
         "flat2rig" => PASTED_PROJECT_MAX_BYTES,
-        _ => return Err("PNG, JPG 이미지, 레이어 PSD 또는 .flat2rig 파일 경로만 붙여넣을 수 있습니다.".into()),
+        _ => {
+            return Err(
+                "PNG, JPG 이미지, 레이어 PSD 또는 .flat2rig 파일 경로만 붙여넣을 수 있습니다."
+                    .into(),
+            )
+        }
     };
     if !path.is_absolute() {
         return Err("붙여넣은 경로는 전체 경로여야 합니다.".into());
     }
-    let meta = std::fs::metadata(path).map_err(|_| "붙여넣은 경로의 파일을 찾을 수 없습니다.".to_string())?;
+    let meta = std::fs::metadata(path)
+        .map_err(|_| "붙여넣은 경로의 파일을 찾을 수 없습니다.".to_string())?;
     if !meta.is_file() {
         return Err("붙여넣은 경로가 파일이 아닙니다.".into());
     }
@@ -986,8 +996,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let app_data_dir = app.path().app_local_data_dir().ok();
-            let analysis_state =
-                AnalysisState::new(app_data_dir).map_err(std::io::Error::other)?;
+            let analysis_state = AnalysisState::new(app_data_dir).map_err(std::io::Error::other)?;
             app.manage(analysis_state);
             app.manage(updater::PendingUpdate::default());
             if std::env::var_os("FLAT2RIG_HEADLESS_SMOKE").is_some() {
@@ -1041,7 +1050,10 @@ mod pasted_path_tests {
         assert_eq!(validate_pasted_path(&png).unwrap().0, "art.PNG");
         let psd = dir.join("layers.psd");
         std::fs::write(&psd, b"x").unwrap();
-        assert_eq!(validate_pasted_path(&psd).unwrap(), ("layers.psd".to_string(), super::PASTED_PSD_MAX_BYTES));
+        assert_eq!(
+            validate_pasted_path(&psd).unwrap(),
+            ("layers.psd".to_string(), super::PASTED_PSD_MAX_BYTES)
+        );
         assert!(validate_pasted_path(&txt).is_err());
         assert!(validate_pasted_path(&dir.join("missing.png")).is_err());
         assert!(validate_pasted_path(std::path::Path::new("relative.png")).is_err());

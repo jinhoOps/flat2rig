@@ -144,7 +144,8 @@ pub fn default_clip_targets(
         .map(|(p, id)| {
             let target = if modes.legacy_eye {
                 // Pre-T10 rule (measurement only): iris → white regardless of the white's fill.
-                id.strip_suffix("_iris").and_then(|side| idx(&format!("{side}_white")))
+                id.strip_suffix("_iris")
+                    .and_then(|side| idx(&format!("{side}_white")))
             } else if crate::core::is_eye_iris_layer(id) {
                 crate::core::eye_layer_side(id)
                     .and_then(|s| idx(&format!("eye{s}_white")))
@@ -153,8 +154,7 @@ pub fn default_clip_targets(
                 None
             };
             let target = target.or_else(|| {
-                (face_has_fill
-                    && (id == "face_detail" || id.starts_with("mouth")))
+                (face_has_fill && (id == "face_detail" || id.starts_with("mouth")))
                     .then_some(face)
                     .flatten()
             });
@@ -216,9 +216,17 @@ pub fn compute_exposure_map_with_meshes(
     h: usize,
     poses: &[EnvelopePose],
 ) -> ExposureMap {
-    compute_exposure_map_impl(ids, visible, fill, meshes, lm.modes, w, h, poses, |mesh, id, pose| {
-        deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref())
-    })
+    compute_exposure_map_impl(
+        ids,
+        visible,
+        fill,
+        meshes,
+        lm.modes,
+        w,
+        h,
+        poses,
+        |mesh, id, pose| deform_mesh_vertices_batch(mesh, id, lm, pose, pose.shape.as_ref()),
+    )
 }
 
 pub(crate) struct PoseRaster {
@@ -245,7 +253,13 @@ where
     let mut top_src = vec![0u32; n];
     let is_target: Vec<bool> = (0..ids.len()).map(|p| clip.contains(&Some(p))).collect();
     let mut cov: Vec<Vec<bool>> = (0..ids.len())
-        .map(|p| if is_target[p] { vec![false; n] } else { Vec::new() })
+        .map(|p| {
+            if is_target[p] {
+                vec![false; n]
+            } else {
+                Vec::new()
+            }
+        })
         .collect();
     for (p, id) in ids.iter().enumerate() {
         let mesh = &meshes[p];
@@ -307,10 +321,7 @@ where
             cov[t] = cc;
         }
     }
-    PoseRaster {
-        top_layer,
-        top_src,
-    }
+    PoseRaster { top_layer, top_src }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -328,10 +339,7 @@ where
     D: Fn(Point, &str, &Pose) -> Point,
 {
     raster_pose_indexed(ids, eff, meshes, clip, w, h, pose, &|mesh, id, p| {
-        mesh.vertices
-            .iter()
-            .map(|&v| deform_fn(v, id, p))
-            .collect()
+        mesh.vertices.iter().map(|&v| deform_fn(v, id, p)).collect()
     })
 }
 
@@ -419,12 +427,22 @@ where
     D: Fn(Point, &str, &Pose) -> Point,
 {
     let modes = RigModes::default();
-    compute_exposure_map_impl(ids, visible, fill, meshes, modes, w, h, poses, |mesh, id, pose| {
-        mesh.vertices
-            .iter()
-            .map(|&v| deform_fn(v, id, pose))
-            .collect()
-    })
+    compute_exposure_map_impl(
+        ids,
+        visible,
+        fill,
+        meshes,
+        modes,
+        w,
+        h,
+        poses,
+        |mesh, id, pose| {
+            mesh.vertices
+                .iter()
+                .map(|&v| deform_fn(v, id, pose))
+                .collect()
+        },
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -481,11 +499,26 @@ where
     let has_hidden: Vec<bool> = hidden.iter().map(|m| m.iter().any(|&b| b)).collect();
     let clip = default_clip_targets(ids, fill, modes);
     let mut counts: Vec<Vec<u16>> = (0..layers)
-        .map(|p| if has_hidden[p] { vec![0u16; n] } else { Vec::new() })
+        .map(|p| {
+            if has_hidden[p] {
+                vec![0u16; n]
+            } else {
+                Vec::new()
+            }
+        })
         .collect();
 
     // Rest pass (not counted in frequency): baseline gaps, uncovered foreground, rest exposures.
-    let rest = raster_pose_indexed(ids, &eff, meshes, &clip, w, h, &Pose::default(), &deform_mesh_fn);
+    let rest = raster_pose_indexed(
+        ids,
+        &eff,
+        meshes,
+        &clip,
+        w,
+        h,
+        &Pose::default(),
+        &deform_mesh_fn,
+    );
     let rest_cov: Vec<bool> = rest.top_layer.iter().map(|&t| t >= 0).collect();
     let rest_enclosed = enclosed_mask(&rest_cov, w, h);
     let fg_any: Vec<bool> = (0..n).map(|i| eff.iter().any(|m| m[i] > OPAQUE)).collect();
@@ -616,7 +649,11 @@ fn ramp(f: f64) -> [u8; 3] {
         (0.5, [244.0, 122.0, 32.0]),
         (1.0, [196.0, 18.0, 44.0]),
     ];
-    let (a, b) = if f <= 0.5 { (stops[0], stops[1]) } else { (stops[1], stops[2]) };
+    let (a, b) = if f <= 0.5 {
+        (stops[0], stops[1])
+    } else {
+        (stops[1], stops[2])
+    };
     let t = (f - a.0) / (b.0 - a.0);
     [0, 1, 2].map(|c| (a.1[c] + (b.1[c] - a.1[c]) * t).round() as u8)
 }
@@ -634,8 +671,8 @@ pub fn exposure_heatmap_rgba(map: &ExposureMap, background: Option<&[u8]>) -> Ve
             if bg[k + 3] == 0 {
                 continue;
             }
-            let l = (0.299 * bg[k] as f64 + 0.587 * bg[k + 1] as f64 + 0.114 * bg[k + 2] as f64)
-                * 0.35;
+            let l =
+                (0.299 * bg[k] as f64 + 0.587 * bg[k + 1] as f64 + 0.114 * bg[k + 2] as f64) * 0.35;
             let g = l.round().clamp(0.0, 255.0) as u8;
             out[k..k + 4].copy_from_slice(&[g, g, g, 255]);
         }
@@ -840,7 +877,11 @@ mod tests {
         assert_eq!(map.holes.hole_px_total, 0);
         let rgba = exposure_heatmap_rgba(&map, None);
         assert_eq!(rgba[(5 * 48 + 22) * 4 + 3], 230, "exposed texel drawn");
-        assert_eq!(rgba[(5 * 48 + 35) * 4 + 3], 56, "unexposed hidden texel drawn faint");
+        assert_eq!(
+            rgba[(5 * 48 + 35) * 4 + 3],
+            56,
+            "unexposed hidden texel drawn faint"
+        );
         assert_eq!(rgba[(5 * 48 + 10) * 4 + 3], 0, "visible texel untouched");
     }
 
@@ -853,7 +894,10 @@ mod tests {
         let n = 4;
         let mut fill = vec![vec![0u8; n]; 4];
         // T10: the iris clips to the white only when the white extends under it (hidden area).
-        assert_eq!(default_clip_targets(&ids, &fill, RigModes::default()), vec![None, None, None, None]);
+        assert_eq!(
+            default_clip_targets(&ids, &fill, RigModes::default()),
+            vec![None, None, None, None]
+        );
         fill[1][0] = 255;
         assert_eq!(
             default_clip_targets(&ids, &fill, RigModes::default()),
@@ -870,7 +914,10 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         let fill = vec![vec![255u8; n]; 4];
-        assert_eq!(default_clip_targets(&ids, &fill, RigModes::default()), vec![None, Some(0), None, None]);
+        assert_eq!(
+            default_clip_targets(&ids, &fill, RigModes::default()),
+            vec![None, Some(0), None, None]
+        );
 
         // `face_overlay` moves with the face; clipping it would cut rest-pose pixels outside the face.
         let ids_overlay: Vec<String> = ["face", "face_overlay", "face_overlay_2"]

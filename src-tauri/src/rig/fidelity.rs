@@ -1530,15 +1530,8 @@ mod tests {
         assert!(r_smooth.delta_e_mean.unwrap() < 1e-6);
         assert!(r_smooth.seam_gradient_jump_de.unwrap() < 1e-6);
 
-        let r_disc = evaluate_layer_band_continuity(
-            &ids,
-            &[vis],
-            &[fill],
-            &exp,
-            &[Some(disc_tex)],
-            w,
-            h,
-        );
+        let r_disc =
+            evaluate_layer_band_continuity(&ids, &[vis], &[fill], &exp, &[Some(disc_tex)], w, h);
         assert_eq!(r_disc.samples_total, 8 * h);
         assert!(r_disc.delta_e_mean.unwrap() > 20.0);
         assert!(r_disc.seam_gradient_jump_de.unwrap() > 20.0);
@@ -1615,7 +1608,10 @@ pub fn evaluate_layer_band_continuity(
         let mut q = VecDeque::new();
         let mut strip_px = 0usize;
         for i in 0..n {
-            if visible[p][i] > 127 && tex[i * 4 + 3] > 127 && neighbors4(i, w, h).any(|j| exposed_band[j]) {
+            if visible[p][i] > 127
+                && tex[i * 4 + 3] > 127
+                && neighbors4(i, w, h).any(|j| exposed_band[j])
+            {
                 strip[i] = true;
                 dist[i] = 1;
                 strip_px += 1;

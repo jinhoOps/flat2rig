@@ -1,24 +1,28 @@
-use crate::analysis::prompt::{
-    compute_face_crop_rect, diagnose_part_mask, get_or_encode_crop_sam, get_or_encode_full_sam,
-};
-use crate::analysis::foreground::{find_connected_components_4, resolve_foreground_alpha};
-use crate::analysis::proposal::{PartProposalMeta, PartsProposalOutput};
-use crate::analysis::landmarks::Landmark28Point;
-use crate::analysis::models::ModelRole;
-use crate::analysis::segmentation::{
-    decode_sam_prompts, uncrop_mask, PromptInput,
-};
-use crate::analysis::state::{hash_rgba_bytes, AnalysisState, SamEmbeddingCache};
 use super::templates::{
     normalize_pipeline_stage, stage_includes_layer, synthesize_template_bank_for_stage,
     StyleMatchReport, TemplateStyleSelection,
 };
+use crate::analysis::foreground::{find_connected_components_4, resolve_foreground_alpha};
+use crate::analysis::landmarks::Landmark28Point;
+use crate::analysis::models::ModelRole;
+use crate::analysis::prompt::{
+    compute_face_crop_rect, diagnose_part_mask, get_or_encode_crop_sam, get_or_encode_full_sam,
+};
+use crate::analysis::proposal::{PartProposalMeta, PartsProposalOutput};
+use crate::analysis::segmentation::{decode_sam_prompts, uncrop_mask, PromptInput};
+use crate::analysis::state::{hash_rgba_bytes, AnalysisState, SamEmbeddingCache};
 use crate::core::{self, HeadFrame, Landmarks, IDS};
 use glam::DVec2;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, VecDeque};
 
-fn box_from_points_28(pts: &[Landmark28Point], indices: &[usize], pad_ratio: f64, w: usize, h: usize) -> Option<[f64; 4]> {
+fn box_from_points_28(
+    pts: &[Landmark28Point],
+    indices: &[usize],
+    pad_ratio: f64,
+    w: usize,
+    h: usize,
+) -> Option<[f64; 4]> {
     if pts.len() != 28 || indices.is_empty() {
         return None;
     }
@@ -300,8 +304,10 @@ fn recover_opaque_fg_with_sam(
         }
     }
 
-    let tx0 = ((landmarks.chin.x - eye_dist * 1.35).floor() as isize).clamp(0, w as isize - 1) as usize;
-    let tx1 = ((landmarks.chin.x + eye_dist * 1.35).ceil() as isize).clamp(0, w as isize - 1) as usize;
+    let tx0 =
+        ((landmarks.chin.x - eye_dist * 1.35).floor() as isize).clamp(0, w as isize - 1) as usize;
+    let tx1 =
+        ((landmarks.chin.x + eye_dist * 1.35).ceil() as isize).clamp(0, w as isize - 1) as usize;
     let ty0 = ((landmarks.chin.y + hh * 0.25).floor() as isize).clamp(0, h as isize - 1) as usize;
     let ty1 = ((landmarks.chin.y + hh * 1.25).ceil() as isize).clamp(0, h as isize - 1) as usize;
     let mut torso_total = 0usize;
@@ -352,7 +358,8 @@ fn recover_opaque_fg_with_sam(
                     m[py * w + px] > 128
                 })
                 .count();
-            let score = pos_hits as f64 * 10.0 + ious.get(slot).copied().unwrap_or(0.0) as f64 - bg_hits as f64 * 25.0;
+            let score = pos_hits as f64 * 10.0 + ious.get(slot).copied().unwrap_or(0.0) as f64
+                - bg_hits as f64 * 25.0;
             if score > best_score {
                 best_score = score;
                 best_idx = Some(slot);
@@ -397,11 +404,31 @@ fn recover_opaque_fg_with_sam(
         let mut h_prompts = rec_hair_pos.clone();
         h_prompts.extend(bg_neg_pts.iter().copied());
         h_prompts.extend([
-            PromptInput { x: nose_x, y: nose_y, label: 0 },
-            PromptInput { x: landmarks.eye_r.x, y: landmarks.eye_r.y, label: 0 },
-            PromptInput { x: landmarks.eye_l.x, y: landmarks.eye_l.y, label: 0 },
-            PromptInput { x: landmarks.mouth.x, y: landmarks.mouth.y, label: 0 },
-            PromptInput { x: landmarks.chin.x, y: landmarks.chin.y, label: 0 },
+            PromptInput {
+                x: nose_x,
+                y: nose_y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.eye_r.x,
+                y: landmarks.eye_r.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.eye_l.x,
+                y: landmarks.eye_l.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.mouth.x,
+                y: landmarks.mouth.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.chin.x,
+                y: landmarks.chin.y,
+                label: 0,
+            },
             PromptInput {
                 x: landmarks.chin.x,
                 y: (landmarks.chin.y + eye_dist * 0.25).clamp(0.0, h as f64 - 1.0),
@@ -414,12 +441,30 @@ fn recover_opaque_fg_with_sam(
     }
 
     let torso_targets = [
-        (landmarks.chin.x, (landmarks.chin.y + hh * 0.35).min(h as f64 - 4.0)),
-        (landmarks.chin.x, (landmarks.chin.y + hh * 0.72).min(h as f64 - 4.0)),
-        (landmarks.chin.x - eye_dist * 0.85, (landmarks.chin.y + hh * 0.78).min(h as f64 - 4.0)),
-        (landmarks.chin.x + eye_dist * 0.85, (landmarks.chin.y + hh * 0.78).min(h as f64 - 4.0)),
-        (landmarks.chin.x - eye_dist * 0.45, (landmarks.chin.y + hh * 1.05).min(h as f64 - 4.0)),
-        (landmarks.chin.x + eye_dist * 0.45, (landmarks.chin.y + hh * 1.05).min(h as f64 - 4.0)),
+        (
+            landmarks.chin.x,
+            (landmarks.chin.y + hh * 0.35).min(h as f64 - 4.0),
+        ),
+        (
+            landmarks.chin.x,
+            (landmarks.chin.y + hh * 0.72).min(h as f64 - 4.0),
+        ),
+        (
+            landmarks.chin.x - eye_dist * 0.85,
+            (landmarks.chin.y + hh * 0.78).min(h as f64 - 4.0),
+        ),
+        (
+            landmarks.chin.x + eye_dist * 0.85,
+            (landmarks.chin.y + hh * 0.78).min(h as f64 - 4.0),
+        ),
+        (
+            landmarks.chin.x - eye_dist * 0.45,
+            (landmarks.chin.y + hh * 1.05).min(h as f64 - 4.0),
+        ),
+        (
+            landmarks.chin.x + eye_dist * 0.45,
+            (landmarks.chin.y + hh * 1.05).min(h as f64 - 4.0),
+        ),
     ];
     let mut rec_torso_pos = Vec::new();
     for (tx, ty) in torso_targets {
@@ -439,9 +484,21 @@ fn recover_opaque_fg_with_sam(
         let mut t_prompts = rec_torso_pos.clone();
         t_prompts.extend(bg_neg_pts.iter().copied());
         t_prompts.extend([
-            PromptInput { x: nose_x, y: nose_y, label: 0 },
-            PromptInput { x: landmarks.eye_r.x, y: landmarks.eye_r.y, label: 0 },
-            PromptInput { x: landmarks.eye_l.x, y: landmarks.eye_l.y, label: 0 },
+            PromptInput {
+                x: nose_x,
+                y: nose_y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.eye_r.x,
+                y: landmarks.eye_r.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.eye_l.x,
+                y: landmarks.eye_l.y,
+                label: 0,
+            },
         ]);
         if let Ok(dec) = decode_sam_prompts(reg, full_cache, &t_prompts, None) {
             rec_torso = pick_sam_slot(&dec.masks, &dec.iou_scores, &rec_torso_pos);
@@ -486,7 +543,9 @@ fn recover_opaque_fg_with_sam(
                     continue;
                 }
                 let p = ni * 4;
-                let luma = 0.299 * rgba[p] as f64 + 0.587 * rgba[p + 1] as f64 + 0.114 * rgba[p + 2] as f64;
+                let luma = 0.299 * rgba[p] as f64
+                    + 0.587 * rgba[p + 1] as f64
+                    + 0.114 * rgba[p + 2] as f64;
                 let cool_fg = (rgba[p + 2] as f64 - rgba[p] as f64) >= 6.0;
                 let dark_lineart_fg = luma < 165.0 && min_bg_dist(ni) >= 34.0;
                 if cool_fg || dark_lineart_fg {
@@ -566,7 +625,13 @@ fn clean_sam_mask_in_fg(mask: &[u8], fg: &[u8], w: usize, h: usize) -> Vec<u8> {
     let dilated = separable_box_bool(&bin, w, h, radius, true);
     let closed = separable_box_bool(&dilated, w, h, radius, false);
     let mut cur: Vec<u8> = (0..n)
-        .map(|i| if (bin[i] || closed[i]) && fg[i] > 8 { 255 } else { 0 })
+        .map(|i| {
+            if (bin[i] || closed[i]) && fg[i] > 8 {
+                255
+            } else {
+                0
+            }
+        })
         .collect();
     for _ in 0..2 {
         for y in 1..h.saturating_sub(1) {
@@ -741,7 +806,12 @@ enum HairRole {
 }
 
 impl HairRole {
-    const ALL: [HairRole; 4] = [HairRole::Back, HairRole::SideR, HairRole::SideL, HairRole::Front];
+    const ALL: [HairRole; 4] = [
+        HairRole::Back,
+        HairRole::SideR,
+        HairRole::SideL,
+        HairRole::Front,
+    ];
 
     fn as_id(self) -> &'static str {
         match self {
@@ -788,7 +858,9 @@ fn compute_hair_valley_and_cost(
             let i = row + x;
             if hair_alpha[i] > 0 {
                 let p = i * 4;
-                let yv = 0.299 * rgba[p] as f32 + 0.587 * rgba[p + 1] as f32 + 0.114 * rgba[p + 2] as f32;
+                let yv = 0.299 * rgba[p] as f32
+                    + 0.587 * rgba[p + 1] as f32
+                    + 0.114 * rgba[p + 2] as f32;
                 luma[i] = yv;
                 row_s += yv as f64;
                 row_c += 1;
@@ -814,18 +886,37 @@ fn compute_hair_valley_and_cost(
             }
             let x0 = x.saturating_sub(rad);
             let x1 = (x + rad + 1).min(w);
-            let sum = pref_sum[y1 * pw + x1] - pref_sum[y0 * pw + x1]
-                - pref_sum[y1 * pw + x0]
+            let sum = pref_sum[y1 * pw + x1] - pref_sum[y0 * pw + x1] - pref_sum[y1 * pw + x0]
                 + pref_sum[y0 * pw + x0];
             let cnt = pref_cnt[y1 * pw + x1] + pref_cnt[y0 * pw + x0]
                 - pref_cnt[y1 * pw + x0]
                 - pref_cnt[y0 * pw + x1];
-            let local_mean = if cnt > 0 { (sum / cnt as f64) as f32 } else { luma[i] };
+            let local_mean = if cnt > 0 {
+                (sum / cnt as f64) as f32
+            } else {
+                luma[i]
+            };
 
-            let xl = if x > 0 && hair_alpha[i - 1] > 0 { luma[i - 1] } else { luma[i] };
-            let xr = if x + 1 < w && hair_alpha[i + 1] > 0 { luma[i + 1] } else { luma[i] };
-            let yu = if y > 0 && hair_alpha[i - w] > 0 { luma[i - w] } else { luma[i] };
-            let yd = if y + 1 < h && hair_alpha[i + w] > 0 { luma[i + w] } else { luma[i] };
+            let xl = if x > 0 && hair_alpha[i - 1] > 0 {
+                luma[i - 1]
+            } else {
+                luma[i]
+            };
+            let xr = if x + 1 < w && hair_alpha[i + 1] > 0 {
+                luma[i + 1]
+            } else {
+                luma[i]
+            };
+            let yu = if y > 0 && hair_alpha[i - w] > 0 {
+                luma[i - w]
+            } else {
+                luma[i]
+            };
+            let yd = if y + 1 < h && hair_alpha[i + w] > 0 {
+                luma[i + w]
+            } else {
+                luma[i]
+            };
             let gx = (xr - xl).abs() * 0.5;
             let gy = (yd - yu).abs() * 0.5;
             let grad = (gx * gx + gy * gy).sqrt();
@@ -980,10 +1071,18 @@ fn classify_seed_role(
             y.checked_sub(1).map(|ny| ny * w + x),
             (y + 1 < h).then(|| (y + 1) * w + x),
         ];
-        if near.into_iter().flatten().any(|ni| input.face_mask[ni] > 128) {
+        if near
+            .into_iter()
+            .flatten()
+            .any(|ni| input.face_mask[ni] > 128)
+        {
             touches_face += 1;
         }
-        if near.into_iter().flatten().any(|ni| input.torso_mask[ni] > 128) {
+        if near
+            .into_iter()
+            .flatten()
+            .any(|ni| input.torso_mask[ni] > 128)
+        {
             touches_torso += 1;
         }
         if fy >= lm.chin.y + eye_dist * 0.1 || v >= frame.chin_v + eye_dist * 0.1 {
@@ -1173,7 +1272,10 @@ fn split_hair_layers(input: &HairSplitInput<'_>) -> Vec<(String, Vec<u8>)> {
                     sub_buckets[HairRole::Back as usize].push(idx);
                 }
             }
-            let non_empty_roles = sub_buckets.iter().filter(|b| b.len() >= min_seed_area).count();
+            let non_empty_roles = sub_buckets
+                .iter()
+                .filter(|b| b.len() >= min_seed_area)
+                .count();
             if non_empty_roles >= 2 {
                 for role in HairRole::ALL {
                     let b = std::mem::take(&mut sub_buckets[role as usize]);
@@ -1188,17 +1290,26 @@ fn split_hair_layers(input: &HairSplitInput<'_>) -> Vec<(String, Vec<u8>)> {
                         sy += (idx / w) as f64;
                     }
                     let cnt = b.len() as f64;
-                    seeds.push(SeedStats { pixels: b, role, cx: sx / cnt, cy: sy / cnt });
+                    seeds.push(SeedStats {
+                        pixels: b,
+                        role,
+                        cx: sx / cnt,
+                        cy: sy / cnt,
+                    });
                 }
                 continue;
             }
         }
-        let (role, cx, cy) =
-            classify_seed_role(&c, input, &torso_spans, frame, eye_dist, hh);
+        let (role, cx, cy) = classify_seed_role(&c, input, &torso_spans, frame, eye_dist, hh);
         for &idx in &c {
             seed_of_hair_comp[idx] = true;
         }
-        seeds.push(SeedStats { pixels: c, role, cx, cy });
+        seeds.push(SeedStats {
+            pixels: c,
+            role,
+            cx,
+            cy,
+        });
     }
 
     let hair_bool: Vec<bool> = hair_alpha.iter().map(|&a| a > 0).collect();
@@ -1206,7 +1317,10 @@ fn split_hair_layers(input: &HairSplitInput<'_>) -> Vec<(String, Vec<u8>)> {
         if island.iter().any(|&i| seed_of_hair_comp[i]) {
             continue;
         }
-        if let Some(&best_px) = island.iter().min_by(|&&a, &&b| valley[a].total_cmp(&valley[b])) {
+        if let Some(&best_px) = island
+            .iter()
+            .min_by(|&&a, &&b| valley[a].total_cmp(&valley[b]))
+        {
             let single = [best_px];
             let (role, cx, cy) =
                 classify_seed_role(&single, input, &torso_spans, frame, eye_dist, hh);
@@ -1285,12 +1399,7 @@ fn split_hair_layers(input: &HairSplitInput<'_>) -> Vec<(String, Vec<u8>)> {
     }
 
     // Assemble ONE cohesive layer per anatomical HairRole (Back, SideR, SideL, Front).
-    let mut role_masks = [
-        vec![0u8; n],
-        vec![0u8; n],
-        vec![0u8; n],
-        vec![0u8; n],
-    ];
+    let mut role_masks = [vec![0u8; n], vec![0u8; n], vec![0u8; n], vec![0u8; n]];
     let mut role_counts = [0usize; 4];
     for (i, &o) in owner.iter().enumerate() {
         if hair_alpha[i] > 0 && (o as usize) < num_seeds {
@@ -1476,7 +1585,16 @@ fn find_torso_seeds(
     let mut ranked_bins: Vec<(usize, [f64; 3])> = bins
         .into_values()
         .filter(|b| b.count >= 24)
-        .map(|b| (b.count, [b.sum_r / b.count as f64, b.sum_g / b.count as f64, b.sum_b / b.count as f64]))
+        .map(|b| {
+            (
+                b.count,
+                [
+                    b.sum_r / b.count as f64,
+                    b.sum_g / b.count as f64,
+                    b.sum_b / b.count as f64,
+                ],
+            )
+        })
         .collect();
     ranked_bins.sort_by_key(|b| std::cmp::Reverse(b.0));
     let modal_clothes_rgb = ranked_bins
@@ -1484,7 +1602,12 @@ fn find_torso_seeds(
         .find(|&&(_, mean)| {
             let hp = hair_palette
                 .iter()
-                .map(|&hr| ((mean[0] - hr[0]).powi(2) + (mean[1] - hr[1]).powi(2) + (mean[2] - hr[2]).powi(2)).sqrt())
+                .map(|&hr| {
+                    ((mean[0] - hr[0]).powi(2)
+                        + (mean[1] - hr[1]).powi(2)
+                        + (mean[2] - hr[2]).powi(2))
+                    .sqrt()
+                })
                 .fold(f64::INFINITY, f64::min);
             hp >= 22.0
         })
@@ -1501,11 +1624,7 @@ fn find_torso_seeds(
         let fy = y as f64;
         for x in x_start..x_end {
             let i = row + x;
-            if fg[i] <= 128
-                || face_mask[i] > 128
-                || prelim_hair[i]
-                || neck_mask[i] > 128
-            {
+            if fg[i] <= 128 || face_mask[i] > 128 || prelim_hair[i] || neck_mask[i] > 128 {
                 continue;
             }
             let fx = x as f64;
@@ -1519,8 +1638,8 @@ fn find_torso_seeds(
             } else {
                 landmarks.chin.y + hh * 0.72
             };
-            let closer_to_modal_clothes = modal_clothes_rgb
-                .is_some_and(|mc| color_dist_sq(rgba, i, mc) + 8.0 < skin_d);
+            let closer_to_modal_clothes =
+                modal_clothes_rgb.is_some_and(|mc| color_dist_sq(rgba, i, mc) + 8.0 < skin_d);
 
             let bucket = if dx_rel < -1.25 {
                 0
@@ -1548,7 +1667,11 @@ fn find_torso_seeds(
                     if skin_buckets[bucket].is_none_or(|(best_s, _)| score < best_s) {
                         skin_buckets[bucket] = Some((
                             score,
-                            PromptInput { x: fx, y: fy, label: 1 },
+                            PromptInput {
+                                x: fx,
+                                y: fy,
+                                label: 1,
+                            },
                         ));
                     }
                 }
@@ -1571,7 +1694,11 @@ fn find_torso_seeds(
                     if clothes_buckets[bucket].is_none_or(|(best_s, _)| score > best_s) {
                         clothes_buckets[bucket] = Some((
                             score,
-                            PromptInput { x: fx, y: fy, label: 1 },
+                            PromptInput {
+                                x: fx,
+                                y: fy,
+                                label: 1,
+                            },
                         ));
                     }
                 }
@@ -1640,7 +1767,14 @@ fn find_torso_seeds(
             entry.1[1] += g;
             entry.1[2] += b;
             if entry.2[side].is_none_or(|(best, _)| score > best) {
-                entry.2[side] = Some((score, PromptInput { x: fx, y: fy, label: 1 }));
+                entry.2[side] = Some((
+                    score,
+                    PromptInput {
+                        x: fx,
+                        y: fy,
+                        label: 1,
+                    },
+                ));
             }
         }
     }
@@ -1650,7 +1784,11 @@ fn find_torso_seeds(
         .map(|(cnt, sum, sides)| {
             (
                 cnt,
-                [sum[0] / cnt as f64, sum[1] / cnt as f64, sum[2] / cnt as f64],
+                [
+                    sum[0] / cnt as f64,
+                    sum[1] / cnt as f64,
+                    sum[2] / cnt as f64,
+                ],
                 sides,
             )
         })
@@ -1663,10 +1801,15 @@ fn find_torso_seeds(
         }
         let hp = hair_palette
             .iter()
-            .map(|&hr| ((mean[0] - hr[0]).powi(2) + (mean[1] - hr[1]).powi(2) + (mean[2] - hr[2]).powi(2)).sqrt())
+            .map(|&hr| {
+                ((mean[0] - hr[0]).powi(2) + (mean[1] - hr[1]).powi(2) + (mean[2] - hr[2]).powi(2))
+                    .sqrt()
+            })
             .fold(f64::INFINITY, f64::min);
         let dup = picked_collar_means.iter().any(|&ex| {
-            ((mean[0] - ex[0]).powi(2) + (mean[1] - ex[1]).powi(2) + (mean[2] - ex[2]).powi(2)).sqrt() < 26.0
+            ((mean[0] - ex[0]).powi(2) + (mean[1] - ex[1]).powi(2) + (mean[2] - ex[2]).powi(2))
+                .sqrt()
+                < 26.0
         });
         if hp >= 38.0 && !dup {
             picked_collar_means.push(mean);
@@ -1819,7 +1962,9 @@ fn propagate_chest_hair(
                     && clothes_ok;
 
                 let p = ni * 4;
-                let luma = 0.299 * rgba[p] as f64 + 0.587 * rgba[p + 1] as f64 + 0.114 * rgba[p + 2] as f64;
+                let luma = 0.299 * rgba[p] as f64
+                    + 0.587 * rgba[p + 1] as f64
+                    + 0.114 * rgba[p + 2] as f64;
                 if is_hair {
                     if visited_steps[ni] > 0 {
                         visited_steps[ni] = 0;
@@ -1867,7 +2012,14 @@ fn propagate_chest_hair(
         };
         let score = (fy - chin_cut) * 0.25 - hair_p;
         if lower_new[bucket].is_none_or(|(best_s, _)| score > best_s) {
-            lower_new[bucket] = Some((score, PromptInput { x: fx, y: fy, label: 1 }));
+            lower_new[bucket] = Some((
+                score,
+                PromptInput {
+                    x: fx,
+                    y: fy,
+                    label: 1,
+                },
+            ));
         }
     }
 
@@ -2068,8 +2220,16 @@ pub fn propose_parts_with_sam_with_template_stage(
             &full_cache,
             &[
                 nose_pt,
-                PromptInput { x: landmarks.crown.x, y: landmarks.crown.y, label: 0 },
-                PromptInput { x: landmarks.chin.x, y: (landmarks.chin.y + eye_dist * 0.35).min((h - 1) as f64), label: 0 },
+                PromptInput {
+                    x: landmarks.crown.x,
+                    y: landmarks.crown.y,
+                    label: 0,
+                },
+                PromptInput {
+                    x: landmarks.chin.x,
+                    y: (landmarks.chin.y + eye_dist * 0.35).min((h - 1) as f64),
+                    label: 0,
+                },
             ],
             Some(fbox),
         )?;
@@ -2088,7 +2248,11 @@ pub fn propose_parts_with_sam_with_template_stage(
             &mut reg,
             &full_cache,
             &[
-                PromptInput { x: landmarks.chin.x, y: body_y, label: 1 },
+                PromptInput {
+                    x: landmarks.chin.x,
+                    y: body_y,
+                    label: 1,
+                },
                 PromptInput {
                     x: (landmarks.chin.x - eye_dist * 1.45).clamp(0.0, (w - 1) as f64),
                     y: body_y,
@@ -2099,7 +2263,11 @@ pub fn propose_parts_with_sam_with_template_stage(
                     y: body_y,
                     label: 1,
                 },
-                PromptInput { x: nose_pt.x, y: nose_pt.y, label: 0 },
+                PromptInput {
+                    x: nose_pt.x,
+                    y: nose_pt.y,
+                    label: 0,
+                },
             ],
             None,
         )?;
@@ -2110,7 +2278,8 @@ pub fn propose_parts_with_sam_with_template_stage(
         // Use a conservative central-throat exclusion mask so shoulders are discovered cleanly for `body` skin seeds
         let mut throat_guard = vec![0u8; w * h];
         let neck_cx_lo = ((face_cx - eye_dist * 0.38).floor() as isize).max(0) as usize;
-        let neck_cx_hi = ((face_cx + eye_dist * 0.38).ceil() as isize).min((w as isize).saturating_sub(1)) as usize;
+        let neck_cx_hi = ((face_cx + eye_dist * 0.38).ceil() as isize)
+            .min((w as isize).saturating_sub(1)) as usize;
         let neck_cy_lo = (landmarks.chin.y.floor() as usize).min(h);
         let neck_cy_hi = ((landmarks.chin.y + eye_dist * 0.42).ceil() as usize).min(h);
         for y in neck_cy_lo..neck_cy_hi {
@@ -2142,16 +2311,29 @@ pub fn propose_parts_with_sam_with_template_stage(
             label: 1,
         }];
         let extra_hair_candidates = [
-            (face_cx - eye_dist * 0.55, landmarks.crown.y + eye_dist * 0.25),
-            (face_cx + eye_dist * 0.55, landmarks.crown.y + eye_dist * 0.25),
-            (landmarks.eye_r.x - eye_dist * 0.45, landmarks.eye_r.y - eye_dist * 0.12),
-            (landmarks.eye_l.x + eye_dist * 0.45, landmarks.eye_l.y - eye_dist * 0.12),
+            (
+                face_cx - eye_dist * 0.55,
+                landmarks.crown.y + eye_dist * 0.25,
+            ),
+            (
+                face_cx + eye_dist * 0.55,
+                landmarks.crown.y + eye_dist * 0.25,
+            ),
+            (
+                landmarks.eye_r.x - eye_dist * 0.45,
+                landmarks.eye_r.y - eye_dist * 0.12,
+            ),
+            (
+                landmarks.eye_l.x + eye_dist * 0.45,
+                landmarks.eye_l.y - eye_dist * 0.12,
+            ),
         ];
         for (hx, hy) in extra_hair_candidates {
             if hx >= 0.0 && hy >= 0.0 && hx < w as f64 && hy < h as f64 {
                 let idx = (hy as usize) * w + (hx as usize);
                 if fg[idx] > 128
-                    && color_dist_sq(rgba, idx, hair_rgb) < color_dist_sq(rgba, idx, skin_rgb) + 12.0
+                    && color_dist_sq(rgba, idx, hair_rgb)
+                        < color_dist_sq(rgba, idx, skin_rgb) + 12.0
                 {
                     base_hair_positives.push(PromptInput {
                         x: hx,
@@ -2207,7 +2389,8 @@ pub fn propose_parts_with_sam_with_template_stage(
                 if p.x >= 0.0 && p.y >= 0.0 && p.x < w as f64 && p.y < h as f64 {
                     let idx = (p.y as usize) * w + (p.x as usize);
                     if fg[idx] > 128
-                        && color_dist_sq(rgba, idx, hair_rgb_rec) < color_dist_sq(rgba, idx, skin_rgb) + 12.0
+                        && color_dist_sq(rgba, idx, hair_rgb_rec)
+                            < color_dist_sq(rgba, idx, skin_rgb) + 12.0
                     {
                         base_hair_positives.push(PromptInput {
                             x: p.x,
@@ -2220,21 +2403,54 @@ pub fn propose_parts_with_sam_with_template_stage(
         }
         let mut hair_prompts = base_hair_positives.clone();
         hair_prompts.extend([
-            PromptInput { x: nose_pt.x, y: nose_pt.y, label: 0 },
-            PromptInput { x: landmarks.mouth.x, y: landmarks.mouth.y, label: 0 },
-            PromptInput { x: landmarks.eye_r.x, y: landmarks.eye_r.y, label: 0 },
-            PromptInput { x: landmarks.eye_l.x, y: landmarks.eye_l.y, label: 0 },
-            PromptInput { x: landmarks.chin.x, y: landmarks.chin.y, label: 0 },
-            PromptInput { x: landmarks.chin.x, y: neck_y, label: 0 },
+            PromptInput {
+                x: nose_pt.x,
+                y: nose_pt.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.mouth.x,
+                y: landmarks.mouth.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.eye_r.x,
+                y: landmarks.eye_r.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.eye_l.x,
+                y: landmarks.eye_l.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.chin.x,
+                y: landmarks.chin.y,
+                label: 0,
+            },
+            PromptInput {
+                x: landmarks.chin.x,
+                y: neck_y,
+                label: 0,
+            },
         ]);
         for sp in &torso_seeds.skin_pts {
-            hair_prompts.push(PromptInput { x: sp.x, y: sp.y, label: 0 });
+            hair_prompts.push(PromptInput {
+                x: sp.x,
+                y: sp.y,
+                label: 0,
+            });
         }
         for cp in &torso_seeds.clothes_pts {
-            hair_prompts.push(PromptInput { x: cp.x, y: cp.y, label: 0 });
+            hair_prompts.push(PromptInput {
+                x: cp.x,
+                y: cp.y,
+                label: 0,
+            });
         }
         if torso_seeds.clothes_pts.is_empty() {
-            let body_idx = (body_y as usize) * w + (landmarks.chin.x.clamp(0.0, (w - 1) as f64) as usize);
+            let body_idx =
+                (body_y as usize) * w + (landmarks.chin.x.clamp(0.0, (w - 1) as f64) as usize);
             if palette_min_dist(rgba, body_idx, &hair_palette) > 42.0 {
                 hair_prompts.push(PromptInput {
                     x: landmarks.chin.x,
@@ -2250,8 +2466,16 @@ pub fn propose_parts_with_sam_with_template_stage(
 
         // Neck proposal with explicit negatives on bare shoulders, lateral shoulder guards & clothing
         let mut neck_prompts = vec![
-            PromptInput { x: landmarks.chin.x, y: neck_y, label: 1 },
-            PromptInput { x: nose_pt.x, y: nose_pt.y, label: 0 },
+            PromptInput {
+                x: landmarks.chin.x,
+                y: neck_y,
+                label: 1,
+            },
+            PromptInput {
+                x: nose_pt.x,
+                y: nose_pt.y,
+                label: 0,
+            },
             PromptInput {
                 x: landmarks.chin.x,
                 y: (landmarks.chin.y + eye_dist * 0.9).clamp(0.0, (h - 1) as f64),
@@ -2265,14 +2489,26 @@ pub fn propose_parts_with_sam_with_template_stage(
             let sy = (landmarks.chin.y + eye_dist * 0.52).clamp(0.0, (h - 1) as f64);
             let si = (sy as usize) * w + (sx as usize);
             if fg[si] > 128 && color_dist_sq(rgba, si, skin_rgb) < 48.0 {
-                neck_prompts.push(PromptInput { x: sx, y: sy, label: 0 });
+                neck_prompts.push(PromptInput {
+                    x: sx,
+                    y: sy,
+                    label: 0,
+                });
             }
         }
         for sp in &torso_seeds.skin_pts {
-            neck_prompts.push(PromptInput { x: sp.x, y: sp.y, label: 0 });
+            neck_prompts.push(PromptInput {
+                x: sp.x,
+                y: sp.y,
+                label: 0,
+            });
         }
         for cp in &torso_seeds.clothes_pts {
-            neck_prompts.push(PromptInput { x: cp.x, y: cp.y, label: 0 });
+            neck_prompts.push(PromptInput {
+                x: cp.x,
+                y: cp.y,
+                label: 0,
+            });
         }
         let neck_dec = decode_sam_prompts(&mut reg, &full_cache, &neck_prompts, None)?;
         let (neck_raw, neck_iou) =
@@ -2346,22 +2582,59 @@ pub fn propose_parts_with_sam_with_template_stage(
             let mut refined_prompts = base_hair_positives;
             refined_prompts.extend(lower_hair_pts.iter().copied());
             refined_prompts.extend([
-                PromptInput { x: nose_pt.x, y: nose_pt.y, label: 0 },
-                PromptInput { x: landmarks.mouth.x, y: landmarks.mouth.y, label: 0 },
-                PromptInput { x: landmarks.eye_r.x, y: landmarks.eye_r.y, label: 0 },
-                PromptInput { x: landmarks.eye_l.x, y: landmarks.eye_l.y, label: 0 },
-                PromptInput { x: landmarks.chin.x, y: landmarks.chin.y, label: 0 },
-                PromptInput { x: landmarks.chin.x, y: neck_y, label: 0 },
+                PromptInput {
+                    x: nose_pt.x,
+                    y: nose_pt.y,
+                    label: 0,
+                },
+                PromptInput {
+                    x: landmarks.mouth.x,
+                    y: landmarks.mouth.y,
+                    label: 0,
+                },
+                PromptInput {
+                    x: landmarks.eye_r.x,
+                    y: landmarks.eye_r.y,
+                    label: 0,
+                },
+                PromptInput {
+                    x: landmarks.eye_l.x,
+                    y: landmarks.eye_l.y,
+                    label: 0,
+                },
+                PromptInput {
+                    x: landmarks.chin.x,
+                    y: landmarks.chin.y,
+                    label: 0,
+                },
+                PromptInput {
+                    x: landmarks.chin.x,
+                    y: neck_y,
+                    label: 0,
+                },
             ]);
             for sp in &torso_seeds.skin_pts {
-                refined_prompts.push(PromptInput { x: sp.x, y: sp.y, label: 0 });
+                refined_prompts.push(PromptInput {
+                    x: sp.x,
+                    y: sp.y,
+                    label: 0,
+                });
             }
             for cp in &torso_seeds.clothes_pts {
-                refined_prompts.push(PromptInput { x: cp.x, y: cp.y, label: 0 });
+                refined_prompts.push(PromptInput {
+                    x: cp.x,
+                    y: cp.y,
+                    label: 0,
+                });
             }
             let refined_dec = decode_sam_prompts(&mut reg, &full_cache, &refined_prompts, None)?;
-            let (ref_raw, ref_iou) =
-                pick_best_plausible_slot(&refined_dec.masks, &refined_dec.iou_scores, &fg, 0.72, 64);
+            let (ref_raw, ref_iou) = pick_best_plausible_slot(
+                &refined_dec.masks,
+                &refined_dec.iou_scores,
+                &fg,
+                0.72,
+                64,
+            );
             let ref_clean = clean_sam_mask_in_fg(&ref_raw, &fg, w, h);
             hair_iou = hair_iou.max(ref_iou);
             for (i, hc) in hair_combined.iter_mut().enumerate() {
@@ -2395,16 +2668,40 @@ pub fn propose_parts_with_sam_with_template_stage(
         if hair_split && w.max(h) >= 200 {
             if torso_seeds.skin_torso_count >= 96 && !torso_seeds.skin_pts.is_empty() {
                 let mut skin_neg = vec![
-                    PromptInput { x: nose_pt.x, y: nose_pt.y, label: 0 },
-                    PromptInput { x: landmarks.chin.x, y: landmarks.chin.y, label: 0 },
-                    PromptInput { x: landmarks.chin.x, y: neck_y, label: 0 },
-                    PromptInput { x: landmarks.crown.x, y: hair_seed_y, label: 0 },
+                    PromptInput {
+                        x: nose_pt.x,
+                        y: nose_pt.y,
+                        label: 0,
+                    },
+                    PromptInput {
+                        x: landmarks.chin.x,
+                        y: landmarks.chin.y,
+                        label: 0,
+                    },
+                    PromptInput {
+                        x: landmarks.chin.x,
+                        y: neck_y,
+                        label: 0,
+                    },
+                    PromptInput {
+                        x: landmarks.crown.x,
+                        y: hair_seed_y,
+                        label: 0,
+                    },
                 ];
                 for cp in &torso_seeds.clothes_pts {
-                    skin_neg.push(PromptInput { x: cp.x, y: cp.y, label: 0 });
+                    skin_neg.push(PromptInput {
+                        x: cp.x,
+                        y: cp.y,
+                        label: 0,
+                    });
                 }
                 for hp in &lower_hair_pts {
-                    skin_neg.push(PromptInput { x: hp.x, y: hp.y, label: 0 });
+                    skin_neg.push(PromptInput {
+                        x: hp.x,
+                        y: hp.y,
+                        label: 0,
+                    });
                 }
                 let mut skin_prompts = torso_seeds.skin_pts.clone();
                 skin_prompts.extend(skin_neg.iter().copied());
@@ -2424,9 +2721,15 @@ pub fn propose_parts_with_sam_with_template_stage(
                         }
                         let mut one_prompts = vec![sp];
                         one_prompts.extend(skin_neg.iter().copied());
-                        let one_dec = decode_sam_prompts(&mut reg, &full_cache, &one_prompts, None)?;
-                        let (one_raw, one_iou) =
-                            pick_best_plausible_slot(&one_dec.masks, &one_dec.iou_scores, &fg, 0.25, 36);
+                        let one_dec =
+                            decode_sam_prompts(&mut reg, &full_cache, &one_prompts, None)?;
+                        let (one_raw, one_iou) = pick_best_plausible_slot(
+                            &one_dec.masks,
+                            &one_dec.iou_scores,
+                            &fg,
+                            0.25,
+                            36,
+                        );
                         let one_clean = clean_sam_mask_in_fg(&one_raw, &fg, w, h);
                         s_iou = s_iou.max(one_iou);
                         for (dst, &v) in merged_skin.iter_mut().zip(&one_clean) {
@@ -2441,16 +2744,40 @@ pub fn propose_parts_with_sam_with_template_stage(
             }
             if torso_seeds.clothes_count >= 120 && !torso_seeds.clothes_pts.is_empty() {
                 let mut cl_neg = vec![
-                    PromptInput { x: nose_pt.x, y: nose_pt.y, label: 0 },
-                    PromptInput { x: landmarks.chin.x, y: landmarks.chin.y, label: 0 },
-                    PromptInput { x: landmarks.chin.x, y: neck_y, label: 0 },
-                    PromptInput { x: landmarks.crown.x, y: hair_seed_y, label: 0 },
+                    PromptInput {
+                        x: nose_pt.x,
+                        y: nose_pt.y,
+                        label: 0,
+                    },
+                    PromptInput {
+                        x: landmarks.chin.x,
+                        y: landmarks.chin.y,
+                        label: 0,
+                    },
+                    PromptInput {
+                        x: landmarks.chin.x,
+                        y: neck_y,
+                        label: 0,
+                    },
+                    PromptInput {
+                        x: landmarks.crown.x,
+                        y: hair_seed_y,
+                        label: 0,
+                    },
                 ];
                 for sp in &torso_seeds.skin_pts {
-                    cl_neg.push(PromptInput { x: sp.x, y: sp.y, label: 0 });
+                    cl_neg.push(PromptInput {
+                        x: sp.x,
+                        y: sp.y,
+                        label: 0,
+                    });
                 }
                 for hp in &lower_hair_pts {
-                    cl_neg.push(PromptInput { x: hp.x, y: hp.y, label: 0 });
+                    cl_neg.push(PromptInput {
+                        x: hp.x,
+                        y: hp.y,
+                        label: 0,
+                    });
                 }
                 let mut cl_prompts = torso_seeds.clothes_pts.clone();
                 cl_prompts.extend(cl_neg.iter().copied());
@@ -2469,9 +2796,15 @@ pub fn propose_parts_with_sam_with_template_stage(
                         }
                         let mut one_prompts = vec![cp];
                         one_prompts.extend(cl_neg.iter().copied());
-                        let one_dec = decode_sam_prompts(&mut reg, &full_cache, &one_prompts, None)?;
-                        let (one_raw, one_iou) =
-                            pick_best_plausible_slot(&one_dec.masks, &one_dec.iou_scores, &fg, 0.65, 64);
+                        let one_dec =
+                            decode_sam_prompts(&mut reg, &full_cache, &one_prompts, None)?;
+                        let (one_raw, one_iou) = pick_best_plausible_slot(
+                            &one_dec.masks,
+                            &one_dec.iou_scores,
+                            &fg,
+                            0.65,
+                            64,
+                        );
                         let one_clean = clean_sam_mask_in_fg(&one_raw, &fg, w, h);
                         cl_iou = cl_iou.max(one_iou);
                         for (dst, &v) in merged_clothes.iter_mut().zip(&one_clean) {
@@ -2490,16 +2823,26 @@ pub fn propose_parts_with_sam_with_template_stage(
             y: (y - crop_rect.y0 as f64).clamp(0.0, (crop_rect.h - 1) as f64),
             label,
         };
-        let to_crop_box = |b: [f64; 4]| [
-            (b[0] - crop_rect.x0 as f64).clamp(0.0, (crop_rect.w - 1) as f64),
-            (b[1] - crop_rect.y0 as f64).clamp(0.0, (crop_rect.h - 1) as f64),
-            (b[2] - crop_rect.x0 as f64).clamp(0.0, (crop_rect.w - 1) as f64),
-            (b[3] - crop_rect.y0 as f64).clamp(0.0, (crop_rect.h - 1) as f64),
-        ];
+        let to_crop_box = |b: [f64; 4]| {
+            [
+                (b[0] - crop_rect.x0 as f64).clamp(0.0, (crop_rect.w - 1) as f64),
+                (b[1] - crop_rect.y0 as f64).clamp(0.0, (crop_rect.h - 1) as f64),
+                (b[2] - crop_rect.x0 as f64).clamp(0.0, (crop_rect.w - 1) as f64),
+                (b[3] - crop_rect.y0 as f64).clamp(0.0, (crop_rect.h - 1) as f64),
+            ]
+        };
 
         for (part_key, eye_pt, lm_indices) in [
-            ("eyeR_all", landmarks.eye_r, &[11usize, 12, 13, 14, 15, 16][..]),
-            ("eyeL_all", landmarks.eye_l, &[17usize, 18, 19, 20, 21, 22][..]),
+            (
+                "eyeR_all",
+                landmarks.eye_r,
+                &[11usize, 12, 13, 14, 15, 16][..],
+            ),
+            (
+                "eyeL_all",
+                landmarks.eye_l,
+                &[17usize, 18, 19, 20, 21, 22][..],
+            ),
         ] {
             let ebox = box_from_points_28(points_28, lm_indices, 0.22, w, h).unwrap_or([
                 (eye_pt.x - eye_dist * 0.25).clamp(0.0, (w - 1) as f64),
@@ -2519,7 +2862,15 @@ pub fn propose_parts_with_sam_with_template_stage(
             let best_i = (1..4)
                 .max_by(|&a, &b| dec.iou_scores[a].total_cmp(&dec.iou_scores[b]))
                 .unwrap_or(1);
-            let full_eye = uncrop_mask(&dec.masks[best_i], crop_rect.w, crop_rect.h, crop_rect.x0, crop_rect.y0, w, h);
+            let full_eye = uncrop_mask(
+                &dec.masks[best_i],
+                crop_rect.w,
+                crop_rect.h,
+                crop_rect.x0,
+                crop_rect.y0,
+                w,
+                h,
+            );
             sam_masks.insert(part_key, (full_eye, dec.iou_scores[best_i]));
         }
 
@@ -2543,7 +2894,15 @@ pub fn propose_parts_with_sam_with_template_stage(
             let best_i = (1..4)
                 .max_by(|&a, &b| dec.iou_scores[a].total_cmp(&dec.iou_scores[b]))
                 .unwrap_or(1);
-            let full_brow = uncrop_mask(&dec.masks[best_i], crop_rect.w, crop_rect.h, crop_rect.x0, crop_rect.y0, w, h);
+            let full_brow = uncrop_mask(
+                &dec.masks[best_i],
+                crop_rect.w,
+                crop_rect.h,
+                crop_rect.x0,
+                crop_rect.y0,
+                w,
+                h,
+            );
             sam_masks.insert(part_key, (full_brow, dec.iou_scores[best_i]));
         }
 
@@ -2565,7 +2924,15 @@ pub fn propose_parts_with_sam_with_template_stage(
         let m_best = (1..4)
             .max_by(|&a, &b| mdec.iou_scores[a].total_cmp(&mdec.iou_scores[b]))
             .unwrap_or(1);
-        let full_mouth = uncrop_mask(&mdec.masks[m_best], crop_rect.w, crop_rect.h, crop_rect.x0, crop_rect.y0, w, h);
+        let full_mouth = uncrop_mask(
+            &mdec.masks[m_best],
+            crop_rect.w,
+            crop_rect.h,
+            crop_rect.x0,
+            crop_rect.y0,
+            w,
+            h,
+        );
         sam_masks.insert("mouth_all", (full_mouth, mdec.iou_scores[m_best]));
     }
 
@@ -2602,8 +2969,10 @@ pub fn propose_parts_with_sam_with_template_stage(
         (landmarks.chin.y + eye_dist * 0.28).clamp(0.0, (h - 1) as f64),
     );
     let skin_palette = [skin_rgb, neck_skin_rgb];
-    let clothes_candidate_active =
-        hair_split && w.max(h) >= 200 && torso_seeds.clothes_count >= 120 && sam_masks.contains_key("clothes");
+    let clothes_candidate_active = hair_split
+        && w.max(h) >= 200
+        && torso_seeds.clothes_count >= 120
+        && sam_masks.contains_key("clothes");
     let mut clothes_mask = vec![0u8; n];
     let mut clothes_sam_hits = 0usize;
     let mut clothes_total_hits = 0usize;
@@ -2659,42 +3028,52 @@ pub fn propose_parts_with_sam_with_template_stage(
             let px_luma = 0.299 * pr + 0.587 * pg + 0.114 * pb;
             let px_chroma = pr.max(pg).max(pb) - pr.min(pg).min(pb);
             let (pu, pv) = hf.to_local(glam::DVec2::new(fx, fy));
-            let bang_match = in_hair
-                && px_luma > 76.0
-                && hair_p_d < 28.0
-                && hair_p_d + 8.0 < skin_d;
+            let bang_match =
+                in_hair && px_luma > 76.0 && hair_p_d < 28.0 && hair_p_d + 8.0 < skin_d;
             let bang_over_eye_r = bang_match && pv <= er_v - eye_ry * 0.82;
             let bang_over_eye_l = bang_match && pv <= el_v - eye_ry * 0.82;
             let bang_over_brow = bang_match && pv <= er_v.max(el_v);
 
-            let classify_eye_sam_part =
-                |du: f64, dv: f64, is_left: bool| -> &'static str {
-                    let iris_rn = (du / (eye_rx * 0.72).max(2.0))
-                        .hypot(dv / (eye_ry * 0.92).max(2.0));
-                    let is_upper_iris = iris_rn <= 0.98
-                        && dv >= -eye_ry * 0.72
-                        && (px_luma >= 205.0
-                            || (px_chroma >= 14.0 && px_luma >= 66.0));
-                    let is_lower_iris = iris_rn <= 0.88
-                        && dv <= eye_ry * 0.72
-                        && px_chroma >= 16.0
-                        && px_luma >= 66.0;
-                    if dv < -eye_ry * 0.48 && !is_upper_iris {
-                        if is_left { "eyeL_upper" } else { "eyeR_upper" }
-                    } else if dv > eye_ry * 0.60 && !is_lower_iris {
-                        if is_left { "eyeL_lower" } else { "eyeR_lower" }
-                    } else if iris_rn <= 1.0
-                        && !(px_luma >= 220.0 && px_chroma < 16.0 && du.abs() >= eye_rx * 0.48)
-                    {
-                        if is_left { "eyeL_iris" } else { "eyeR_iris" }
+            let classify_eye_sam_part = |du: f64, dv: f64, is_left: bool| -> &'static str {
+                let iris_rn = (du / (eye_rx * 0.72).max(2.0)).hypot(dv / (eye_ry * 0.92).max(2.0));
+                let is_upper_iris = iris_rn <= 0.98
+                    && dv >= -eye_ry * 0.72
+                    && (px_luma >= 205.0 || (px_chroma >= 14.0 && px_luma >= 66.0));
+                let is_lower_iris =
+                    iris_rn <= 0.88 && dv <= eye_ry * 0.72 && px_chroma >= 16.0 && px_luma >= 66.0;
+                if dv < -eye_ry * 0.48 && !is_upper_iris {
+                    if is_left {
+                        "eyeL_upper"
                     } else {
-                        if is_left { "eyeL_white" } else { "eyeR_white" }
+                        "eyeR_upper"
                     }
-                };
+                } else if dv > eye_ry * 0.60 && !is_lower_iris {
+                    if is_left {
+                        "eyeL_lower"
+                    } else {
+                        "eyeR_lower"
+                    }
+                } else if iris_rn <= 1.0
+                    && !(px_luma >= 220.0 && px_chroma < 16.0 && du.abs() >= eye_rx * 0.48)
+                {
+                    if is_left {
+                        "eyeL_iris"
+                    } else {
+                        "eyeR_iris"
+                    }
+                } else {
+                    if is_left {
+                        "eyeL_white"
+                    } else {
+                        "eyeR_white"
+                    }
+                }
+            };
 
             if !bang_over_eye_r && sam_masks.get("eyeR_all").is_some_and(|(m, _)| m[i] > 128) {
                 chosen = Some(classify_eye_sam_part(pu - er_u, pv - er_v, false));
-            } else if !bang_over_eye_l && sam_masks.get("eyeL_all").is_some_and(|(m, _)| m[i] > 128) {
+            } else if !bang_over_eye_l && sam_masks.get("eyeL_all").is_some_and(|(m, _)| m[i] > 128)
+            {
                 chosen = Some(classify_eye_sam_part(pu - el_u, pv - el_v, true));
             } else if !bang_over_brow && sam_masks.get("browR").is_some_and(|(m, _)| m[i] > 128) {
                 chosen = Some("browR");
@@ -2770,7 +3149,10 @@ pub fn propose_parts_with_sam_with_template_stage(
                                 && fy < landmarks.chin.y + hh * 0.90));
                     if is_skin_px {
                         chosen = Some("body");
-                    } else if in_clothes || clothes_opp_d <= hair_opp_d + 8.0 || fy > landmarks.chin.y + hh * 0.34 {
+                    } else if in_clothes
+                        || clothes_opp_d <= hair_opp_d + 8.0
+                        || fy > landmarks.chin.y + hh * 0.34
+                    {
                         chosen = Some("clothes");
                     } else {
                         chosen = Some("hair_back");
@@ -2815,7 +3197,11 @@ pub fn propose_parts_with_sam_with_template_stage(
                 } else if clothes_candidate_active
                     && (idx == id_index["hair_back"] || idx == id_index["body"])
                 {
-                    if hair_geo[i] || (hair_p_d < 38.0 && hair_opp_d + 6.0 < clothes_opp_d && hair_opp_d + 6.0 < skin_opp_d) {
+                    if hair_geo[i]
+                        || (hair_p_d < 38.0
+                            && hair_opp_d + 6.0 < clothes_opp_d
+                            && hair_opp_d + 6.0 < skin_opp_d)
+                    {
                         idx = id_index["hair_back"];
                     } else if fy > landmarks.chin.y + hh * 0.28
                         && (fx - torso_cx).abs() <= eye_dist * 2.80
@@ -2836,9 +3222,16 @@ pub fn propose_parts_with_sam_with_template_stage(
                         && (warm_skin && skin_opp_d < 24.0)
                     {
                         idx = id_index["neck"];
-                    } else if idx == id_index["body"] && fy > landmarks.chin.y + hh * 0.34 && !warm_skin {
+                    } else if idx == id_index["body"]
+                        && fy > landmarks.chin.y + hh * 0.34
+                        && !warm_skin
+                    {
                         route_to_clothes = true;
-                    } else if idx == id_index["body"] && (fx - torso_cx).abs() > eye_dist * 1.55 && hair_opp_d < 34.0 && hair_p_d < 46.0 {
+                    } else if idx == id_index["body"]
+                        && (fx - torso_cx).abs() > eye_dist * 1.55
+                        && hair_opp_d < 34.0
+                        && hair_p_d < 46.0
+                    {
                         idx = id_index["hair_back"];
                     }
                 }
@@ -2857,25 +3250,26 @@ pub fn propose_parts_with_sam_with_template_stage(
 
     let body_idx_slot = id_index["body"];
     let body_px_count = part_masks[body_idx_slot].iter().filter(|&&v| v > 8).count();
-    let clothes_extra = if clothes_candidate_active && body_px_count >= 24 && clothes_total_hits >= 64 {
-        Some(ClothesExtra {
-            mask: clothes_mask,
-            sam_hits: clothes_sam_hits,
-            total_hits: clothes_total_hits,
-            confidence: sam_masks
-                .get("clothes")
-                .map(|(_, c)| *c as f64)
-                .unwrap_or(0.0),
-        })
-    } else {
-        for (i, &v) in clothes_mask.iter().enumerate() {
-            if v > 0 {
-                part_masks[body_idx_slot][i] = part_masks[body_idx_slot][i].max(v);
-                total_hits[body_idx_slot] += 1;
+    let clothes_extra =
+        if clothes_candidate_active && body_px_count >= 24 && clothes_total_hits >= 64 {
+            Some(ClothesExtra {
+                mask: clothes_mask,
+                sam_hits: clothes_sam_hits,
+                total_hits: clothes_total_hits,
+                confidence: sam_masks
+                    .get("clothes")
+                    .map(|(_, c)| *c as f64)
+                    .unwrap_or(0.0),
+            })
+        } else {
+            for (i, &v) in clothes_mask.iter().enumerate() {
+                if v > 0 {
+                    part_masks[body_idx_slot][i] = part_masks[body_idx_slot][i].max(v);
+                    total_hits[body_idx_slot] += 1;
+                }
             }
-        }
-        None
-    };
+            None
+        };
 
     // 4 & 5. Optional parent collapsing + multi-layer hair split + template synthesis + diagnostics.
     finalize_part_proposal(
@@ -2924,7 +3318,8 @@ fn absorb_tiny_islands(part_ids: &[String], masks: &mut [Vec<u8>], w: usize, h: 
     let mut q = VecDeque::new();
     for p in 0..masks.len() {
         let id = part_ids[p].as_str();
-        let min_keep = if id.starts_with("eye") || id.starts_with("brow") || id.starts_with("mouth") {
+        let min_keep = if id.starts_with("eye") || id.starts_with("brow") || id.starts_with("mouth")
+        {
             12
         } else {
             120
@@ -3038,8 +3433,14 @@ fn finalize_part_proposal(
         let mut collapsed_prov = Vec::new();
         let mut collapsed_conf = Vec::new();
         let groups: &[(&str, &[&str])] = &[
-            ("eyeR_all", &["eyeR_white", "eyeR_iris", "eyeR_lower", "eyeR_upper"]),
-            ("eyeL_all", &["eyeL_white", "eyeL_iris", "eyeL_lower", "eyeL_upper"]),
+            (
+                "eyeR_all",
+                &["eyeR_white", "eyeR_iris", "eyeR_lower", "eyeR_upper"],
+            ),
+            (
+                "eyeL_all",
+                &["eyeL_white", "eyeL_iris", "eyeL_lower", "eyeL_upper"],
+            ),
             ("mouth_all", &["mouth_inner", "mouth_lower", "mouth_upper"]),
         ];
         let mut skip = std::collections::HashSet::new();
@@ -3061,11 +3462,13 @@ fn finalize_part_proposal(
             collapsed_ids.push(pid.to_string());
             collapsed_masks.push(merged);
             collapsed_conf.push(sam_masks.get(pid).map(|(_, s)| *s as f64).unwrap_or(0.0));
-            collapsed_prov.push(if hits_sum >= 12 && (hits_sum as f64 / tot_sum.max(1) as f64) >= 0.45 {
-                "model".into()
-            } else {
-                "geometry".into()
-            });
+            collapsed_prov.push(
+                if hits_sum >= 12 && (hits_sum as f64 / tot_sum.max(1) as f64) >= 0.45 {
+                    "model".into()
+                } else {
+                    "geometry".into()
+                },
+            );
         }
         for (idx, id) in final_ids.iter().enumerate() {
             if !skip.contains(id.as_str()) {
@@ -3085,8 +3488,12 @@ fn finalize_part_proposal(
         let empty = vec![0u8; n];
         let front_idx = final_ids.iter().position(|id| id == "hair_front");
         let back_idx = final_ids.iter().position(|id| id == "hair_back");
-        let front_ref = front_idx.map(|i| final_masks[i].as_slice()).unwrap_or(&empty);
-        let back_ref = back_idx.map(|i| final_masks[i].as_slice()).unwrap_or(&empty);
+        let front_ref = front_idx
+            .map(|i| final_masks[i].as_slice())
+            .unwrap_or(&empty);
+        let back_ref = back_idx
+            .map(|i| final_masks[i].as_slice())
+            .unwrap_or(&empty);
         let sam_hair_ref = sam_masks.get("hair_front").map(|(m, _)| m.as_slice());
 
         let mut face_union = vec![0u8; n];
@@ -3146,7 +3553,8 @@ fn finalize_part_proposal(
         };
 
         let extra_slot = usize::from(clothes_extra.is_some());
-        let mut reordered_ids = Vec::with_capacity(final_ids.len() + hair_layers.len() + extra_slot);
+        let mut reordered_ids =
+            Vec::with_capacity(final_ids.len() + hair_layers.len() + extra_slot);
         let mut reordered_masks =
             Vec::with_capacity(final_masks.len() + hair_layers.len() + extra_slot);
         let mut reordered_prov =
@@ -3260,7 +3668,10 @@ fn finalize_part_proposal(
         }
         final_ids = keep_idx.iter().map(|&i| final_ids[i].clone()).collect();
         final_masks = keep_idx.iter().map(|&i| final_masks[i].clone()).collect();
-        final_provenances = keep_idx.iter().map(|&i| final_provenances[i].clone()).collect();
+        final_provenances = keep_idx
+            .iter()
+            .map(|&i| final_provenances[i].clone())
+            .collect();
         final_confidences = keep_idx.iter().map(|&i| final_confidences[i]).collect();
         fill_masks = keep_idx.iter().map(|&i| fill_masks[i].clone()).collect();
         fill_kinds = keep_idx.iter().map(|&i| fill_kinds[i].clone()).collect();
@@ -3280,14 +3691,8 @@ fn finalize_part_proposal(
 
     let mut metas = Vec::with_capacity(final_ids.len());
     for (idx, id) in final_ids.iter().enumerate() {
-        let (pixel_count, mut diag) = diagnose_part_mask(
-            id,
-            &final_masks[idx],
-            rgba,
-            w,
-            h,
-            final_confidences[idx],
-        );
+        let (pixel_count, mut diag) =
+            diagnose_part_mask(id, &final_masks[idx], rgba, w, h, final_confidences[idx]);
         if lr_swapped && (id.starts_with("eyeR") || id.starts_with("eyeL")) {
             diag.push("lr_swapped".into());
         }

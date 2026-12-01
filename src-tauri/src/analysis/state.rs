@@ -78,9 +78,8 @@ impl AnalysisState {
 
     pub fn begin_job(&self, requested_id: Option<u64>) -> u64 {
         self.cancel_requested.store(false, Ordering::SeqCst);
-        let id = requested_id.unwrap_or_else(|| {
-            self.active_job_id.fetch_add(1, Ordering::SeqCst) + 1
-        });
+        let id =
+            requested_id.unwrap_or_else(|| self.active_job_id.fetch_add(1, Ordering::SeqCst) + 1);
         self.active_job_id.store(id, Ordering::SeqCst);
         id
     }

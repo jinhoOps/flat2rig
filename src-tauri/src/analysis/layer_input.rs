@@ -109,7 +109,8 @@ fn safe_relative_file(file: &str) -> bool {
     let p = Path::new(file);
     !file.is_empty()
         && p.is_relative()
-        && p.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+        && p.components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
 }
 
 /// Default compositing rank (bottom = 0). Mirrors the order the automatic proposal emits:
@@ -175,8 +176,8 @@ pub fn load_layer_dir(dir: &Path) -> Result<LayerSet, String> {
                 MANIFEST_FILES.join(" or ")
             )
         })?;
-    let raw = std::fs::read(dir.join(manifest_file))
-        .map_err(|e| format!("{manifest_file}: {e}"))?;
+    let raw =
+        std::fs::read(dir.join(manifest_file)).map_err(|e| format!("{manifest_file}: {e}"))?;
     let manifest: serde_json::Value =
         serde_json::from_slice(&raw).map_err(|e| format!("{manifest_file}: {e}"))?;
     let obj = manifest
@@ -220,14 +221,18 @@ pub fn load_layer_dir(dir: &Path) -> Result<LayerSet, String> {
             let mut seen = std::collections::HashSet::new();
             for id in &order {
                 if !file_of.contains_key(id) {
-                    return Err(format!("{manifest_file}: 'order' lists '{id}' which has no file in 'parts'"));
+                    return Err(format!(
+                        "{manifest_file}: 'order' lists '{id}' which has no file in 'parts'"
+                    ));
                 }
                 if !seen.insert(id.as_str()) {
                     return Err(format!("{manifest_file}: 'order' lists '{id}' twice"));
                 }
             }
             if let Some(missing) = ids_sorted.iter().find(|id| !seen.contains(id.as_str())) {
-                return Err(format!("{manifest_file}: 'order' does not list part '{missing}'"));
+                return Err(format!(
+                    "{manifest_file}: 'order' does not list part '{missing}'"
+                ));
             }
             (order, true)
         }
@@ -273,7 +278,12 @@ pub fn composite_layers(set: &LayerSet) -> Vec<u8> {
     let n = set.width * set.height;
     let mut out = vec![0u8; n * 4];
     for layer in &set.rgba {
-        for (d, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(layer.as_chunks::<4>().0) {
+        for (d, s) in out
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(layer.as_chunks::<4>().0)
+        {
             if s[3] > 0 {
                 blend_straight_pixel(d, *s);
             }
@@ -363,7 +373,12 @@ pub fn proposal_from_layers(
     let mut metas = Vec::with_capacity(set.ids.len());
     let mut parts = Vec::with_capacity(set.ids.len());
     for (p, id) in set.ids.iter().enumerate() {
-        let layer_px = set.rgba[p].as_chunks::<4>().0.iter().filter(|px| px[3] > 0).count();
+        let layer_px = set.rgba[p]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[3] > 0)
+            .count();
         let visible_px = masks[p].iter().filter(|&&a| a > 0).count();
         let fill_px = fills[p].iter().filter(|&&a| a > 0).count();
         textures.push(Some(encode_png_data_url(&set.rgba[p], w, h)?));
@@ -403,7 +418,11 @@ pub fn proposal_from_layers(
         dir: set.dir.to_string_lossy().into_owned(),
         manifest: set.manifest_file.clone(),
         order: set.ids.clone(),
-        order_source: if set.order_from_manifest { "manifest" } else { "default" },
+        order_source: if set.order_from_manifest {
+            "manifest"
+        } else {
+            "default"
+        },
         missing_default_parts,
         mask_sum,
         parts,
@@ -485,16 +504,32 @@ mod tests {
         let set = set_of(n, 1, vec![("face", layer.clone())]);
         let comp = composite_layers(&set);
         let (prop, _) = proposal_from_layers(&set, &comp).unwrap();
-        let b64 = prop.textures[0].as_deref().unwrap().strip_prefix("data:image/png;base64,").unwrap();
-        let img = image::load_from_memory(&STANDARD.decode(b64).unwrap()).unwrap().into_rgba8();
+        let b64 = prop.textures[0]
+            .as_deref()
+            .unwrap()
+            .strip_prefix("data:image/png;base64,")
+            .unwrap();
+        let img = image::load_from_memory(&STANDARD.decode(b64).unwrap())
+            .unwrap()
+            .into_rgba8();
         assert_eq!(img.into_raw(), layer);
     }
 
     #[test]
     fn default_order_follows_flat2rig_stack() {
         let ids: Vec<String> = [
-            "hair_front", "mouth_upper", "face", "hair_side_L", "eyeR_iris", "hair_back", "eyeR_white",
-            "neck", "clothes", "hair_side_R", "browL", "acc_ribbon",
+            "hair_front",
+            "mouth_upper",
+            "face",
+            "hair_side_L",
+            "eyeR_iris",
+            "hair_back",
+            "eyeR_white",
+            "neck",
+            "clothes",
+            "hair_side_R",
+            "browL",
+            "acc_ribbon",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -504,8 +539,18 @@ mod tests {
         assert_eq!(
             default_layer_order(&sorted),
             [
-                "hair_back", "neck", "clothes", "face", "eyeR_white", "eyeR_iris", "browL", "mouth_upper",
-                "acc_ribbon", "hair_side_L", "hair_side_R", "hair_front",
+                "hair_back",
+                "neck",
+                "clothes",
+                "face",
+                "eyeR_white",
+                "eyeR_iris",
+                "browL",
+                "mouth_upper",
+                "acc_ribbon",
+                "hair_side_L",
+                "hair_side_R",
+                "hair_front",
             ]
         );
     }
@@ -517,7 +562,11 @@ mod tests {
         px(255).save(dir.path().join("face.png")).unwrap();
         px(200).save(dir.path().join("hair.png")).unwrap();
         let write = |v: serde_json::Value| {
-            std::fs::write(dir.path().join("layers.json"), serde_json::to_vec(&v).unwrap()).unwrap()
+            std::fs::write(
+                dir.path().join("layers.json"),
+                serde_json::to_vec(&v).unwrap(),
+            )
+            .unwrap()
         };
         write(serde_json::json!({
             "width": 2, "height": 2,
@@ -527,7 +576,10 @@ mod tests {
         let set = load_layer_dir(dir.path()).unwrap();
         assert_eq!(set.ids, ["face", "hair_front"]);
         assert!(!set.order_from_manifest);
-        assert_eq!(set.extra.get("excluded"), Some(&serde_json::json!(["nose"])));
+        assert_eq!(
+            set.extra.get("excluded"),
+            Some(&serde_json::json!(["nose"]))
+        );
 
         write(serde_json::json!({
             "width": 2, "height": 2,
@@ -561,7 +613,11 @@ mod tests {
         let cases = fixture["cases"].as_array().unwrap();
         assert!(cases.len() >= 3);
         let bytes = |v: &serde_json::Value| -> Vec<u8> {
-            v.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u8).collect()
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_u64().unwrap() as u8)
+                .collect()
         };
         for case in cases {
             let name = case["name"].as_str().unwrap();
@@ -573,7 +629,14 @@ mod tests {
                 .iter()
                 .map(|l| (l["id"].as_str().unwrap().to_string(), bytes(&l["rgba"])))
                 .collect();
-            let set = set_of(w, h, layers.iter().map(|(id, px)| (id.as_str(), px.clone())).collect());
+            let set = set_of(
+                w,
+                h,
+                layers
+                    .iter()
+                    .map(|(id, px)| (id.as_str(), px.clone()))
+                    .collect(),
+            );
             let (masks, fills) = split_visible_fill(&set);
             let composite = composite_layers(&set);
             let exp = &case["expected"];
@@ -583,10 +646,25 @@ mod tests {
             }
             assert_eq!(composite, bytes(&exp["composite"]), "{name}: composite");
             let check = mask_sum_check(&masks, &composite);
-            assert_eq!(check.max_abs_diff as u64, exp["maskSum"]["maxAbsDiff"].as_u64().unwrap(), "{name}");
-            assert_eq!(check.shared_visible_px as u64, exp["maskSum"]["sharedVisiblePx"].as_u64().unwrap(), "{name}");
-            assert_eq!(check.foreground_px as u64, exp["maskSum"]["foregroundPx"].as_u64().unwrap(), "{name}");
-            assert!(check.matches, "{name}: visible masks must sum to the composite alpha");
+            assert_eq!(
+                check.max_abs_diff as u64,
+                exp["maskSum"]["maxAbsDiff"].as_u64().unwrap(),
+                "{name}"
+            );
+            assert_eq!(
+                check.shared_visible_px as u64,
+                exp["maskSum"]["sharedVisiblePx"].as_u64().unwrap(),
+                "{name}"
+            );
+            assert_eq!(
+                check.foreground_px as u64,
+                exp["maskSum"]["foregroundPx"].as_u64().unwrap(),
+                "{name}"
+            );
+            assert!(
+                check.matches,
+                "{name}: visible masks must sum to the composite alpha"
+            );
         }
     }
 }

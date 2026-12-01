@@ -264,9 +264,8 @@ pub fn refine_part_with_prompts(
     let image_hash = hash_rgba_bytes(rgba, w, h);
     let (fg, _, _) = resolve_foreground_alpha(state, rgba, w, h, tolerance, None)?;
 
-    let is_face_detail = part_id.starts_with("eye")
-        || part_id.starts_with("brow")
-        || part_id.starts_with("mouth");
+    let is_face_detail =
+        part_id.starts_with("eye") || part_id.starts_with("brow") || part_id.starts_with("mouth");
     let rect = compute_face_crop_rect(landmarks, w, h);
     let all_in_crop = is_face_detail && prompts.iter().all(|p| rect.contains_point(p.x, p.y));
 
@@ -530,7 +529,8 @@ mod tests {
             y: 25.0,
             label: 1,
         }];
-        let chosen = select_best_prompt_candidate("eyeL_upper", &candidates, &prompts, &fg, w, h, 2);
+        let chosen =
+            select_best_prompt_candidate("eyeL_upper", &candidates, &prompts, &fg, w, h, 2);
         assert_eq!(chosen, 1);
     }
 }

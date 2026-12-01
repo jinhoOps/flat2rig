@@ -229,9 +229,15 @@ pub fn detect_faces(
         return Err(format!("Expected 3 YOLOv3 outputs, got {}", outputs.len()));
     }
 
-    let (s0, d0) = outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-    let (s1, d1) = outputs[1].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-    let (s2, d2) = outputs[2].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+    let (s0, d0) = outputs[0]
+        .try_extract_tensor::<f32>()
+        .map_err(|e| e.to_string())?;
+    let (s1, d1) = outputs[1]
+        .try_extract_tensor::<f32>()
+        .map_err(|e| e.to_string())?;
+    let (s2, d2) = outputs[2]
+        .try_extract_tensor::<f32>()
+        .map_err(|e| e.to_string())?;
     let maps = [(s0.as_ref(), d0), (s1.as_ref(), d1), (s2.as_ref(), d2)];
 
     let (candidates, best_raw_score) = decode_yolo_maps(&maps, spec, score_threshold)?;

@@ -200,14 +200,20 @@ where
 
 /// Criterion 6: extract aggregated fidelity metrics from `stats["fidelity"]` JSON when present.
 pub fn extract_fidelity_check(fidelity_json: Option<&serde_json::Value>) -> T12FidelityCheck {
-    let agg_parts = |parts: Option<&Vec<serde_json::Value>>, prefer_band: bool| -> (Option<f64>, Option<f64>, Option<usize>) {
+    let agg_parts = |parts: Option<&Vec<serde_json::Value>>,
+                     prefer_band: bool|
+     -> (Option<f64>, Option<f64>, Option<usize>) {
         let Some(parts) = parts else {
             return (None, None, None);
         };
         let mut selected: Vec<&serde_json::Value> = if prefer_band {
             parts
                 .iter()
-                .filter(|p| !p.get("wholeLayerHeldOut").and_then(|v| v.as_bool()).unwrap_or(false))
+                .filter(|p| {
+                    !p.get("wholeLayerHeldOut")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false)
+                })
                 .collect()
         } else {
             parts.iter().collect()
@@ -244,8 +250,16 @@ pub fn extract_fidelity_check(fidelity_json: Option<&serde_json::Value>) -> T12F
         }
 
         (
-            if total_samples > 0.0 { Some(sum_de / total_samples) } else { None },
-            if p95_samples > 0.0 { Some(sum_p95 / p95_samples) } else { None },
+            if total_samples > 0.0 {
+                Some(sum_de / total_samples)
+            } else {
+                None
+            },
+            if p95_samples > 0.0 {
+                Some(sum_p95 / p95_samples)
+            } else {
+                None
+            },
             if saw_breaks { Some(line_breaks) } else { None },
         )
     };
@@ -265,9 +279,8 @@ pub fn extract_fidelity_check(fidelity_json: Option<&serde_json::Value>) -> T12F
         .and_then(|f| f.get("layerBand"))
         .and_then(|lb| lb.get("deltaEMean"))
         .and_then(|v| v.as_f64());
-    let available = truth_mean_de00.is_some()
-        || holdout_mean_de00.is_some()
-        || layer_band_mean_de00.is_some();
+    let available =
+        truth_mean_de00.is_some() || holdout_mean_de00.is_some() || layer_band_mean_de00.is_some();
 
     T12FidelityCheck {
         available,

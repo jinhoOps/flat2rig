@@ -961,7 +961,8 @@ pub fn compute_hair_geodesic(
                             }
                             let ni = ny as usize * gw + nx as usize;
                             if part_islands.grid_labels[ni] == lbl && raw_dist[ni] >= 0.0 {
-                                best_d = best_d.min(raw_dist[ni] + std::f32::consts::SQRT_2 * step as f32);
+                                best_d = best_d
+                                    .min(raw_dist[ni] + std::f32::consts::SQRT_2 * step as f32);
                             }
                         }
                     }
@@ -1096,7 +1097,9 @@ mod tests {
         }
         let ids = vec!["hair_back".to_string(), "clothes".to_string()];
         let vis = vec![
-            (0..n).map(|i| if clothes[i] > 0 { 0 } else { hair_back[i] }).collect(),
+            (0..n)
+                .map(|i| if clothes[i] > 0 { 0 } else { hair_back[i] })
+                .collect(),
             clothes.clone(),
         ];
         let eff = vec![hair_back, clothes];

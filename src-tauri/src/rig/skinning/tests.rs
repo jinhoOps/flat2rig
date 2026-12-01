@@ -240,7 +240,10 @@ fn solve_rig_skinning_glues_seams_protects_bangs_retains_tips_and_has_zero_inver
         ..Pose::default()
     };
     let p_auto = deform_mesh_vertex(&meshes[0], v_test, "hair_back", &lm, &pose, None);
-    let plain = Mesh { skin_weights: None, ..meshes[0].clone() };
+    let plain = Mesh {
+        skin_weights: None,
+        ..meshes[0].clone()
+    };
     let p_off = deform_mesh_vertex(&plain, v_test, "hair_back", &lm, &pose, None);
     let p_ana =
         crate::core::deform_with_shapes(meshes[0].vertices[v_test], "hair_back", &lm, &pose, None);

@@ -41,7 +41,9 @@ pub struct UpdateCheckResult {
 #[serde(tag = "event", content = "data")]
 pub enum UpdateDownloadEvent {
     #[serde(rename_all = "camelCase")]
-    Started { content_length: Option<u64> },
+    Started {
+        content_length: Option<u64>,
+    },
     #[serde(rename_all = "camelCase")]
     Progress {
         downloaded: u64,
@@ -53,7 +55,10 @@ pub enum UpdateDownloadEvent {
 /// Parses semantic versions tolerating a leading `v`/`V` prefix.
 pub fn parse_semver_tag(raw: &str) -> Option<Version> {
     let trimmed = raw.trim();
-    let no_v = trimmed.strip_prefix('v').or_else(|| trimmed.strip_prefix('V')).unwrap_or(trimmed);
+    let no_v = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
     Version::parse(no_v).ok()
 }
 
@@ -178,9 +183,8 @@ pub async fn check_app_update(
                             .html_url
                             .unwrap_or_else(|| GITHUB_RELEASES_PAGE.to_string());
                         if is_newer_version(&current_version, &tag) {
-                            let clean_latest = parse_semver_tag(&tag)
-                                .map(|v| v.to_string())
-                                .unwrap_or(tag);
+                            let clean_latest =
+                                parse_semver_tag(&tag).map(|v| v.to_string()).unwrap_or(tag);
                             return Ok(UpdateCheckResult {
                                 status: "unsigned-release".into(),
                                 current_version,

@@ -155,7 +155,10 @@ pub fn parse_pose_envelope(json: &str) -> Result<PoseEnvelope, String> {
 pub fn hidden_area_envelope(modes: RigModes) -> Vec<EnvelopePose> {
     let env = &pose_envelope().poses;
     if modes.base_envelope {
-        env.iter().filter(|p| p.group != "eyeSeal").cloned().collect()
+        env.iter()
+            .filter(|p| p.group != "eyeSeal")
+            .cloned()
+            .collect()
     } else {
         env.clone()
     }
@@ -204,7 +207,8 @@ pub struct SeamCoupling {
 
 fn coupling_kind(upper: PartRole, lower: PartRole) -> Option<SeamCouplingKind> {
     use PartRole as R;
-    let is_hair = |r: PartRole| matches!(r, R::HairFront | R::HairSideL | R::HairSideR | R::HairBack);
+    let is_hair =
+        |r: PartRole| matches!(r, R::HairFront | R::HairSideL | R::HairSideR | R::HairBack);
     match (upper, lower) {
         (R::Face, R::Neck) | (R::Neck, R::Face) => Some(SeamCouplingKind::NeckHead),
         (R::Clothes | R::Body, R::Neck) | (R::Neck, R::Clothes | R::Body) => {
@@ -257,7 +261,10 @@ pub fn annotate_seam_couplings(graph: &mut SeamGraph, lm: &Landmarks) {
             if pts.is_empty() {
                 0.0
             } else {
-                pts.iter().map(|&p| side_weight(kind, p, id, lm)).sum::<f64>() / pts.len() as f64
+                pts.iter()
+                    .map(|&p| side_weight(kind, p, id, lm))
+                    .sum::<f64>()
+                    / pts.len() as f64
             }
         };
         let falloff_px = match kind {
@@ -765,7 +772,10 @@ pub fn hidden_area_seam_requirements(
         &eye_graph,
         visible_masks,
         fg_alpha,
-        &lm.with_modes(RigModes { legacy_eye: true, ..lm.modes }),
+        &lm.with_modes(RigModes {
+            legacy_eye: true,
+            ..lm.modes
+        }),
         w,
         h,
         poses,
@@ -808,13 +818,25 @@ fn coupled_hidden_area_requirements(
     max_samples_per_seam: usize,
 ) -> Vec<SeamRequirement> {
     let run = |lm: &Landmarks| {
-        seam_requirements(graph, visible_masks, fg_alpha, lm, w, h, poses, max_samples_per_seam)
+        seam_requirements(
+            graph,
+            visible_masks,
+            fg_alpha,
+            lm,
+            w,
+            h,
+            poses,
+            max_samples_per_seam,
+        )
     };
     let coupled = run(lm);
     if !lm.modes.seam_coupling {
         return coupled;
     }
-    let uncoupled = run(&lm.with_modes(RigModes { seam_coupling: false, ..lm.modes }));
+    let uncoupled = run(&lm.with_modes(RigModes {
+        seam_coupling: false,
+        ..lm.modes
+    }));
     coupled
         .into_iter()
         .zip(uncoupled)
@@ -1034,7 +1056,10 @@ struct PartTriGrid<'a> {
 impl<'a> PartTriGrid<'a> {
     fn build(mesh: &'a Mesh) -> Option<Self> {
         let sw = mesh.skin_weights.as_deref()?;
-        if mesh.vertices.is_empty() || mesh.triangles.is_empty() || sw.len() != mesh.vertices.len() * 6 {
+        if mesh.vertices.is_empty()
+            || mesh.triangles.is_empty()
+            || sw.len() != mesh.vertices.len() * 6
+        {
             return None;
         }
         let cell_px = 24.0;
@@ -1053,7 +1078,11 @@ impl<'a> PartTriGrid<'a> {
         let bbox = [min_x - pad, min_y - pad, max_x + pad, max_y + pad];
         let mut buckets: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
         for (ti, t) in mesh.triangles.as_chunks::<3>().0.iter().enumerate() {
-            let (a, b, c) = (mesh.vertices[t[0]], mesh.vertices[t[1]], mesh.vertices[t[2]]);
+            let (a, b, c) = (
+                mesh.vertices[t[0]],
+                mesh.vertices[t[1]],
+                mesh.vertices[t[2]],
+            );
             let tx0 = (a.x.min(b.x).min(c.x) * inv).floor() as i32;
             let ty0 = (a.y.min(b.y).min(c.y) * inv).floor() as i32;
             let tx1 = (a.x.max(b.x).max(c.x) * inv).floor() as i32;
@@ -1925,7 +1954,12 @@ mod tests {
             (
                 "hair_front",
                 "face",
-                vec![(512.0, 120.5), (452.0, 168.5), (512.0, 182.5), (574.0, 200.5)],
+                vec![
+                    (512.0, 120.5),
+                    (452.0, 168.5),
+                    (512.0, 182.5),
+                    (574.0, 200.5),
+                ],
             ),
             (
                 "hair_side_L_2",
@@ -2020,7 +2054,15 @@ mod tests {
         // The mode reproduces the uncoupled field through the public `deform`.
         let p = Point { x: 512.0, y: 562.5 };
         let pose = &env.iter().find(|e| e.pose.angle_z != 0.0).unwrap().pose;
-        let off = deform(p, "neck", &lm.with_modes(RigModes { seam_coupling: false, ..lm.modes }), pose);
+        let off = deform(
+            p,
+            "neck",
+            &lm.with_modes(RigModes {
+                seam_coupling: false,
+                ..lm.modes
+            }),
+            pose,
+        );
         let raw = deform_uncoupled(p, "neck", &lm, pose);
         assert_eq!((off.x, off.y), (raw.x, raw.y));
     }
@@ -2068,7 +2110,11 @@ mod tests {
         assert!(cn.lower_weight > 0.2, "{cn:?}");
         let hf = graph.find("hair_front", "face").unwrap().coupling.unwrap();
         assert_eq!(hf.kind, SeamCouplingKind::HairRoot);
-        let ch_no_frame = graph.find("clothes", "hair_back").unwrap().coupling.unwrap();
+        let ch_no_frame = graph
+            .find("clothes", "hair_back")
+            .unwrap()
+            .coupling
+            .unwrap();
         assert_eq!(ch_no_frame.kind, SeamCouplingKind::HairBody);
         assert_eq!(ch_no_frame.upper_weight, 0.0);
         assert_eq!(ch_no_frame.lower_weight, 0.0);
@@ -2077,7 +2123,11 @@ mod tests {
 
         let lm_with_torso = lm.with_torso_frame(&ids, &masks, w, h);
         annotate_seam_couplings(&mut graph, &lm_with_torso);
-        let ch = graph.find("clothes", "hair_back").unwrap().coupling.unwrap();
+        let ch = graph
+            .find("clothes", "hair_back")
+            .unwrap()
+            .coupling
+            .unwrap();
         assert_eq!(ch.kind, SeamCouplingKind::HairBody);
         assert_eq!(ch.upper_weight, 0.0);
         assert!(ch.lower_weight > 0.5, "{ch:?}");
@@ -2173,7 +2223,11 @@ mod tests {
             assert_eq!(a["upper"], b["upper"]);
             assert_eq!(a["lower"], b["lower"]);
             let what = format!("{} / {}", a["upper"], a["lower"]);
-            close(&a["maxRelativeDisplacementPx"], &b["maxRelativeDisplacementPx"], &what);
+            close(
+                &a["maxRelativeDisplacementPx"],
+                &b["maxRelativeDisplacementPx"],
+                &what,
+            );
             close(
                 &a["uncoupledMaxRelativeDisplacementPx"],
                 &b["uncoupledMaxRelativeDisplacementPx"],
@@ -2183,7 +2237,11 @@ mod tests {
         let ff = fixture["farPoints"].as_array().unwrap();
         assert_eq!(ff.len(), far.len());
         for (a, b) in ff.iter().zip(&far) {
-            close(&a["maxDisplacementPx"], &b["maxDisplacementPx"], a["name"].as_str().unwrap());
+            close(
+                &a["maxDisplacementPx"],
+                &b["maxDisplacementPx"],
+                a["name"].as_str().unwrap(),
+            );
         }
         let fw = fixture["couplingWeights"].as_array().unwrap();
         assert_eq!(fw.len(), weights.len());
@@ -2220,9 +2278,7 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 // Torso/sweater with shoulder slope + neck cutout.
-                if (y >= 152 && (56..=208).contains(&x))
-                    || (y >= 146 && (122..=156).contains(&x))
-                {
+                if (y >= 152 && (56..=208).contains(&x)) || (y >= 146 && (122..=156).contains(&x)) {
                     clothes[y * w + x] = 255;
                 }
                 // Bare right shoulder labeled `hands` (like See-through Sutteang).
@@ -2240,16 +2296,16 @@ mod tests {
         assert!(frame.len() >= 10, "frame len {}", frame.len());
 
         let points: Vec<(&str, (f64, f64))> = vec![
-            ("hair_front", (130.0, 68.0)),      // forehead bangs (above mouth -> hair_body == 0)
-            ("hair_front", (136.0, 108.0)),     // bangs near nose (above mouth -> hair_body == 0)
-            ("hair_front", (68.0, 162.0)),      // long lock over `hands` bare shoulder
-            ("hair_front", (184.0, 185.0)),     // long lock over sweater
-            ("hair_side_L", (174.0, 134.0)),    // cheek-side transition zone
-            ("hair_side_L_2", (180.0, 175.0)),  // dynamic extra side hair on torso
-            ("hair_side_R", (96.0, 165.0)),     // right side lock on torso
-            ("hair_back", (138.0, 152.0)),      // behind neck column (neck_share > 0)
-            ("hair_back", (195.0, 180.0)),      // outer back hair (neck_share == 0)
-            ("hair_back_2", (72.0, 190.0)),     // dynamic extra back hair
+            ("hair_front", (130.0, 68.0)), // forehead bangs (above mouth -> hair_body == 0)
+            ("hair_front", (136.0, 108.0)), // bangs near nose (above mouth -> hair_body == 0)
+            ("hair_front", (68.0, 162.0)), // long lock over `hands` bare shoulder
+            ("hair_front", (184.0, 185.0)), // long lock over sweater
+            ("hair_side_L", (174.0, 134.0)), // cheek-side transition zone
+            ("hair_side_L_2", (180.0, 175.0)), // dynamic extra side hair on torso
+            ("hair_side_R", (96.0, 165.0)), // right side lock on torso
+            ("hair_back", (138.0, 152.0)), // behind neck column (neck_share > 0)
+            ("hair_back", (195.0, 180.0)), // outer back hair (neck_share == 0)
+            ("hair_back_2", (72.0, 190.0)), // dynamic extra back hair
         ];
 
         // Invariant 1: bangs above mouth have hair_body == 0 and identical position with/without frame.
@@ -2272,7 +2328,10 @@ mod tests {
         for &(id, (x, y)) in &points[..2] {
             let p = Point { x, y };
             let wts = crate::core::seam_coupling_weights(p, id, &lm);
-            assert_eq!(wts.hair_body, 0.0, "bangs {id} ({x},{y}) must have hair_body == 0");
+            assert_eq!(
+                wts.hair_body, 0.0,
+                "bangs {id} ({x},{y}) must have hair_body == 0"
+            );
             for ep in &selected {
                 let a = deform(p, id, &base_lm, &ep.pose);
                 let b = deform(p, id, &lm, &ep.pose);
@@ -2290,7 +2349,10 @@ mod tests {
             let b1 = deform(p, id, &lm, p_h_pos);
             let b2 = deform(p, id, &lm, p_h_neg);
             let err = ((a1.x - a2.x) - (b1.x - b2.x)).hypot((a1.y - a2.y) - (b1.y - b2.y));
-            assert!(err < 1e-9, "sway amplitude changed for {id} ({x},{y}): {err}");
+            assert!(
+                err < 1e-9,
+                "sway amplitude changed for {id} ({x},{y}): {err}"
+            );
         }
 
         let weights_json: Vec<serde_json::Value> = points
@@ -2331,9 +2393,10 @@ mod tests {
         if std::env::var("FLAT2RIG_BLESS").is_ok() {
             std::fs::write(&path, serde_json::to_string_pretty(&doc).unwrap() + "\n").unwrap();
         }
-        let fixture: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).expect("hair-body parity fixture present"))
-                .unwrap();
+        let fixture: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&path).expect("hair-body parity fixture present"),
+        )
+        .unwrap();
         let close = |a: &serde_json::Value, b: &serde_json::Value, what: &str| {
             let (x, y) = (a.as_f64().unwrap(), b.as_f64().unwrap());
             assert!((x - y).abs() < 1e-9, "{what}: fixture {x} vs rust {y}");
@@ -2341,8 +2404,16 @@ mod tests {
         let ff = fixture["torsoFrame"].as_array().unwrap();
         assert_eq!(ff.len(), frame.len());
         for (i, (a, b)) in ff.iter().zip(frame).enumerate() {
-            close(&a["u"], &serde_json::json!(b.u), &format!("torsoFrame[{i}].u"));
-            close(&a["top"], &serde_json::json!(b.top), &format!("torsoFrame[{i}].top"));
+            close(
+                &a["u"],
+                &serde_json::json!(b.u),
+                &format!("torsoFrame[{i}].u"),
+            );
+            close(
+                &a["top"],
+                &serde_json::json!(b.top),
+                &format!("torsoFrame[{i}].top"),
+            );
         }
         let fw = fixture["weights"].as_array().unwrap();
         assert_eq!(fw.len(), weights_json.len());
@@ -2394,10 +2465,14 @@ mod tests {
             body_angle_x: -10.0,
             ..Pose::default()
         };
-        let center = Point { x: 500.0, y: 2000.0 / 3.0 };
+        let center = Point {
+            x: 500.0,
+            y: 2000.0 / 3.0,
+        };
         let got = field.deform(center, "hair_back", &pose);
         let bases = crate::core::eval_skin_bases(center, &lm, &pose);
-        let expected = crate::core::blend_skin_bases(&bases, &[2.0 / 3.0, 0.0, 1.0 / 3.0, 0.0, 0.0, 0.0]);
+        let expected =
+            crate::core::blend_skin_bases(&bases, &[2.0 / 3.0, 0.0, 1.0 / 3.0, 0.0, 0.0, 0.0]);
         assert!((got.x - expected.x).abs() < 1e-4 && (got.y - expected.y).abs() < 1e-4);
     }
 }

@@ -70,7 +70,9 @@ fn clean_u2net_foreground(raw: Vec<u8>, w: usize, h: usize) -> Vec<u8> {
             } else if v >= 164 {
                 255
             } else {
-                (((v as f32 - 28.0) / 136.0) * 255.0).round().clamp(0.0, 255.0) as u8
+                (((v as f32 - 28.0) / 136.0) * 255.0)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
             }
         })
         .collect();
@@ -193,5 +195,9 @@ pub(crate) fn resolve_foreground_alpha(
             return Ok((a.clone(), Some(a), Some(hash)));
         }
     }
-    Ok((core::foreground(rgba, w, h, tolerance.clamp(0.0, 180.0)), None, None))
+    Ok((
+        core::foreground(rgba, w, h, tolerance.clamp(0.0, 180.0)),
+        None,
+        None,
+    ))
 }

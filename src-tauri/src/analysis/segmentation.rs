@@ -128,20 +128,15 @@ pub fn decode_sam_prompts(
     let num_pts = labels.len();
     let emb_tensor = Tensor::from_array(([1usize, 256, 64, 64], cache.embeddings.clone()))
         .map_err(|e| e.to_string())?;
-    let pts_tensor = Tensor::from_array(([1usize, num_pts, 2], coords))
+    let pts_tensor =
+        Tensor::from_array(([1usize, num_pts, 2], coords)).map_err(|e| e.to_string())?;
+    let lbls_tensor = Tensor::from_array(([1usize, num_pts], labels)).map_err(|e| e.to_string())?;
+    let mask_input = Tensor::from_array(([1usize, 1, 256, 256], vec![0f32; 256 * 256]))
         .map_err(|e| e.to_string())?;
-    let lbls_tensor =
-        Tensor::from_array(([1usize, num_pts], labels)).map_err(|e| e.to_string())?;
-    let mask_input =
-        Tensor::from_array(([1usize, 1, 256, 256], vec![0f32; 256 * 256]))
+    let has_mask = Tensor::from_array(([1usize], vec![0f32])).map_err(|e| e.to_string())?;
+    let orig_im_size =
+        Tensor::from_array(([2usize], vec![cache.orig_h as f32, cache.orig_w as f32]))
             .map_err(|e| e.to_string())?;
-    let has_mask =
-        Tensor::from_array(([1usize], vec![0f32])).map_err(|e| e.to_string())?;
-    let orig_im_size = Tensor::from_array((
-        [2usize],
-        vec![cache.orig_h as f32, cache.orig_w as f32],
-    ))
-    .map_err(|e| e.to_string())?;
 
     let mut session = session_arc
         .lock()
@@ -175,13 +170,18 @@ pub fn decode_sam_prompts(
         || m_vals.iter().any(|v| !v.is_finite())
         || iou_vals.iter().any(|v| !v.is_finite())
     {
-        return Err(format!("Unexpected MobileSAM decoder shapes {m_shape:?} / {iou_shape:?}"));
+        return Err(format!(
+            "Unexpected MobileSAM decoder shapes {m_shape:?} / {iou_shape:?}"
+        ));
     }
 
     let mut masks = Vec::with_capacity(4);
     for slot in 0..4 {
         let slice = &m_vals[slot * expected_area..(slot + 1) * expected_area];
-        let bin: Vec<u8> = slice.iter().map(|&v| if v > 0.0 { 255 } else { 0 }).collect();
+        let bin: Vec<u8> = slice
+            .iter()
+            .map(|&v| if v > 0.0 { 255 } else { 0 })
+            .collect();
         masks.push(bin);
     }
 

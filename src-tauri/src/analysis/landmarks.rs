@@ -280,9 +280,7 @@ pub fn decode_hrnet_heatmaps(
             let dxx = at(px + 1, py) - 2.0 * at(px, py) + at(px - 1, py);
             let dyy = at(px, py + 1) - 2.0 * at(px, py) + at(px, py - 1);
             let dxy = 0.25
-                * (at(px + 1, py + 1)
-                    - at(px + 1, py - 1)
-                    - at(px - 1, py + 1)
+                * (at(px + 1, py + 1) - at(px + 1, py - 1) - at(px - 1, py + 1)
                     + at(px - 1, py - 1));
             let det = dxx * dyy - dxy * dxy;
             if det.abs() > 1e-12 {
@@ -381,7 +379,9 @@ pub fn rig_landmarks_from_28(
     let est_x = (brow_mid.x + up_x * 0.72).clamp(0.0, (img_w.saturating_sub(1)) as f64);
     let geom_y = eye_mid_y + up_y * 0.95;
     let box_top_y = face_bbox[1] - face_h * 0.12;
-    let est_y = geom_y.min(box_top_y).clamp(0.0, (img_h.saturating_sub(1)) as f64);
+    let est_y = geom_y
+        .min(box_top_y)
+        .clamp(0.0, (img_h.saturating_sub(1)) as f64);
 
     let rig = Landmarks {
         eye_l,
@@ -427,7 +427,14 @@ pub fn detect_landmarks(
     let (shape, values) = outputs[0]
         .try_extract_tensor::<f32>()
         .map_err(|e| e.to_string())?;
-    if shape.as_ref() != [2, NUM_KEYPOINTS as i64, HEATMAP_SIZE as i64, HEATMAP_SIZE as i64] {
+    if shape.as_ref()
+        != [
+            2,
+            NUM_KEYPOINTS as i64,
+            HEATMAP_SIZE as i64,
+            HEATMAP_SIZE as i64,
+        ]
+    {
         return Err(format!("Unexpected HRNet output shape: {shape:?}"));
     }
 

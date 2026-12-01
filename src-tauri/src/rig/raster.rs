@@ -49,7 +49,9 @@ impl Texture {
     pub fn from_straight_rgba8(w: usize, h: usize, rgba: &[u8]) -> Self {
         assert_eq!(rgba.len(), w * h * 4, "texture size mismatch");
         let texels = rgba
-            .as_chunks::<4>().0.iter()
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| {
                 let a = p[3] as u32;
                 let pm = |c: u8| ((c as u32 * a + 127) / 255) as f32 / 255.0;
@@ -107,7 +109,11 @@ pub struct Canvas {
 
 impl Canvas {
     pub fn new(w: usize, h: usize) -> Self {
-        Self { w, h, px: vec![[0.0; 4]; w * h] }
+        Self {
+            w,
+            h,
+            px: vec![[0.0; 4]; w * h],
+        }
     }
 
     pub fn alpha(&self, i: usize) -> f32 {
@@ -155,7 +161,10 @@ impl Canvas {
 }
 
 fn snap(p: Point) -> (i64, i64) {
-    ((p.x * SUBPIXEL).round() as i64, (p.y * SUBPIXEL).round() as i64)
+    (
+        (p.x * SUBPIXEL).round() as i64,
+        (p.y * SUBPIXEL).round() as i64,
+    )
 }
 
 /// Edge function of `p` against the directed edge `a → b` (positive on the interior side once the
@@ -175,7 +184,12 @@ fn is_top_left(a: (i64, i64), b: (i64, i64)) -> bool {
 /// Calls `f(x, y, [b0, b1, b2])` for every pixel whose centre `(x + 0.5, y + 0.5)` the triangle
 /// `dst` covers under the top-left rule, with the barycentric weights of that centre. Pixels outside
 /// `w × h` are skipped. Degenerate triangles draw nothing.
-pub fn rasterize_triangle(dst: [Point; 3], w: usize, h: usize, mut f: impl FnMut(usize, usize, [f64; 3])) {
+pub fn rasterize_triangle(
+    dst: [Point; 3],
+    w: usize,
+    h: usize,
+    mut f: impl FnMut(usize, usize, [f64; 3]),
+) {
     if w == 0 || h == 0 || dst.iter().any(|p| !p.x.is_finite() || !p.y.is_finite()) {
         return;
     }
@@ -205,13 +219,23 @@ pub fn rasterize_triangle(dst: [Point; 3], w: usize, h: usize, mut f: impl FnMut
     }
     // Edge i is opposite vertex i: e0 = (v1 → v2), e1 = (v2 → v0), e2 = (v0 → v1).
     let edges = [(v[1], v[2]), (v[2], v[0]), (v[0], v[1])];
-    let bias: [i64; 3] = std::array::from_fn(|k| if is_top_left(edges[k].0, edges[k].1) { 0 } else { -1 });
+    let bias: [i64; 3] = std::array::from_fn(|k| {
+        if is_top_left(edges[k].0, edges[k].1) {
+            0
+        } else {
+            -1
+        }
+    });
     let inv_area = 1.0 / area as f64;
     for y in y0..=y1 {
         let cy = y * sub + sub / 2;
         for x in x0..=x1 {
             let c = (x * sub + sub / 2, cy);
-            let e = [edge(edges[0].0, edges[0].1, c), edge(edges[1].0, edges[1].1, c), edge(edges[2].0, edges[2].1, c)];
+            let e = [
+                edge(edges[0].0, edges[0].1, c),
+                edge(edges[1].0, edges[1].1, c),
+                edge(edges[2].0, edges[2].1, c),
+            ];
             // Inside: e > 0, or e == 0 on a top-left edge (integer exact: e + bias >= 0 ⇔ that).
             if e[0] + bias[0] < 0 || e[1] + bias[1] < 0 || e[2] + bias[2] < 0 {
                 continue;
@@ -237,13 +261,24 @@ pub struct DrawParams<'a> {
 
 impl Default for DrawParams<'_> {
     fn default() -> Self {
-        Self { opacity: 1.0, blend: Blend::Normal, clip: None }
+        Self {
+            opacity: 1.0,
+            blend: Blend::Normal,
+            clip: None,
+        }
     }
 }
 
 /// Draws `triangles` (index triples) with texture coordinates `src` (rest positions, texel units)
 /// at canvas positions `dst` (posed positions).
-pub fn draw_mesh(canvas: &mut Canvas, tex: &Texture, src: &[Point], dst: &[Point], triangles: &[usize], params: DrawParams) {
+pub fn draw_mesh(
+    canvas: &mut Canvas,
+    tex: &Texture,
+    src: &[Point],
+    dst: &[Point],
+    triangles: &[usize],
+    params: DrawParams,
+) {
     assert_eq!(src.len(), dst.len(), "src / dst vertex count mismatch");
     let (w, h) = (canvas.w, canvas.h);
     for tri in triangles.as_chunks::<3>().0.iter() {
@@ -298,20 +333,34 @@ pub struct Layer<'a> {
 /// target is additionally rendered alone (opacity 1) and its alpha masks every child drawn later.
 pub fn render_layers(w: usize, h: usize, layers: &[Layer]) -> Canvas {
     let mut out = Canvas::new(w, h);
-    let targets: std::collections::HashSet<usize> = layers.iter().filter_map(|l| l.clip_to).collect();
-    let mut clip_canvases: std::collections::HashMap<usize, Canvas> = std::collections::HashMap::new();
+    let targets: std::collections::HashSet<usize> =
+        layers.iter().filter_map(|l| l.clip_to).collect();
+    let mut clip_canvases: std::collections::HashMap<usize, Canvas> =
+        std::collections::HashMap::new();
     for (li, layer) in layers.iter().enumerate() {
         if layer.opacity <= 0.01 {
             continue;
         }
         let draw = |canvas: &mut Canvas, params: DrawParams| match layer.posed {
-            Some(posed) if !layer.mesh.triangles.is_empty() => {
-                draw_mesh(canvas, layer.texture, &layer.mesh.vertices, posed, &layer.mesh.triangles, params)
-            }
+            Some(posed) if !layer.mesh.triangles.is_empty() => draw_mesh(
+                canvas,
+                layer.texture,
+                &layer.mesh.vertices,
+                posed,
+                &layer.mesh.triangles,
+                params,
+            ),
             _ => draw_full(canvas, layer.texture, params),
         };
         let clip = layer.clip_to.and_then(|t| clip_canvases.get(&t));
-        draw(&mut out, DrawParams { opacity: layer.opacity, blend: layer.blend, clip });
+        draw(
+            &mut out,
+            DrawParams {
+                opacity: layer.opacity,
+                blend: layer.blend,
+                clip,
+            },
+        );
         if targets.contains(&li) {
             let mut alone = Canvas::new(w, h);
             draw(&mut alone, DrawParams::default());
@@ -391,7 +440,13 @@ pub fn layer_opacity_with_landmarks(id: &str, pose: &Pose, lm: &Landmarks) -> f3
 /// the eye closes, and the mouth interior fades in as the mouth opens.
 pub fn layer_opacity(id: &str, pose: &Pose) -> f32 {
     // Exact ids, like `renderCharacterFrame` (numbered extra layers keep opacity 1 there too).
-    let ramp = |v: f64, lo: f64, span: f64| if v <= lo { 0.0 } else { ((v - lo) / span).clamp(0.0, 1.0) };
+    let ramp = |v: f64, lo: f64, span: f64| {
+        if v <= lo {
+            0.0
+        } else {
+            ((v - lo) / span).clamp(0.0, 1.0)
+        }
+    };
     let v = match id {
         "mouth_inner" => ramp(pose.mouth, 0.03, 0.12),
         "eyeL_iris" => ramp(pose.eye_l, 0.06, 0.14),
@@ -436,9 +491,15 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let a = out[(y * w + x) * 4 + 3];
-                assert!(a == 0 || a == interior, "pixel ({x},{y}) alpha {a} ≠ {interior}");
+                assert!(
+                    a == 0 || a == interior,
+                    "pixel ({x},{y}) alpha {a} ≠ {interior}"
+                );
                 if x == y && (2..14).contains(&x) {
-                    assert_eq!(a, interior, "diagonal pixel ({x},{y}) not drawn exactly once");
+                    assert_eq!(
+                        a, interior,
+                        "diagonal pixel ({x},{y}) not drawn exactly once"
+                    );
                     diag += 1;
                 }
             }
@@ -468,10 +529,16 @@ mod tests {
         }
         let mut count = vec![0u32; w * h];
         for t in tris.as_chunks::<3>().0.iter() {
-            rasterize_triangle([verts[t[0]], verts[t[1]], verts[t[2]]], w, h, |x, y, _| count[y * w + x] += 1);
+            rasterize_triangle([verts[t[0]], verts[t[1]], verts[t[2]]], w, h, |x, y, _| {
+                count[y * w + x] += 1
+            });
         }
         assert!(count.iter().all(|&c| c <= 1), "a pixel was covered twice");
-        assert_eq!(count[20 * w + 20], 1, "the shared centre vertex pixel must be drawn once");
+        assert_eq!(
+            count[20 * w + 20],
+            1,
+            "the shared centre vertex pixel must be drawn once"
+        );
         // The polygon interior (well inside the inscribed circle) has no holes.
         for y in 0..h {
             for x in 0..w {
@@ -486,7 +553,9 @@ mod tests {
     #[test]
     fn bilinear_sampling_matches_hand_computation_and_clamps() {
         // 2 × 1 texture: opaque black | opaque white, plus a transparent texel row below.
-        let rgba = [0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 0, 255, 255, 255, 0];
+        let rgba = [
+            0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 0, 255, 255, 255, 0,
+        ];
         let tex = Texture::from_straight_rgba8(2, 2, &rgba);
         // Texel centres return the texel exactly.
         assert_eq!(tex.sample_bilinear(0.5, 0.5), [0.0, 0.0, 0.0, 1.0]);
@@ -512,17 +581,39 @@ mod tests {
         let (w, h) = (9usize, 7usize);
         let mut rgba = vec![0u8; w * h * 4];
         for (i, px) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            px.copy_from_slice(&[(i * 37 % 256) as u8, (i * 91 % 256) as u8, (i * 13 % 256) as u8, (i * 59 % 256) as u8]);
+            px.copy_from_slice(&[
+                (i * 37 % 256) as u8,
+                (i * 91 % 256) as u8,
+                (i * 13 % 256) as u8,
+                (i * 59 % 256) as u8,
+            ]);
         }
         let tex = Texture::from_straight_rgba8(w, h, &rgba);
-        let verts = [p(0.0, 0.0), p(w as f64, 0.0), p(w as f64, h as f64), p(0.0, h as f64)];
+        let verts = [
+            p(0.0, 0.0),
+            p(w as f64, 0.0),
+            p(w as f64, h as f64),
+            p(0.0, h as f64),
+        ];
         let mut a = Canvas::new(w, h);
-        draw_mesh(&mut a, &tex, &verts, &verts, &[0, 1, 2, 0, 2, 3], DrawParams::default());
+        draw_mesh(
+            &mut a,
+            &tex,
+            &verts,
+            &verts,
+            &[0, 1, 2, 0, 2, 3],
+            DrawParams::default(),
+        );
         let mut b = Canvas::new(w, h);
         draw_full(&mut b, &tex, DrawParams::default());
         let (oa, ob) = (a.to_straight_rgba8(), b.to_straight_rgba8());
         assert_eq!(oa, ob);
-        for (o, s) in oa.as_chunks::<4>().0.iter().zip(rgba.as_chunks::<4>().0.iter()) {
+        for (o, s) in oa
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(rgba.as_chunks::<4>().0.iter())
+        {
             assert_eq!(o[3], s[3]);
             if s[3] >= 16 {
                 // Premultiplied 8-bit upload loses a little colour precision at low alpha only.
@@ -554,8 +645,22 @@ mod tests {
         let red = solid(w, h, [255, 0, 0, 128]);
         let posed = quad.vertices.clone();
         let layers = [
-            Layer { texture: &white, mesh: &quad, posed: Some(&posed), opacity: 1.0, blend: Blend::Normal, clip_to: None },
-            Layer { texture: &red, mesh: &quad, posed: Some(&posed), opacity: 1.0, blend: Blend::Normal, clip_to: Some(0) },
+            Layer {
+                texture: &white,
+                mesh: &quad,
+                posed: Some(&posed),
+                opacity: 1.0,
+                blend: Blend::Normal,
+                clip_to: None,
+            },
+            Layer {
+                texture: &red,
+                mesh: &quad,
+                posed: Some(&posed),
+                opacity: 1.0,
+                blend: Blend::Normal,
+                clip_to: Some(0),
+            },
         ];
         let out = render_layers(w, h, &layers).to_straight_rgba8();
         // Left: half-red over white → (255, 127, 127, 255). Right: clipped away → transparent.
@@ -573,14 +678,21 @@ mod tests {
         assert_eq!(layer_opacity("eyeL_iris", &open), 1.0);
         assert_eq!(layer_opacity("face", &open), 1.0);
         assert_eq!(layer_opacity("mouth_inner", &open), 0.0);
-        let closed = Pose { eye_l: 0.0, mouth: 1.0, ..Pose::default() };
+        let closed = Pose {
+            eye_l: 0.0,
+            mouth: 1.0,
+            ..Pose::default()
+        };
         assert_eq!(layer_opacity("eyeL_iris", &closed), 0.0);
         assert_eq!(layer_opacity("eyeL_white", &closed), 0.0);
         assert_eq!(layer_opacity("eyeL_lower", &closed), 0.0);
         assert_eq!(layer_opacity("eyeL_upper", &closed), 1.0);
         assert_eq!(layer_opacity("eyeR_iris", &closed), 1.0);
         assert_eq!(layer_opacity("mouth_inner", &closed), 1.0);
-        let half = Pose { eye_r: 0.13, ..Pose::default() };
+        let half = Pose {
+            eye_r: 0.13,
+            ..Pose::default()
+        };
         assert!((layer_opacity("eyeR_iris", &half) - 0.5).abs() < 1e-6);
     }
 
@@ -612,7 +724,10 @@ mod tests {
         assert!((skinned[0].x - torso_ref.x).abs() < 1e-9);
         assert!((skinned[0].y - torso_ref.y).abs() < 1e-9);
 
-        let plain = Mesh { skin_weights: None, ..mesh };
+        let plain = Mesh {
+            skin_weights: None,
+            ..mesh
+        };
         let disabled = posed_vertices(&plain, "hair_back", &lm, &pose);
         let ana = core::deform(p(256.0, 420.0), "hair_back", &lm, &pose);
         assert!((disabled[0].x - ana.x).abs() < 1e-9);

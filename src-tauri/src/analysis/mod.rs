@@ -18,8 +18,8 @@ mod tests {
     use super::landmarks::detect_landmarks;
     use super::models::{ModelRegistry, ModelRole};
     use super::prompt::refine_part_with_prompts;
-    use super::single_image::{propose_parts_with_sam, propose_parts_with_sam_with_options};
     use super::segmentation::PromptInput;
+    use super::single_image::{propose_parts_with_sam, propose_parts_with_sam_with_options};
     use super::state::AnalysisState;
     use std::path::PathBuf;
 
@@ -45,8 +45,14 @@ mod tests {
 
         let img = image::open(&sutteang_img).unwrap().to_rgba8();
         let (w, h) = img.dimensions();
-        let det = detect_faces(&mut reg, img.as_raw(), w as usize, h as usize, DEFAULT_FACE_SCORE_THRESHOLD)
-            .unwrap();
+        let det = detect_faces(
+            &mut reg,
+            img.as_raw(),
+            w as usize,
+            h as usize,
+            DEFAULT_FACE_SCORE_THRESHOLD,
+        )
+        .unwrap();
         assert_eq!(det.candidates.len(), 1);
         let top = &det.candidates[0];
 
@@ -85,7 +91,10 @@ mod tests {
         // Negative sample: blank solid canvas must yield zero face detections.
         let blank = vec![200u8; 512 * 512 * 4];
         let neg = detect_faces(&mut reg, &blank, 512, 512, DEFAULT_FACE_SCORE_THRESHOLD).unwrap();
-        assert!(neg.candidates.is_empty(), "blank image should yield 0 faces");
+        assert!(
+            neg.candidates.is_empty(),
+            "blank image should yield 0 faces"
+        );
     }
 
     #[test]
@@ -110,9 +119,11 @@ mod tests {
         let (w, h) = (img.width() as usize, img.height() as usize);
         let (top, lm) = {
             let mut reg = state.registry.lock().unwrap();
-            let det = detect_faces(&mut reg, img.as_raw(), w, h, DEFAULT_FACE_SCORE_THRESHOLD).unwrap();
+            let det =
+                detect_faces(&mut reg, img.as_raw(), w, h, DEFAULT_FACE_SCORE_THRESHOLD).unwrap();
             let top = det.candidates[0].clone();
-            let lm = detect_landmarks(&mut reg, img.as_raw(), w, h, top.bbox, top.crop_bbox).unwrap();
+            let lm =
+                detect_landmarks(&mut reg, img.as_raw(), w, h, top.bbox, top.crop_bbox).unwrap();
             (top, lm)
         };
 
@@ -138,7 +149,10 @@ mod tests {
         for i in 0..(w * h) {
             let sum: u32 = proposal.masks.iter().map(|m| m[i] as u32).sum();
             let nonzero_owners = proposal.masks.iter().filter(|m| m[i] > 0).count();
-            assert!(nonzero_owners <= 1, "pixel {i} owned by {nonzero_owners} parts");
+            assert!(
+                nonzero_owners <= 1,
+                "pixel {i} owned by {nonzero_owners} parts"
+            );
             assert!(sum <= 255);
         }
 
@@ -163,7 +177,10 @@ mod tests {
         assert_eq!(refined.candidates.len(), 4);
         assert!(refined.used_face_crop);
         assert!(refined.candidates[refined.best_index].pixel_count > 50);
-        println!("MobileSAM face_px={} cached refine_ms={} used_face_crop={}", face_meta.pixel_count, refine_ms, refined.used_face_crop);
+        println!(
+            "MobileSAM face_px={} cached refine_ms={} used_face_crop={}",
+            face_meta.pixel_count, refine_ms, refined.used_face_crop
+        );
 
         // Verify multi-layer hair separation produces role/strand layers in Z-order with zero overlap.
         let split_prop = propose_parts_with_sam_with_options(
@@ -181,10 +198,26 @@ mod tests {
         )
         .unwrap();
         assert!(split_prop.part_ids.len() > 18);
-        let back_pos = split_prop.part_ids.iter().position(|id| id == "hair_back").unwrap();
-        let body_pos = split_prop.part_ids.iter().position(|id| id == "body").unwrap();
-        let clothes_pos = split_prop.part_ids.iter().position(|id| id == "clothes").unwrap();
-        let front_pos = split_prop.part_ids.iter().position(|id| id == "hair_front").unwrap();
+        let back_pos = split_prop
+            .part_ids
+            .iter()
+            .position(|id| id == "hair_back")
+            .unwrap();
+        let body_pos = split_prop
+            .part_ids
+            .iter()
+            .position(|id| id == "body")
+            .unwrap();
+        let clothes_pos = split_prop
+            .part_ids
+            .iter()
+            .position(|id| id == "clothes")
+            .unwrap();
+        let front_pos = split_prop
+            .part_ids
+            .iter()
+            .position(|id| id == "hair_front")
+            .unwrap();
         assert!(back_pos < body_pos);
         assert!(body_pos < clothes_pos);
         assert!(clothes_pos < front_pos);

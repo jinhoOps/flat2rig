@@ -112,9 +112,21 @@ fn side_layers(ids: &[String], visible: &[Vec<u8>], w: usize, side: char) -> Opt
     if all.is_empty() {
         return None;
     }
-    let interior: Vec<usize> = all.iter().copied().filter(|&p| is_eye_interior_layer(&ids[p])).collect();
-    let upper: Vec<usize> = all.iter().copied().filter(|&p| ids[p].contains("_upper")).collect();
-    let lower: Vec<usize> = all.iter().copied().filter(|&p| ids[p].contains("_lower")).collect();
+    let interior: Vec<usize> = all
+        .iter()
+        .copied()
+        .filter(|&p| is_eye_interior_layer(&ids[p]))
+        .collect();
+    let upper: Vec<usize> = all
+        .iter()
+        .copied()
+        .filter(|&p| ids[p].contains("_upper"))
+        .collect();
+    let lower: Vec<usize> = all
+        .iter()
+        .copied()
+        .filter(|&p| ids[p].contains("_lower"))
+        .collect();
     let iris = all.iter().copied().find(|&p| is_eye_iris_layer(&ids[p]));
     let iris_centroid = iris.and_then(|p| {
         let (mut sx, mut sy, mut n) = (0.0, 0.0, 0usize);
@@ -125,14 +137,21 @@ fn side_layers(ids: &[String], visible: &[Vec<u8>], w: usize, side: char) -> Opt
                 n += 1;
             }
         }
-        (n > 0).then(|| Point { x: sx / n as f64, y: sy / n as f64 })
+        (n > 0).then(|| Point {
+            x: sx / n as f64,
+            y: sy / n as f64,
+        })
     });
     Some(SideLayers {
         side,
         min_z: *all.iter().min().unwrap(),
         iris_id: iris.map_or(format!("eye{side}_iris"), |p| ids[p].clone()),
-        upper_id: upper.first().map_or(format!("eye{side}_upper"), |&p| ids[p].clone()),
-        lower_id: lower.first().map_or(format!("eye{side}_lower"), |&p| ids[p].clone()),
+        upper_id: upper
+            .first()
+            .map_or(format!("eye{side}_upper"), |&p| ids[p].clone()),
+        lower_id: lower
+            .first()
+            .map_or(format!("eye{side}_lower"), |&p| ids[p].clone()),
         interior,
         upper,
         lower,
@@ -155,10 +174,19 @@ fn eye_grid(lm: &Landmarks, hf: &HeadFrame, side: char) -> Grid {
     let frame = lm
         .eye_frames
         .as_ref()
-        .and_then(|f| if side == 'L' { f.l.clone() } else { f.r.clone() })
+        .and_then(|f| {
+            if side == 'L' {
+                f.l.clone()
+            } else {
+                f.r.clone()
+            }
+        })
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| default_eye_frame(eu, ev, dist));
-    let (ua, ub) = (frame[0].u - 0.12 * dist, frame[frame.len() - 1].u + 0.12 * dist);
+    let (ua, ub) = (
+        frame[0].u - 0.12 * dist,
+        frame[frame.len() - 1].u + 0.12 * dist,
+    );
     let (va, vb) = (ev - 0.8 * dist, ev + 0.8 * dist);
     Grid {
         u0: ua.floor(),
@@ -228,7 +256,9 @@ fn measure_side(
     let at = |r: usize, c: usize| cells[r * grid.cols + c];
     let (mut leak, mut geometric_leak, mut gap) = (0usize, 0usize, 0usize);
     let mut leak_at: Option<(Point, usize)> = None;
-    let world = |r: usize, c: usize| -> Point { hf.to_world(grid.u0 + c as f64, grid.v0 + r as f64).into() };
+    let world = |r: usize, c: usize| -> Point {
+        hf.to_world(grid.u0 + c as f64, grid.v0 + r as f64).into()
+    };
     let mut upper_rows: Option<(usize, usize)> = None;
     let mut col_has_upper = vec![false; grid.cols];
     for (c, has_upper) in col_has_upper.iter_mut().enumerate() {
@@ -331,7 +361,11 @@ impl PosedLines {
         for pair in line.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             if u <= b.0 {
-                let t = if b.0 > a.0 { (u - a.0) / (b.0 - a.0) } else { 0.0 };
+                let t = if b.0 > a.0 {
+                    (u - a.0) / (b.0 - a.0)
+                } else {
+                    0.0
+                };
                 return Some(a.1 + (b.1 - a.1) * t);
             }
         }
@@ -412,7 +446,13 @@ pub fn check_eye_seal_with(
         let (eu, ev) = hf.to_local(DVec2::new(eye.x, eye.y));
         lm.eye_frames
             .as_ref()
-            .and_then(|f| if side == 'L' { f.l.clone() } else { f.r.clone() })
+            .and_then(|f| {
+                if side == 'L' {
+                    f.l.clone()
+                } else {
+                    f.r.clone()
+                }
+            })
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| default_eye_frame(eu, ev, hf.eye_dist))
     };
@@ -440,7 +480,13 @@ pub fn check_eye_seal_with(
         let frame = lm
             .eye_frames
             .as_ref()
-            .and_then(|f| if side == 'L' { f.l.clone() } else { f.r.clone() })
+            .and_then(|f| {
+                if side == 'L' {
+                    f.l.clone()
+                } else {
+                    f.r.clone()
+                }
+            })
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| default_eye_frame(eu, ev, hf.eye_dist));
         let (lash, _) = eye_lines_at(&frame, eu);
@@ -456,7 +502,11 @@ pub fn check_eye_seal_with(
             .iter()
             .zip(&grids)
             .map(|(sl, grid)| {
-                let open = if sl.side == 'L' { pose.eye_l } else { pose.eye_r };
+                let open = if sl.side == 'L' {
+                    pose.eye_l
+                } else {
+                    pose.eye_r
+                };
                 let lines = posed_lines(sl, pose);
                 let m = measure_side(
                     &raster.top_layer,
@@ -682,7 +732,10 @@ pub(crate) mod tests {
         let lm = lm_512();
         let (ids, vis, fill) = synthetic_eyes(w, h, &lm);
         let poses = eye_seal_poses(&pose_envelope().poses);
-        let lm = lm.with_modes(RigModes { legacy_eye: legacy, ..lm.modes });
+        let lm = lm.with_modes(RigModes {
+            legacy_eye: legacy,
+            ..lm.modes
+        });
         check_eye_seal(&ids, &vis, &fill, &lm, w, h, &poses)
     }
 
@@ -695,10 +748,21 @@ pub(crate) mod tests {
         let (ids, vis, _) = synthetic_eyes(w, h, &lm0);
         let lm = lm0.with_eye_frames(&ids, &vis, w, h);
         let rest = Pose::default();
-        for id in ["eyeL_white", "eyeL_iris", "eyeL_upper", "eyeL_lower", "eyeR_white", "eyeR_iris_2", "eyeR_lash"] {
+        for id in [
+            "eyeL_white",
+            "eyeL_iris",
+            "eyeL_upper",
+            "eyeL_lower",
+            "eyeR_white",
+            "eyeR_iris_2",
+            "eyeR_lash",
+        ] {
             for y in (100..300).step_by(3) {
                 for x in (120..400).step_by(3) {
-                    let p = Point { x: x as f64 + 0.25, y: y as f64 + 0.75 };
+                    let p = Point {
+                        x: x as f64 + 0.25,
+                        y: y as f64 + 0.75,
+                    };
                     let q = deform(p, id, &lm, &rest);
                     assert_eq!((q.x, q.y), (p.x, p.y), "{id} at ({x},{y}) moved at rest");
                 }
@@ -713,7 +777,10 @@ pub(crate) mod tests {
         let (ids, vis, _) = synthetic_eyes(w, h, &lm);
         let frames = derive_eye_frames(&lm, &ids, &vis, w, h);
         let hf = HeadFrame::from_landmarks(&lm, 0, 0);
-        for (side, samples) in [('L', frames.l.as_ref().unwrap()), ('R', frames.r.as_ref().unwrap())] {
+        for (side, samples) in [
+            ('L', frames.l.as_ref().unwrap()),
+            ('R', frames.r.as_ref().unwrap()),
+        ] {
             assert!(samples.len() >= 12, "{side}: {}", samples.len());
             for (p, id) in ids.iter().enumerate() {
                 if eye_layer_side(id) != Some(side) || !is_eye_interior_layer(id) {
@@ -726,7 +793,10 @@ pub(crate) mod tests {
                     let c = DVec2::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
                     let (u, v) = hf.to_local(c);
                     let (lash, lower) = eye_lines_at(samples, u);
-                    assert!(v >= lash && v <= lower, "{id} px {i}: {v} outside [{lash}, {lower}]");
+                    assert!(
+                        v >= lash && v <= lower,
+                        "{id} px {i}: {v} outside [{lash}, {lower}]"
+                    );
                 }
             }
         }
@@ -758,7 +828,14 @@ pub(crate) mod tests {
         {
             println!(
                 "T10_SEAL_FIXTURE_ROW {} {} open={} leak={} ({:?} @ {:?}) gap={} breaks={}",
-                r.pose, r.side, r.open, r.leak_excess_px, r.leak_layer, r.leak_at, r.gap_excess_px, r.lid_break_excess
+                r.pose,
+                r.side,
+                r.open,
+                r.leak_excess_px,
+                r.leak_layer,
+                r.leak_at,
+                r.gap_excess_px,
+                r.lid_break_excess
             );
         }
         assert!(
@@ -787,7 +864,12 @@ pub(crate) mod tests {
             assert_eq!((&a.pose, &a.side), (&b.pose, &b.side));
             // Pure gaze extremes (open eye, no expression): identical iris travel.
             if a.pose.starts_with("gaze:") {
-                assert!((a.iris_shift_px - b.iris_shift_px).abs() < 1e-9, "{} {}", a.pose, a.side);
+                assert!(
+                    (a.iris_shift_px - b.iris_shift_px).abs() < 1e-9,
+                    "{} {}",
+                    a.pose,
+                    a.side
+                );
             }
             if a.pose.starts_with("seal:closed") || a.pose.starts_with("seal:blink") {
                 assert!(
@@ -832,7 +914,10 @@ pub(crate) mod tests {
         assert!(closed_legacy.iter().any(|r| r.geometric_leak_px > 0));
         for r in &closed_legacy {
             assert_eq!(r.leak_px, 0, "closed eye must have 0 screen leak: {r:?}");
-            assert_eq!(r.leak_excess_px, 0, "closed eye must have 0 screen excess: {r:?}");
+            assert_eq!(
+                r.leak_excess_px, 0,
+                "closed eye must have 0 screen excess: {r:?}"
+            );
         }
         let blink015_legacy: Vec<_> = legacy
             .rows
@@ -840,13 +925,18 @@ pub(crate) mod tests {
             .filter(|r| r.pose.contains("blink0.15"))
             .collect();
         assert!(!blink015_legacy.is_empty());
-        assert!(blink015_legacy.iter().all(|r| r.leak_px > 0 && r.leak_px == r.geometric_leak_px));
+        assert!(blink015_legacy
+            .iter()
+            .all(|r| r.leak_px > 0 && r.leak_px == r.geometric_leak_px));
 
         // Current T10 rig also reports 0 screen leak at eye=0.
         let current = seal(false);
         for r in current.rows.iter().filter(|r| r.open <= 1e-9) {
             assert_eq!(r.leak_px, 0, "closed eye must have 0 screen leak: {r:?}");
-            assert_eq!(r.leak_excess_px, 0, "closed eye must have 0 screen excess: {r:?}");
+            assert_eq!(
+                r.leak_excess_px, 0,
+                "closed eye must have 0 screen excess: {r:?}"
+            );
         }
         assert!(current.leak_px_total <= current.geometric_leak_px_total);
     }
@@ -921,13 +1011,21 @@ pub(crate) mod tests {
             &std::fs::read_to_string(&path).expect("eye parity fixture present"),
         )
         .unwrap();
-        assert_eq!(fixture["eyeFrames"], doc["eyeFrames"], "regenerate with FLAT2RIG_BLESS=1");
+        assert_eq!(
+            fixture["eyeFrames"], doc["eyeFrames"],
+            "regenerate with FLAT2RIG_BLESS=1"
+        );
         let fa = fixture["cases"].as_array().unwrap();
         let da = doc["cases"].as_array().unwrap();
         assert_eq!(fa.len(), da.len());
         for (a, b) in fa.iter().zip(da) {
             assert_eq!(a["pose"], b["pose"]);
-            for (p, q) in a["out"].as_array().unwrap().iter().zip(b["out"].as_array().unwrap()) {
+            for (p, q) in a["out"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(b["out"].as_array().unwrap())
+            {
                 for k in 0..2 {
                     let (x, y) = (p[k].as_f64().unwrap(), q[k].as_f64().unwrap());
                     assert!((x - y).abs() < 1e-9, "{}: {x} vs {y}", a["pose"]);

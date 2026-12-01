@@ -197,8 +197,10 @@ struct ColorField {
 
 impl ColorField {
     fn sample(&self, x: usize, y: usize) -> [u8; 3] {
-        let fx = (x as f32 / self.step.max(1) as f32).clamp(0.0, (self.gw.saturating_sub(1)) as f32);
-        let fy = (y as f32 / self.step.max(1) as f32).clamp(0.0, (self.gh.saturating_sub(1)) as f32);
+        let fx =
+            (x as f32 / self.step.max(1) as f32).clamp(0.0, (self.gw.saturating_sub(1)) as f32);
+        let fy =
+            (y as f32 / self.step.max(1) as f32).clamp(0.0, (self.gh.saturating_sub(1)) as f32);
         let x0 = (fx.floor() as usize).min(self.gw.saturating_sub(1));
         let y0 = (fy.floor() as usize).min(self.gh.saturating_sub(1));
         let x1 = (x0 + 1).min(self.gw.saturating_sub(1));
@@ -245,9 +247,15 @@ fn luma(rgb: [u8; 3]) -> f64 {
 fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
     [
-        (a[0] as f64 * (1.0 - t) + b[0] as f64 * t).round().clamp(0.0, 255.0) as u8,
-        (a[1] as f64 * (1.0 - t) + b[1] as f64 * t).round().clamp(0.0, 255.0) as u8,
-        (a[2] as f64 * (1.0 - t) + b[2] as f64 * t).round().clamp(0.0, 255.0) as u8,
+        (a[0] as f64 * (1.0 - t) + b[0] as f64 * t)
+            .round()
+            .clamp(0.0, 255.0) as u8,
+        (a[1] as f64 * (1.0 - t) + b[1] as f64 * t)
+            .round()
+            .clamp(0.0, 255.0) as u8,
+        (a[2] as f64 * (1.0 - t) + b[2] as f64 * t)
+            .round()
+            .clamp(0.0, 255.0) as u8,
     ]
 }
 
@@ -486,12 +494,7 @@ fn build_color_field(
     ColorField { gw, gh, step, rgb }
 }
 
-fn sample_quantile_color(
-    rgba: &[u8],
-    mask: &[bool],
-    quantile: f64,
-    fallback: [u8; 3],
-) -> [u8; 3] {
+fn sample_quantile_color(rgba: &[u8], mask: &[bool], quantile: f64, fallback: [u8; 3]) -> [u8; 3] {
     let mut samples: Vec<(f64, [u8; 3])> = Vec::new();
     for (i, &keep) in mask.iter().enumerate() {
         if !keep {
@@ -684,14 +687,9 @@ fn fit_iris_from_evidence(
     let (cu, cv) = if count >= 12 {
         let lift = if is_sd { 0.04 } else { 0.12 };
         (
-            (sum_u / count as f64).clamp(
-                eye_cu - eye_rx * 0.25,
-                eye_cu + eye_rx * 0.25,
-            ),
-            (sum_v / count as f64 - eye_ry * lift).clamp(
-                eye_cv - eye_ry * 0.24,
-                eye_cv + eye_ry * 0.16,
-            ),
+            (sum_u / count as f64).clamp(eye_cu - eye_rx * 0.25, eye_cu + eye_rx * 0.25),
+            (sum_v / count as f64 - eye_ry * lift)
+                .clamp(eye_cv - eye_ry * 0.24, eye_cv + eye_ry * 0.16),
         )
     } else {
         (eye_cu, eye_cv)
@@ -773,9 +771,8 @@ fn analyze_evidence(
         }
     }
 
-    let get_ev = |id: &str| -> Option<&[u8]> {
-        ev_by_id.get(id).map(|&idx| evidence_masks[idx].as_slice())
-    };
+    let get_ev =
+        |id: &str| -> Option<&[u8]> { ev_by_id.get(id).map(|&idx| evidence_masks[idx].as_slice()) };
 
     // Boolean helper masks for palette extraction.
     let mut face_skin_raw = vec![false; n];
@@ -874,7 +871,10 @@ fn analyze_evidence(
                     } else if v > mouth_lm_v && v <= frame.chin_v - eye_dist * 0.04 {
                         face_jaw_us.push(u.abs());
                     }
-                    if v >= frame.crown_v + hh * 0.08 && v <= eye_r_lm_v.min(eye_l_lm_v) - hh * 0.08 && u.abs() < eye_dist * 0.95 {
+                    if v >= frame.crown_v + hh * 0.08
+                        && v <= eye_r_lm_v.min(eye_l_lm_v) - hh * 0.08
+                        && u.abs() < eye_dist * 0.95
+                    {
                         forehead_total += 1;
                     }
                 } else if is_neck {
@@ -897,12 +897,17 @@ fn analyze_evidence(
                 } else if is_hair {
                     hair_raw[i] = true;
                     if v >= frame.chin_v && u.abs() <= eye_dist * 2.4 {
-                        let ub = (((u + eye_dist * 3.0) / (eye_dist * 6.0).max(1.0)) * (U_BINS as f64))
+                        let ub = (((u + eye_dist * 3.0) / (eye_dist * 6.0).max(1.0))
+                            * (U_BINS as f64))
                             .floor()
-                            .clamp(0.0, (U_BINS - 1) as f64) as usize;
+                            .clamp(0.0, (U_BINS - 1) as f64)
+                            as usize;
                         hair_over_torso_min_v[ub] = hair_over_torso_min_v[ub].min(v);
                     }
-                    if v >= frame.crown_v + hh * 0.05 && v <= eye_r_lm_v.min(eye_l_lm_v) - hh * 0.02 && u.abs() <= eye_dist * 0.95 {
+                    if v >= frame.crown_v + hh * 0.05
+                        && v <= eye_r_lm_v.min(eye_l_lm_v) - hh * 0.02
+                        && u.abs() <= eye_dist * 0.95
+                    {
                         forehead_total += 1;
                         bangs_total += 1;
                         if u.abs() <= eye_dist * 0.16 {
@@ -1086,7 +1091,13 @@ fn analyze_evidence(
             (core_us, core_vs)
         };
         if use_us.len() < 16 {
-            return (fallback_u, fallback_v, eye_dist * 0.28, (eye_dist * 0.145).max(p28_ry), p28_ry);
+            return (
+                fallback_u,
+                fallback_v,
+                eye_dist * 0.28,
+                (eye_dist * 0.145).max(p28_ry),
+                p28_ry,
+            );
         }
         let mut su = use_us.to_vec();
         let mut sv = use_vs.to_vec();
@@ -1103,8 +1114,10 @@ fn analyze_evidence(
         } else {
             0.0
         };
-        let cu = (0.5 * (u0 + u1)).clamp(fallback_u - eye_dist * 0.08, fallback_u + eye_dist * 0.08);
-        let cv = (0.5 * (v0 + v1)).clamp(fallback_v - eye_dist * 0.06, fallback_v + eye_dist * 0.06);
+        let cu =
+            (0.5 * (u0 + u1)).clamp(fallback_u - eye_dist * 0.08, fallback_u + eye_dist * 0.08);
+        let cv =
+            (0.5 * (v0 + v1)).clamp(fallback_v - eye_dist * 0.06, fallback_v + eye_dist * 0.06);
         let raw_rx = 0.5 * (u1 - u0);
         let raw_ry = (0.5 * (v1 - v0) * 0.88).max(core_ry).max(p28_ry);
         (cu, cv, raw_rx, raw_ry, p28_ry)
@@ -1166,11 +1179,8 @@ fn analyze_evidence(
         sd_score -= 1.8;
     }
     let auto_proportion = if sd_score >= 3.4 { "sd" } else { "ld" };
-    let proportion_mode = resolve_style_choice(
-        &overrides.proportion_mode,
-        auto_proportion,
-        &["ld", "sd"],
-    );
+    let proportion_mode =
+        resolve_style_choice(&overrides.proportion_mode, auto_proportion, &["ld", "sd"]);
     let is_sd = proportion_mode == "sd";
 
     let cheek_rx = if is_sd {
@@ -1197,7 +1207,9 @@ fn analyze_evidence(
     let clamp_eye_box = |cu: f64, cv: f64, rx_raw: f64, ry_raw: f64| -> (f64, f64, f64, f64) {
         if is_sd {
             let rx = rx_raw.clamp(eye_dist * 0.24, eye_dist * 0.40);
-            let ry = ry_raw.max(rx * 0.72).clamp(eye_dist * 0.21, eye_dist * 0.44);
+            let ry = ry_raw
+                .max(rx * 0.72)
+                .clamp(eye_dist * 0.21, eye_dist * 0.44);
             (cu, cv, rx, ry)
         } else {
             let rx = rx_raw.clamp(eye_dist * 0.21, eye_dist * 0.36);
@@ -1205,8 +1217,10 @@ fn analyze_evidence(
             (cu, cv, rx, ry)
         }
     };
-    let (mut er_u, mut er_v, er_rx, er_ry) = clamp_eye_box(raw_er_u, raw_er_v, raw_er_rx, raw_er_ry);
-    let (mut el_u, mut el_v, el_rx, el_ry) = clamp_eye_box(raw_el_u, raw_el_v, raw_el_rx, raw_el_ry);
+    let (mut er_u, mut er_v, er_rx, er_ry) =
+        clamp_eye_box(raw_er_u, raw_er_v, raw_er_rx, raw_er_ry);
+    let (mut el_u, mut el_v, el_rx, el_ry) =
+        clamp_eye_box(raw_el_u, raw_el_v, raw_el_rx, raw_el_ry);
 
     // Optional HRNetV2 28-pt eye alignment anchor (character right eye 11..=16, left eye 17..=22).
     if points_28.len() >= 24 {
@@ -1273,7 +1287,11 @@ fn analyze_evidence(
     } else {
         (r_clean_px, l_clean_px)
     };
-    let w_dom = if weak_cnt * 2 < dom_cnt.max(1) { 1.0 } else { 0.80 };
+    let w_dom = if weak_cnt * 2 < dom_cnt.max(1) {
+        1.0
+    } else {
+        0.80
+    };
     let (dom_u, dom_v, dom_rx, dom_ry, oth_u, oth_v, oth_rx, oth_ry) = if dom_is_left {
         (el_u, el_v, el_rx, el_ry, er_u, er_v, er_rx, er_ry)
     } else {
@@ -1281,10 +1299,9 @@ fn analyze_evidence(
     };
     let sym_rx = dom_rx * w_dom + oth_rx * (1.0 - w_dom);
     let sym_ry = dom_ry * w_dom + oth_ry * (1.0 - w_dom);
-    let sym_v = (dom_v * w_dom + oth_v * (1.0 - w_dom))
-        .clamp(-eye_dist * 0.04, eye_dist * 0.04);
-    let sym_abs_u = (dom_u.abs() * w_dom + oth_u.abs() * (1.0 - w_dom))
-        .clamp(eye_dist * 0.44, eye_dist * 0.56);
+    let sym_v = (dom_v * w_dom + oth_v * (1.0 - w_dom)).clamp(-eye_dist * 0.04, eye_dist * 0.04);
+    let sym_abs_u =
+        (dom_u.abs() * w_dom + oth_u.abs() * (1.0 - w_dom)).clamp(eye_dist * 0.44, eye_dist * 0.56);
     let (er_u, el_u) = (-sym_abs_u, sym_abs_u);
     let (er_v, el_v) = (sym_v, sym_v);
     let (er_rx, el_rx) = (sym_rx, sym_rx);
@@ -1301,7 +1318,8 @@ fn analyze_evidence(
     }
     let face_eroded = erode_mask(&face_skin_only, w, h, 3);
     let skin_base = sample_quantile_color(rgba, &face_eroded, 0.62, [246, 224, 212]);
-    let raw_skin_shadow = sample_quantile_color(rgba, &face_eroded, 0.24, scale_rgb(skin_base, 0.87));
+    let raw_skin_shadow =
+        sample_quantile_color(rgba, &face_eroded, 0.24, scale_rgb(skin_base, 0.87));
     let skin_shadow = if rgb_dist(raw_skin_shadow, skin_base) <= 72.0
         && luma(raw_skin_shadow) >= luma(skin_base) * 0.68
     {
@@ -1313,7 +1331,8 @@ fn analyze_evidence(
     // Detect actual painted mouth pixels (outline, lip tint, or cavity) instead of slicing cheek slabs.
     // Anchor search between midline (0.0) and landmark so hand/chin-rest bias does not miss a small central mouth.
     let mouth_search_u = (mouth_lm_u.clamp(-eye_dist * 0.18, eye_dist * 0.18)) * 0.55;
-    let mouth_mid_span = (mouth_lm_u.abs() + eye_dist * 0.16).clamp(eye_dist * 0.22, eye_dist * 0.30);
+    let mouth_mid_span =
+        (mouth_lm_u.abs() + eye_dist * 0.16).clamp(eye_dist * 0.22, eye_dist * 0.30);
     let mut perioral_mask = vec![false; n];
     for y in 0..h {
         for x in 0..w {
@@ -1341,7 +1360,8 @@ fn analyze_evidence(
                 continue;
             }
             let (u, v) = frame.to_local(DVec2::new(x as f64, y as f64));
-            if ((u - mouth_search_u).abs() > mouth_mid_span && (u - mouth_lm_u).abs() > eye_dist * 0.18)
+            if ((u - mouth_search_u).abs() > mouth_mid_span
+                && (u - mouth_lm_u).abs() > eye_dist * 0.18)
                 || v < mouth_roi_v_top
                 || v > mouth_roi_v_bot
             {
@@ -1424,7 +1444,9 @@ fn analyze_evidence(
         if (max_u - min_u) > eye_dist * 0.42 || (max_v - min_v) > eye_dist * 0.25 {
             continue;
         }
-        if anchor_dist <= eye_dist * 0.14 || (cu.abs() <= eye_dist * 0.10 && (cv - mouth_lm_v).abs() <= eye_dist * 0.11) {
+        if anchor_dist <= eye_dist * 0.14
+            || (cu.abs() <= eye_dist * 0.10 && (cv - mouth_lm_v).abs() <= eye_dist * 0.11)
+        {
             let enclosed_aspect = ((max_v - min_v) / (max_u - min_u).max(2.0)).clamp(0.0, 1.0);
             let bonus = if comp.len() >= 18 && enclosed_aspect >= 0.35 {
                 eye_dist * 0.04
@@ -1525,7 +1547,8 @@ fn analyze_evidence(
             let span_v = (tv1 - tv0).max(1.0);
             let span_u = (tu1 - tu0).max(1.0);
             if open_cnt >= 12 && span_v >= span_u * 0.32 && span_v >= 5.0 {
-                true_mouth_open_ratio = (open_cnt as f64 / total_cnt.max(1) as f64).clamp(0.32, 1.0);
+                true_mouth_open_ratio =
+                    (open_cnt as f64 / total_cnt.max(1) as f64).clamp(0.32, 1.0);
             } else {
                 true_mouth_open_core.fill(false);
             }
@@ -1541,7 +1564,9 @@ fn analyze_evidence(
         let mut tight_u = Vec::new();
         let mut tight_v = Vec::new();
         for (&mu, &mv) in mouth_us.iter().zip(&mouth_vs) {
-            if (mu - mouth_lm_u).abs() <= eye_dist * 0.22 && (mv - mouth_lm_v).abs() <= eye_dist * 0.14 {
+            if (mu - mouth_lm_u).abs() <= eye_dist * 0.22
+                && (mv - mouth_lm_v).abs() <= eye_dist * 0.14
+            {
                 tight_u.push(mu);
                 tight_v.push(mv);
             }
@@ -1549,8 +1574,10 @@ fn analyze_evidence(
         if tight_u.len() >= 10 {
             tight_u.sort_by(|a, b| a.total_cmp(b));
             tight_v.sort_by(|a, b| a.total_cmp(b));
-            let w_span = tight_u[(tight_u.len() - 1) * 88 / 100] - tight_u[(tight_u.len() - 1) * 12 / 100];
-            let h_span = tight_v[(tight_v.len() - 1) * 90 / 100] - tight_v[(tight_v.len() - 1) * 10 / 100];
+            let w_span =
+                tight_u[(tight_u.len() - 1) * 88 / 100] - tight_u[(tight_u.len() - 1) * 12 / 100];
+            let h_span =
+                tight_v[(tight_v.len() - 1) * 90 / 100] - tight_v[(tight_v.len() - 1) * 10 / 100];
             let min_w = if is_sd { 0.065 } else { 0.10 };
             (
                 (0.5 * w_span / eye_dist).clamp(min_w, 0.24),
@@ -1584,7 +1611,8 @@ fn analyze_evidence(
 
     let bang_coverage = (bangs_total as f64 / forehead_total.max(1) as f64).clamp(0.0, 1.0);
     let bang_side_sum = (bangs_u_left + bangs_u_right).max(1) as f64;
-    let center_part_gap = (1.0 - (bangs_u_center as f64 * 2.2 / bang_side_sum).min(1.0)).clamp(0.0, 1.0);
+    let center_part_gap =
+        (1.0 - (bangs_u_center as f64 * 2.2 / bang_side_sum).min(1.0)).clamp(0.0, 1.0);
     let bang_lr_bias = (bangs_u_right as f64 - bangs_u_left as f64) / bang_side_sum;
 
     let side_reach = ((0.5 * (side_r_max_v + side_l_max_v) - frame.chin_v) / hh).clamp(0.0, 1.4);
@@ -1713,7 +1741,13 @@ fn analyze_evidence(
         hair_side_style: Some(resolve_style_choice(
             &overrides.hair_side_style,
             auto_hair_side,
-            &["chest_locks", "chin_bob", "short_tuck", "twin_frame", "minimal"],
+            &[
+                "chest_locks",
+                "chin_bob",
+                "short_tuck",
+                "twin_frame",
+                "minimal",
+            ],
         )),
         hair_back_style: Some(resolve_style_choice(
             &overrides.hair_back_style,
@@ -1729,7 +1763,12 @@ fn analyze_evidence(
         eye_style: Some(resolve_style_choice(
             &overrides.eye_style,
             auto_eye,
-            &["round_bright", "almond_sharp", "droopy_gentle", "tareme_large"],
+            &[
+                "round_bright",
+                "almond_sharp",
+                "droopy_gentle",
+                "tareme_large",
+            ],
         )),
         mouth_style: Some(resolve_style_choice(
             &overrides.mouth_style,
@@ -1757,18 +1796,22 @@ fn analyze_evidence(
     for (i, &is_sc) in sclera_raw.iter().enumerate() {
         if is_sc {
             let rgb = pix_rgb(rgba, i);
-            let ch = rgb[0].max(rgb[1]).max(rgb[2]).saturating_sub(rgb[0].min(rgb[1]).min(rgb[2]));
+            let ch = rgb[0]
+                .max(rgb[1])
+                .max(rgb[2])
+                .saturating_sub(rgb[0].min(rgb[1]).min(rgb[2]));
             if luma(rgb) >= 210.0 && ch <= 32 {
                 sclera_clean_seeds[i] = true;
             }
         }
     }
     let raw_sclera = sample_quantile_color(rgba, &sclera_clean_seeds, 0.80, [248, 247, 251]);
-    let sclera_white = if luma(raw_sclera) >= 218.0 && (raw_sclera[0] as i32 - raw_sclera[2] as i32) <= 14 {
-        raw_sclera
-    } else {
-        [248, 247, 251]
-    };
+    let sclera_white =
+        if luma(raw_sclera) >= 218.0 && (raw_sclera[0] as i32 - raw_sclera[2] as i32) <= 14 {
+            raw_sclera
+        } else {
+            [248, 247, 251]
+        };
     let sclera_shadow = lerp_rgb(sclera_white, [186, 188, 214], 0.38);
     let lash_color = sample_quantile_color(rgba, &lash_raw, 0.14, [42, 34, 44]);
     let brow_color = sample_quantile_color(rgba, &brow_raw, 0.24, scale_rgb(hair_base, 0.68));
@@ -1781,7 +1824,11 @@ fn analyze_evidence(
         }
     }
     if mouth_seed_mask.iter().filter(|&&v| v).count() < 4 {
-        mouth_seed_mask = if has_true_mouth { true_mouth_mask.clone() } else { mouth_raw.clone() };
+        mouth_seed_mask = if has_true_mouth {
+            true_mouth_mask.clone()
+        } else {
+            mouth_raw.clone()
+        };
     }
     let mouth_line = sample_quantile_color(rgba, &mouth_seed_mask, 0.22, [132, 74, 78]);
 
@@ -1972,12 +2019,15 @@ fn analyze_evidence(
     } else {
         (eye_aligned as f64 / eye_total as f64) * eye_cov
     };
-    let hair_fit = if bangs_total >= 40 { 0.6 } else { (bangs_total as f64 / 40.0) * 0.6 }
-        + if side_reach > 0.05 || back_reach > 0.10 {
-            0.4
-        } else {
-            0.0
-        };
+    let hair_fit = if bangs_total >= 40 {
+        0.6
+    } else {
+        (bangs_total as f64 / 40.0) * 0.6
+    } + if side_reach > 0.05 || back_reach > 0.10 {
+        0.4
+    } else {
+        0.0
+    };
     out.match_score = (0.45 * face_fit + 0.35 * eye_fit + 0.20 * hair_fit).clamp(0.0, 0.99);
     out
 }
@@ -2059,8 +2109,22 @@ fn is_dark_upper_lash_band(
     let _ = frame;
     let arch_mult = if ev.is_sd { 0.90 } else { 0.84 };
     for (cu, cv, rx, ry, iris_fit, is_left) in [
-        (ev.eye_r_center.0, ev.eye_r_center.1, ev.eye_r_rx, ev.eye_r_ry, &ev.iris_r, false),
-        (ev.eye_l_center.0, ev.eye_l_center.1, ev.eye_l_rx, ev.eye_l_ry, &ev.iris_l, true),
+        (
+            ev.eye_r_center.0,
+            ev.eye_r_center.1,
+            ev.eye_r_rx,
+            ev.eye_r_ry,
+            &ev.iris_r,
+            false,
+        ),
+        (
+            ev.eye_l_center.0,
+            ev.eye_l_center.1,
+            ev.eye_l_rx,
+            ev.eye_l_ry,
+            &ev.iris_l,
+            true,
+        ),
     ] {
         let u_rel = (u - cu) / (rx * 1.06).max(1.0);
         if u_rel.abs() > 1.16 {
@@ -2073,7 +2137,11 @@ fn is_dark_upper_lash_band(
             _ => 0.0,
         };
         let arch_v = cv - ry * (1.0 - u_rel * u_rel * 0.56) * arch_mult + wing;
-        let lash_drop = if ev.is_sd { (rx * 0.09).clamp(2.0, 12.0) } else { (ry * 0.12).max(1.8) };
+        let lash_drop = if ev.is_sd {
+            (rx * 0.09).clamp(2.0, 12.0)
+        } else {
+            (ry * 0.12).max(1.8)
+        };
         let clamped_rx = iris_fit.rx.min(rx * if ev.is_sd { 0.94 } else { 0.66 });
         let clamped_ry = iris_fit.ry.min(ry * if ev.is_sd { 1.12 } else { 1.14 });
         let clamped_cv = iris_fit.center_v.clamp(cv - ry * 0.16, cv + ry * 0.14);
@@ -2091,9 +2159,7 @@ fn bang_tip_v(style: &str, u_norm: f64, frame: HeadFrame) -> f64 {
     let eye_top = frame.crown_v + frame.hh * 0.52;
     let brow_line = eye_top - frame.hh * 0.14;
     match style {
-        "blunt_bangs" => {
-            eye_top - frame.hh * 0.02 + u_norm.powi(2) * frame.hh * 0.04
-        }
+        "blunt_bangs" => eye_top - frame.hh * 0.02 + u_norm.powi(2) * frame.hh * 0.04,
         "center_part" => {
             // Signature curved M-opening right above nose bridge exposing brow/forehead.
             let center_arch = (-u_norm * u_norm * 14.0).exp();
@@ -2126,12 +2192,14 @@ fn mouth_radii(ev: &AnalyzedEvidence, eye_dist: f64, mouth_style: &str) -> (f64,
     }
     if mouth_style == "open_o" {
         let min_rx = if ev.is_sd { 0.065 } else { 0.11 };
-        let m_rx = (ev.metrics.mouth_width_ratio * eye_dist).clamp(eye_dist * min_rx, eye_dist * 0.15);
+        let m_rx =
+            (ev.metrics.mouth_width_ratio * eye_dist).clamp(eye_dist * min_rx, eye_dist * 0.15);
         let m_ry = (m_rx * 0.88).clamp(eye_dist * 0.042, eye_dist * 0.11);
         (m_rx, m_ry)
     } else {
         let min_rx = if ev.is_sd { 0.095 } else { 0.13 };
-        let m_rx = (ev.metrics.mouth_width_ratio * eye_dist).clamp(eye_dist * min_rx, eye_dist * 0.22);
+        let m_rx =
+            (ev.metrics.mouth_width_ratio * eye_dist).clamp(eye_dist * min_rx, eye_dist * 0.22);
         (m_rx, eye_dist * 0.042)
     }
 }
@@ -2148,7 +2216,8 @@ fn face_sdf(u: f64, v: f64, frame: HeadFrame, ev: &AnalyzedEvidence) -> f64 {
         _ => (1.00, 0.68, 0.12),
     };
     let max_rx_mult = if ev.is_sd { 1.44 } else { 1.24 };
-    let rx = (ev.metrics.face_rx_ratio * eye_dist * cheek_scale).clamp(eye_dist * 0.96, eye_dist * max_rx_mult);
+    let rx = (ev.metrics.face_rx_ratio * eye_dist * cheek_scale)
+        .clamp(eye_dist * 0.96, eye_dist * max_rx_mult);
     let top_v = frame.crown_v + hh * if ev.is_sd { 0.05 } else { 0.06 };
     let bot_v = if ev.is_sd {
         frame.chin_v.max(ev.mouth_v + eye_dist * 0.24) + hh * 0.03
@@ -2191,9 +2260,21 @@ fn eye_white_sdf(
         _ => 0.0,
     };
     let v_scale = match style {
-        "tareme_large" => if is_sd { 1.10 } else { 1.08 },
+        "tareme_large" => {
+            if is_sd {
+                1.10
+            } else {
+                1.08
+            }
+        }
         "almond_sharp" => 0.82,
-        _ => if is_sd { 1.04 } else { 0.96 },
+        _ => {
+            if is_sd {
+                1.04
+            } else {
+                0.96
+            }
+        }
     };
     let dv = (v - (cv + skew_v)) / (ry * v_scale).max(1.0);
     let dist_norm = (du * du + dv * dv).sqrt() - 1.0;
@@ -2243,8 +2324,12 @@ fn is_dark_lineart(c: [u8; 3]) -> bool {
 fn chroma_normalized_dist(a: [u8; 3], b: [u8; 3]) -> f64 {
     let va = [a[0] as f64 + 18.0, a[1] as f64 + 18.0, a[2] as f64 + 18.0];
     let vb = [b[0] as f64 + 18.0, b[1] as f64 + 18.0, b[2] as f64 + 18.0];
-    let na = (va[0] * va[0] + va[1] * va[1] + va[2] * va[2]).sqrt().max(1.0);
-    let nb = (vb[0] * vb[0] + vb[1] * vb[1] + vb[2] * vb[2]).sqrt().max(1.0);
+    let na = (va[0] * va[0] + va[1] * va[1] + va[2] * va[2])
+        .sqrt()
+        .max(1.0);
+    let nb = (vb[0] * vb[0] + vb[1] * vb[1] + vb[2] * vb[2])
+        .sqrt()
+        .max(1.0);
     let dr = va[0] / na - vb[0] / nb;
     let dg = va[1] / na - vb[1] / nb;
     let db = va[2] / na - vb[2] / nb;
@@ -2304,7 +2389,12 @@ fn collect_cluster_modes<F: Fn(usize) -> bool>(
 }
 
 /// Estimates true modal chromatic color from pixels passing `pred` without outline noise.
-fn estimate_modal_rgb<F: Fn(usize) -> bool>(rgba: &[u8], n: usize, fallback: [u8; 3], pred: F) -> [u8; 3] {
+fn estimate_modal_rgb<F: Fn(usize) -> bool>(
+    rgba: &[u8],
+    n: usize,
+    fallback: [u8; 3],
+    pred: F,
+) -> [u8; 3] {
     collect_cluster_modes(rgba, n, 1, 0.0, pred)
         .into_iter()
         .next()
@@ -2379,7 +2469,9 @@ fn connected_color_components(
                         continue;
                     }
                     let nc = pix_rgb(rgba, ni);
-                    if rgb_dist(nc, seed_c) <= max_color_dist || rgb_dist(nc, mean) <= max_color_dist {
+                    if rgb_dist(nc, seed_c) <= max_color_dist
+                        || rgb_dist(nc, mean) <= max_color_dist
+                    {
                         visited[ni] = true;
                         queue.push_back(ni);
                     }
@@ -2481,7 +2573,10 @@ struct WearableExtractionCtx<'a> {
     face_rx: f64,
 }
 
-fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3]) -> Option<Vec<u8>> {
+fn extract_glasses_mask(
+    ctx: &WearableExtractionCtx<'_>,
+    true_hair_rgb: [u8; 3],
+) -> Option<Vec<u8>> {
     let n = ctx.w * ctx.h;
     let eye_dist = ctx.frame.eye_dist.max(8.0);
     let (er_u, er_v) = ctx.ev.eye_r_center;
@@ -2545,8 +2640,24 @@ fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3])
             let iris_l_rn = ((u - ctx.ev.iris_l.center_u) / ctx.ev.iris_l.rx.max(2.0))
                 .hypot((v - ctx.ev.iris_l.center_v) / ctx.ev.iris_l.ry.max(2.0));
             for (is_left, cu, cv, rx, ry, irn, ev_eye) in [
-                (false, er_u, er_v, er_rx, er_ry, iris_r_rn, ctx.ev_eye_r_all[i]),
-                (true, el_u, el_v, el_rx, el_ry, iris_l_rn, ctx.ev_eye_l_all[i]),
+                (
+                    false,
+                    er_u,
+                    er_v,
+                    er_rx,
+                    er_ry,
+                    iris_r_rn,
+                    ctx.ev_eye_r_all[i],
+                ),
+                (
+                    true,
+                    el_u,
+                    el_v,
+                    el_rx,
+                    el_ry,
+                    iris_l_rn,
+                    ctx.ev_eye_l_all[i],
+                ),
             ] {
                 let rn = ((u - cu) / rx).hypot((v - cv) / ry);
                 if (0.82..=1.42).contains(&rn)
@@ -2579,8 +2690,16 @@ fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3])
 
     let min_rim_px = (eye_dist * 0.08).round().max(5.0) as usize;
     let min_bridge_px = (eye_dist * 0.05).round().max(4.0) as usize;
-    let r_span = if r_max_u > r_min_u { r_max_u - r_min_u } else { 0.0 };
-    let l_span = if l_max_u > l_min_u { l_max_u - l_min_u } else { 0.0 };
+    let r_span = if r_max_u > r_min_u {
+        r_max_u - r_min_u
+    } else {
+        0.0
+    };
+    let l_span = if l_max_u > l_min_u {
+        l_max_u - l_min_u
+    } else {
+        0.0
+    };
     let has_glasses = bridge_cnt >= min_bridge_px
         && r_rim_cnt >= min_rim_px
         && l_rim_cnt >= min_rim_px
@@ -2668,8 +2787,10 @@ fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3])
                             || is_dark_lineart(c)
                             || luma(c) < skin_luma * 0.85))
                     || (on_lower_fit && luma(c) < skin_luma - 10.0 && c_rb <= skin_rb + 14));
-            let upper_in_ring = (v < er_v && ((r_est - 0.16).max(0.90)..=(r_est + 0.48).min(1.68)).contains(&r_rn))
-                || (v < el_v && ((l_est - 0.16).max(0.90)..=(l_est + 0.48).min(1.68)).contains(&l_rn));
+            let upper_in_ring = (v < er_v
+                && ((r_est - 0.16).max(0.90)..=(r_est + 0.48).min(1.68)).contains(&r_rn))
+                || (v < el_v
+                    && ((l_est - 0.16).max(0.90)..=(l_est + 0.48).min(1.68)).contains(&l_rn));
             if is_glasses_skin_or_blush(c, skin)
                 && !lower_wire_over_blush
                 && !(is_bright_wire_in_hair && upper_in_ring)
@@ -2718,7 +2839,10 @@ fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3])
                 && (rgb_dist(c, true_hair_rgb) <= 56.0
                     || is_actual_hair_tint
                     || (chroma_normalized_dist(c, true_hair_rgb) <= 18.0 && luma(c) <= 182.0)
-                    || (ctx.ev_hair_all[i] && luma(frame_color) >= 135.0 && luma(c) < 115.0 && !on_fitted_rim_arc));
+                    || (ctx.ev_hair_all[i]
+                        && luma(frame_color) >= 135.0
+                        && luma(c) < 115.0
+                        && !on_fitted_rim_arc));
             let matches_rim_stroke = !is_side_hair_fill
                 && !is_actual_hair_tint
                 && (rgb_dist(c, frame_color) <= 68.0
@@ -2729,7 +2853,14 @@ fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3])
                     || is_upper_wire_over_hair
                     || lower_wire_over_blush);
 
-            let check_rim = |cu: f64, rn: f64, cv: f64, ry: f64, est_r: f64, temple_cond: bool, ev_eye: bool| -> (bool, bool, bool) {
+            let check_rim = |cu: f64,
+                             rn: f64,
+                             cv: f64,
+                             ry: f64,
+                             est_r: f64,
+                             temple_cond: bool,
+                             ev_eye: bool|
+             -> (bool, bool, bool) {
                 let ring_max = if v < cv {
                     (est_r + 0.48).min(1.68)
                 } else {
@@ -2784,8 +2915,24 @@ fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3])
                 && u <= (el_u + el_rx * 1.50).min(ctx.face_rx * 1.04)
                 && !temple_hair_guard;
 
-            let (r_ok, r_seed, r_zone) = check_rim(er_u, r_rn, er_v, er_ry, r_est, r_temple, ctx.ev_eye_r_all[i]);
-            let (l_ok, l_seed, l_zone) = check_rim(el_u, l_rn, el_v, el_ry, l_est, l_temple, ctx.ev_eye_l_all[i]);
+            let (r_ok, r_seed, r_zone) = check_rim(
+                er_u,
+                r_rn,
+                er_v,
+                er_ry,
+                r_est,
+                r_temple,
+                ctx.ev_eye_r_all[i],
+            );
+            let (l_ok, l_seed, l_zone) = check_rim(
+                el_u,
+                l_rn,
+                el_v,
+                el_ry,
+                l_est,
+                l_temple,
+                ctx.ev_eye_l_all[i],
+            );
 
             let bridge_ok = in_bridge && matches_rim_stroke && !is_side_hair_fill;
             if in_bridge || r_zone || l_zone {
@@ -2848,7 +2995,11 @@ fn extract_glasses_mask(ctx: &WearableExtractionCtx<'_>, true_hair_rgb: [u8; 3])
                 if out[i] > 0 || !ring_zone[i] || ctx.ev.fg_alpha[i] <= 32 {
                     continue;
                 }
-                if ctx.ev_eye_r_all[i] || ctx.ev_eye_l_all[i] || ctx.ev_brow_r[i] || ctx.ev_brow_l[i] {
+                if ctx.ev_eye_r_all[i]
+                    || ctx.ev_eye_l_all[i]
+                    || ctx.ev_brow_r[i]
+                    || ctx.ev_brow_l[i]
+                {
                     continue;
                 }
                 let mut bracketed = false;
@@ -3139,8 +3290,12 @@ fn extract_hat_and_head_acc(
         let long_wisp = !touches_hat && cw.max(ch) >= eye_dist * 0.22 && fill_density < 0.30;
         let same_hue_hair_shade = !touches_hat
             && min_hair_chr < 24.0
-            && (luma(mean) <= hair_max_luma + 14.0 || (interior_frac < 0.44 && fill_density < 0.36));
-        if long_wisp || same_hue_hair_shade || (min_hair_rgb < 88.0 && min_hair_chr < 26.0 && !touches_hat) {
+            && (luma(mean) <= hair_max_luma + 14.0
+                || (interior_frac < 0.44 && fill_density < 0.36));
+        if long_wisp
+            || same_hue_hair_shade
+            || (min_hair_rgb < 88.0 && min_hair_chr < 26.0 && !touches_hat)
+        {
             continue;
         }
 
@@ -3214,8 +3369,12 @@ fn extract_hat_and_head_acc(
                     || y + 1 == ctx.h
                     || (!hat_bool[i - 1] && !ribbon_bool[i - 1] && !enclosed_free[i - 1])
                     || (!hat_bool[i + 1] && !ribbon_bool[i + 1] && !enclosed_free[i + 1])
-                    || (!hat_bool[i - ctx.w] && !ribbon_bool[i - ctx.w] && !enclosed_free[i - ctx.w])
-                    || (!hat_bool[i + ctx.w] && !ribbon_bool[i + ctx.w] && !enclosed_free[i + ctx.w]);
+                    || (!hat_bool[i - ctx.w]
+                        && !ribbon_bool[i - ctx.w]
+                        && !enclosed_free[i - ctx.w])
+                    || (!hat_bool[i + ctx.w]
+                        && !ribbon_bool[i + ctx.w]
+                        && !enclosed_free[i + ctx.w]);
                 if at_outside {
                     reachable[i] = true;
                     q.push_back(i);
@@ -3416,7 +3575,8 @@ fn extract_outfit_sublayers(
 
     let min_hand_area = ((eye_dist * 0.09).powi(2) as usize).max(48);
     let max_hand_area = (eye_dist * eye_dist * 0.18) as usize;
-    let hand_comps = connected_color_components(ctx.rgba, &skin_cand, ctx.w, ctx.h, 52.0, min_hand_area);
+    let hand_comps =
+        connected_color_components(ctx.rgba, &skin_cand, ctx.w, ctx.h, 52.0, min_hand_area);
     let mut hands_bool = vec![false; n];
     let mut hands_cnt = 0usize;
     for (pxs, mean, cx, cy, cw, ch) in hand_comps {
@@ -3473,10 +3633,11 @@ fn extract_outfit_sublayers(
             }
         }
         let interior_frac = interior_cnt as f64 / pxs.len().max(1) as f64;
-        let cool_border_glare =
-            (!warm_skin || (mean[0] as i32 <= mean[2] as i32 + 4)) && (touches_outer_edge || cu.abs() > eye_dist * 1.32);
-        let centered_chest =
-            min_u < -eye_dist * 0.16 && max_u > eye_dist * 0.16 && (pxs.len() as f64) > eye_dist * eye_dist * 0.05;
+        let cool_border_glare = (!warm_skin || (mean[0] as i32 <= mean[2] as i32 + 4))
+            && (touches_outer_edge || cu.abs() > eye_dist * 1.32);
+        let centered_chest = min_u < -eye_dist * 0.16
+            && max_u > eye_dist * 0.16
+            && (pxs.len() as f64) > eye_dist * eye_dist * 0.05;
         if !touches_upper_neck
             && !centered_chest
             && !cool_border_glare
@@ -3495,13 +3656,24 @@ fn extract_outfit_sublayers(
         let mut blocked_h = vec![false; n];
         for i in 0..n {
             if face_vis[i] > 0 {
-                let (u, v) = ctx.frame.to_local(DVec2::new((i % ctx.w) as f64, (i / ctx.w) as f64));
+                let (u, v) = ctx
+                    .frame
+                    .to_local(DVec2::new((i % ctx.w) as f64, (i / ctx.w) as f64));
                 if face_sdf(u, v, ctx.frame, ctx.ev) <= -1.5 {
                     blocked_h[i] = true;
                 }
             }
         }
-        attach_adjacent_outline(&mut hands_bool, ctx.rgba, &ctx.ev.fg_alpha, &blocked_h, ctx.w, ctx.h, 2, 118.0);
+        attach_adjacent_outline(
+            &mut hands_bool,
+            ctx.rgba,
+            &ctx.ev.fg_alpha,
+            &blocked_h,
+            ctx.w,
+            ctx.h,
+            2,
+            118.0,
+        );
         let mut hands_mask = vec![0u8; n];
         for (i, &on) in hands_bool.iter().enumerate() {
             if on && ctx.ev.fg_alpha[i] > 0 {
@@ -3668,7 +3840,9 @@ fn extract_outfit_sublayers(
         }
         let lbl = labels[i] as usize;
         if lbl < centers.len() {
-            let (u, v) = ctx.frame.to_local(DVec2::new((i % ctx.w) as f64, (i / ctx.w) as f64));
+            let (u, v) = ctx
+                .frame
+                .to_local(DVec2::new((i % ctx.w) as f64, (i / ctx.w) as f64));
             final_counts[lbl] += 1;
             u_sum[lbl] += u;
             v_sum[lbl] += v;
@@ -3763,7 +3937,10 @@ fn extract_outfit_sublayers(
             && span >= eye_dist * 0.55
         {
             "clothes_collar"
-        } else if frac <= 0.16 && med_u.abs() <= eye_dist * 0.45 && med_v <= ctx.frame.chin_v + hh * 1.05 {
+        } else if frac <= 0.16
+            && med_u.abs() <= eye_dist * 0.45
+            && med_v <= ctx.frame.chin_v + hh * 1.05
+        {
             "clothes_acc"
         } else if span >= primary_span * 0.96 && frac >= 0.18 {
             "clothes_outer"
@@ -3775,13 +3952,18 @@ fn extract_outfit_sublayers(
             candidate_name.to_string()
         } else {
             let mut n_idx = 2usize;
-            while taken_names.iter().any(|s| s == &format!("{candidate_name}_{n_idx}")) {
+            while taken_names
+                .iter()
+                .any(|s| s == &format!("{candidate_name}_{n_idx}"))
+            {
                 n_idx += 1;
             }
             format!("{candidate_name}_{n_idx}")
         };
         taken_names.push(final_name.clone());
-        let mask_entry = extra_masks.entry(final_name).or_insert_with(|| vec![0u8; n]);
+        let mask_entry = extra_masks
+            .entry(final_name)
+            .or_insert_with(|| vec![0u8; n]);
         for (i, ca) in clothes_vis.iter_mut().enumerate() {
             if *ca > 0 && labels[i] as usize == k && keep_in_sub[i] {
                 mask_entry[i] = *ca;
@@ -3944,15 +4126,27 @@ fn apply_lineart_pass(
         return;
     }
     let n = w * h;
-    let roles: Vec<crate::core::PartRole> =
-        out.part_ids.iter().map(|id| crate::core::infer_part_role(id, None)).collect();
+    let roles: Vec<crate::core::PartRole> = out
+        .part_ids
+        .iter()
+        .map(|id| crate::core::infer_part_role(id, None))
+        .collect();
     let holdout = current_eval_holdout();
     let held: Vec<Option<&[bool]>> = out
         .part_ids
         .iter()
-        .map(|id| holdout.as_ref().and_then(|hd| hd.layers.get(id)).map(|v| v.as_slice()))
+        .map(|id| {
+            holdout
+                .as_ref()
+                .and_then(|hd| hd.layers.get(id))
+                .map(|v| v.as_slice())
+        })
         .collect();
-    let mut textures: Vec<Option<Vec<u8>>> = out.textures.iter().map(|t| decode_texture_rgba(t, n)).collect();
+    let mut textures: Vec<Option<Vec<u8>>> = out
+        .textures
+        .iter()
+        .map(|t| decode_texture_rgba(t, n))
+        .collect();
     let scene = lineart::LineArtScene {
         ids: &out.part_ids,
         roles: &roles,
@@ -3998,7 +4192,10 @@ fn apply_lineart_pass(
 fn decode_texture_rgba(t: &Option<String>, n: usize) -> Option<Vec<u8>> {
     let b64 = t.as_ref()?.strip_prefix("data:image/png;base64,")?;
     let bytes = STANDARD.decode(b64).ok()?;
-    let img = image::load_from_memory(&bytes).ok()?.into_rgba8().into_raw();
+    let img = image::load_from_memory(&bytes)
+        .ok()?
+        .into_rgba8()
+        .into_raw();
     (img.len() == n * 4).then_some(img)
 }
 
@@ -4007,7 +4204,10 @@ fn encode_texture_rgba(tex: &[u8], w: usize, h: usize) -> Option<String> {
     PngEncoder::new_with_quality(&mut png_bytes, CompressionType::Fast, FilterType::Sub)
         .write_image(tex, w as u32, h as u32, ColorType::Rgba8.into())
         .ok()?;
-    Some(format!("data:image/png;base64,{}", STANDARD.encode(&png_bytes)))
+    Some(format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(&png_bytes)
+    ))
 }
 
 /// See `synthesize_template_bank_for_stage`. A hidden texel of `current` that `base` lacks is kept
@@ -4027,9 +4227,16 @@ fn merge_rest_invariant(
         return current;
     }
     let layers = current.part_ids.len();
-    let tex_b: Vec<Option<Vec<u8>>> = base.textures.iter().map(|t| decode_texture_rgba(t, n)).collect();
-    let tex_c: Vec<Option<Vec<u8>>> =
-        current.textures.iter().map(|t| decode_texture_rgba(t, n)).collect();
+    let tex_b: Vec<Option<Vec<u8>>> = base
+        .textures
+        .iter()
+        .map(|t| decode_texture_rgba(t, n))
+        .collect();
+    let tex_c: Vec<Option<Vec<u8>>> = current
+        .textures
+        .iter()
+        .map(|t| decode_texture_rgba(t, n))
+        .collect();
     let candidate = |p: usize, i: usize| {
         current.fill_masks[p][i] > 0
             && base.fill_masks[p][i] == 0
@@ -4126,11 +4333,27 @@ fn synthesize_template_bank_for_stage_raw(
         .clamp(frame.chin_v + hh * 0.06, frame.chin_v + hh * 0.65);
 
     let eye_style = ev.resolved.eye_style.as_deref().unwrap_or("round_bright");
-    let front_style = ev.resolved.hair_front_style.as_deref().unwrap_or("center_part");
-    let side_style = ev.resolved.hair_side_style.as_deref().unwrap_or("chest_locks");
-    let back_style = ev.resolved.hair_back_style.as_deref().unwrap_or("long_wave");
+    let front_style = ev
+        .resolved
+        .hair_front_style
+        .as_deref()
+        .unwrap_or("center_part");
+    let side_style = ev
+        .resolved
+        .hair_side_style
+        .as_deref()
+        .unwrap_or("chest_locks");
+    let back_style = ev
+        .resolved
+        .hair_back_style
+        .as_deref()
+        .unwrap_or("long_wave");
     let mouth_style = ev.resolved.mouth_style.as_deref().unwrap_or("soft_smile");
-    let clothes_style = ev.resolved.clothes_style.as_deref().unwrap_or("crew_sweater");
+    let clothes_style = ev
+        .resolved
+        .clothes_style
+        .as_deref()
+        .unwrap_or("crew_sweater");
 
     // 1. Collect aggregate evidence unions for fast lookup.
     let mut ev_hair_all = vec![false; n];
@@ -4233,7 +4456,10 @@ fn synthesize_template_bank_for_stage_raw(
         }
         let k = i * 4;
         let rgb = [rgba[k], rgba[k + 1], rgba[k + 2]];
-        let ch_span = rgb[0].max(rgb[1]).max(rgb[2]).saturating_sub(rgb[0].min(rgb[1]).min(rgb[2]));
+        let ch_span = rgb[0]
+            .max(rgb[1])
+            .max(rgb[2])
+            .saturating_sub(rgb[0].min(rgb[1]).min(rgb[2]));
         let is_sclera_like = luma(rgb) > skin_base_luma + 10.0 && ch_span < 12;
         let is_cool_tint = (rgb[2] as i32) > (rgb[0] as i32) + 2;
         if luma(rgb) < skin_base_luma * 0.80
@@ -4282,14 +4508,8 @@ fn synthesize_template_bank_for_stage_raw(
         .hair_front_style
         .as_deref()
         .is_some_and(|s| s != "auto");
-    let explicit_face_override = overrides
-        .face_style
-        .as_deref()
-        .is_some_and(|s| s != "auto");
-    let explicit_eye_override = overrides
-        .eye_style
-        .as_deref()
-        .is_some_and(|s| s != "auto");
+    let explicit_face_override = overrides.face_style.as_deref().is_some_and(|s| s != "auto");
+    let explicit_eye_override = overrides.eye_style.as_deref().is_some_and(|s| s != "auto");
     let explicit_mouth_override = overrides
         .mouth_style
         .as_deref()
@@ -4337,9 +4557,13 @@ fn synthesize_template_bank_for_stage_raw(
             let back_center_v = (frame.chin_v + frame.crown_v) * 0.5 + hh * 0.22;
             let back_up_ry = (back_center_v - (frame.crown_v + hh * 0.04)).max(16.0);
             let back_dn_ry = (back_max_v - back_center_v).max(16.0);
-            let back_ry = if v < back_center_v { back_up_ry } else { back_dn_ry };
-            let back_oval_r = ((u - back_cx) / (back_half_w + 4.0).max(1.0))
-                .hypot((v - back_center_v) / back_ry);
+            let back_ry = if v < back_center_v {
+                back_up_ry
+            } else {
+                back_dn_ry
+            };
+            let back_oval_r =
+                ((u - back_cx) / (back_half_w + 4.0).max(1.0)).hypot((v - back_center_v) / back_ry);
             let in_neck_or_body_occlude = (ev_neck[i]
                 || ((ev_clothes[i] || ev_body[i]) && v <= ev.clothes_top_v + hh * 0.24))
                 && v >= frame.chin_v - hh * 0.06
@@ -4360,7 +4584,8 @@ fn synthesize_template_bank_for_stage_raw(
 
             // --- Layer 1: body (continuous canonical SD/LD torso & shoulder silhouette behind neck & clothes) ---
             let allow_canonical_outside_fg = stage == "base_silhouette";
-            let shoulder_hw = (ev.metrics.shoulder_width_ratio * eye_dist).clamp(eye_dist * 1.18, eye_dist * 2.55);
+            let shoulder_hw = (ev.metrics.shoulder_width_ratio * eye_dist)
+                .clamp(eye_dist * 1.18, eye_dist * 2.55);
             let body_top = frame.chin_v + hh * if ev.is_sd { 0.04 } else { 0.05 };
             let body_bot = ev.fg_max_v.max(frame.chin_v + hh * 1.05);
             if v >= body_top && v <= body_bot {
@@ -4424,7 +4649,9 @@ fn synthesize_template_bank_for_stage_raw(
                 if let Some(local_top_v) = sample_clothes_top_v(&ev, frame, u) {
                     if v >= local_top_v + 1.0 {
                         let cl_d = local_top_v + 1.0 - v;
-                        let ta = sdf_to_alpha(cl_d.max((u - ev.torso_cx_u).abs() - shoulder_hw * 0.98)).min(fg_a);
+                        let ta =
+                            sdf_to_alpha(cl_d.max((u - ev.torso_cx_u).abs() - shoulder_hw * 0.98))
+                                .min(fg_a);
                         tpl_masks[L_CLOTHES][i] = tpl_masks[L_CLOTHES][i].max(ta);
                     }
                 }
@@ -4432,7 +4659,8 @@ fn synthesize_template_bank_for_stage_raw(
 
             // --- Layer 4: face (solid hole-free organic silhouette skin sheet, no boxy wings) ---
             let fd = face_sdf(u, v, frame, &ev);
-            let in_socket_interior = u.abs() <= er_u.abs().max(el_u.abs()) + er_rx.max(el_rx) * 1.38
+            let in_socket_interior = u.abs()
+                <= er_u.abs().max(el_u.abs()) + er_rx.max(el_rx) * 1.38
                 && v >= er_v.min(el_v) - er_ry.max(el_ry) * 1.95
                 && v <= ev.mouth_v + hh * if ev.is_sd { 0.18 } else { 0.10 };
             let in_eye_or_mouth_ev = ev_eye_r_all[i]
@@ -4441,7 +4669,9 @@ fn synthesize_template_bank_for_stage_raw(
                 || ev_brow_l[i]
                 || ev_mouth_all[i]
                 || ev.true_mouth_mask[i];
-            if fd <= 1.5 && (allow_canonical_outside_fg || (fg_a > 0 && !(ev_hair_back[i] && !ev_face[i]))) {
+            if fd <= 1.5
+                && (allow_canonical_outside_fg || (fg_a > 0 && !(ev_hair_back[i] && !ev_face[i])))
+            {
                 let cap = if allow_canonical_outside_fg {
                     if fd <= 0.0 || in_socket_interior || in_eye_or_mouth_ev {
                         255
@@ -4463,20 +4693,52 @@ fn synthesize_template_bank_for_stage_raw(
             // --- Layers 5..12: Eyes (R: 5..8, L: 9..12) ---
             let iris_max_rx_mult = if ev.is_sd { 0.94 } else { 0.66 };
             let px_luma = luma(pix_rgb(rgba, i));
-            for (side_idx, (cu, cv, rx, ry, iris_fit, is_left, ev_iris_s, ev_up_s, ev_lo_s, ev_all_s)) in [
+            for (
+                side_idx,
+                (cu, cv, rx, ry, iris_fit, is_left, ev_iris_s, ev_up_s, ev_lo_s, ev_all_s),
+            ) in [
                 (
                     L_EYE_R_BASE,
-                    (er_u, er_v, er_rx, er_ry, &ev.iris_r, false, &ev_iris_r, &ev_upper_r, &ev_lower_r, &ev_eye_r_all),
+                    (
+                        er_u,
+                        er_v,
+                        er_rx,
+                        er_ry,
+                        &ev.iris_r,
+                        false,
+                        &ev_iris_r,
+                        &ev_upper_r,
+                        &ev_lower_r,
+                        &ev_eye_r_all,
+                    ),
                 ),
                 (
                     L_EYE_L_BASE,
-                    (el_u, el_v, el_rx, el_ry, &ev.iris_l, true, &ev_iris_l, &ev_upper_l, &ev_lower_l, &ev_eye_l_all),
+                    (
+                        el_u,
+                        el_v,
+                        el_rx,
+                        el_ry,
+                        &ev.iris_l,
+                        true,
+                        &ev_iris_l,
+                        &ev_upper_l,
+                        &ev_lower_l,
+                        &ev_eye_l_all,
+                    ),
                 ),
             ] {
                 // Smooth sclera (`white`) inside upper/lower eyelid corners
                 let sclera_rx = if ev.is_sd { rx * 0.99 } else { rx * 0.96 };
                 let sclera_ry = if ev.is_sd { ry * 0.95 } else { ry * 0.88 };
-                let wd = eye_white_sdf(u, v, (cu, cv, sclera_rx, sclera_ry), is_left, eye_style, ev.is_sd);
+                let wd = eye_white_sdf(
+                    u,
+                    v,
+                    (cu, cv, sclera_rx, sclera_ry),
+                    is_left,
+                    eye_style,
+                    ev.is_sd,
+                );
                 if wd <= 1.2 {
                     tpl_masks[side_idx][i] = tpl_masks[side_idx][i].max(sdf_to_alpha(wd));
                 }
@@ -4508,21 +4770,24 @@ fn synthesize_template_bank_for_stage_raw(
                 let u_rel = (u - cu) / (rx * 1.06).max(1.0);
                 let corner_taper = (1.0 - u_rel * u_rel).max(0.0).powf(0.75);
                 // Motion-ready smooth crescent lower lid (`lower`)
-                let lower_arch = cv + ry * (1.0 - u_rel * u_rel * 0.42) * if ev.is_sd { 0.86 } else { 0.72 };
-                let lower_lash_h = if ev.is_sd { (rx * 0.07).clamp(1.5, 10.0) } else { (ry * 0.08).max(1.5) };
+                let lower_arch =
+                    cv + ry * (1.0 - u_rel * u_rel * 0.42) * if ev.is_sd { 0.86 } else { 0.72 };
+                let lower_lash_h = if ev.is_sd {
+                    (rx * 0.07).clamp(1.5, 10.0)
+                } else {
+                    (ry * 0.08).max(1.5)
+                };
                 if u_rel.abs() <= 1.04 && fg_a > 0 {
                     let ld_top = (lower_arch - lower_lash_h * corner_taper) - v;
                     let ld_bot = v - (lower_arch + ry * 0.22 * corner_taper + 1.5);
                     let ld_side = (u_rel.abs() - 1.02) * rx;
                     let ld = ld_top.max(ld_bot).max(ld_side);
                     if ld <= 1.2 {
-                        tpl_masks[side_idx + 2][i] = tpl_masks[side_idx + 2][i].max(sdf_to_alpha(ld).min(fg_a));
+                        tpl_masks[side_idx + 2][i] =
+                            tpl_masks[side_idx + 2][i].max(sdf_to_alpha(ld).min(fg_a));
                     }
                 }
-                if ev_lo_s[i]
-                    && u_rel.abs() <= 1.08
-                    && (v - lower_arch).abs() <= ry * 0.42
-                {
+                if ev_lo_s[i] && u_rel.abs() <= 1.08 && (v - lower_arch).abs() <= ry * 0.42 {
                     tpl_masks[side_idx + 2][i] = tpl_masks[side_idx + 2][i].max(fg_a);
                 }
                 // Upper lid (`upper`): in default mode keep closing skin apron strictly above open iris/sclera!
@@ -4534,14 +4799,18 @@ fn synthesize_template_bank_for_stage_raw(
                 };
                 let arch_mult = if ev.is_sd { 0.90 } else { 0.84 };
                 let arch_v = cv - ry * (1.0 - u_rel * u_rel * 0.56) * arch_mult + wing;
-                let lash_drop = if ev.is_sd { (rx * 0.09).clamp(2.0, 12.0) } else { (ry * 0.12).max(1.8) };
+                let lash_drop = if ev.is_sd {
+                    (rx * 0.09).clamp(2.0, 12.0)
+                } else {
+                    (ry * 0.12).max(1.8)
+                };
                 let px_rgb = pix_rgb(rgba, i);
                 let px_chroma = px_rgb[0]
                     .max(px_rgb[1])
                     .max(px_rgb[2])
                     .saturating_sub(px_rgb[0].min(px_rgb[1]).min(px_rgb[2]));
-                let is_dark_lash_px = is_dark_lineart(px_rgb)
-                    || rgb_dist(px_rgb, ev.palette.lash_color) <= 44.0;
+                let is_dark_lash_px =
+                    is_dark_lineart(px_rgb) || rgb_dist(px_rgb, ev.palette.lash_color) <= 44.0;
                 let iris_rel = ((u - iris_fit.center_u) / clamped_rx.max(1.0))
                     .hypot((v - clamped_cv) / clamped_ry.max(1.0));
                 let in_fitted_iris_body = iris_rel <= 1.02
@@ -4559,10 +4828,15 @@ fn synthesize_template_bank_for_stage_raw(
                         || (in_iris_opening && !is_dark_lineart(px_rgb)));
                 let is_exposed_eye_core = !explicit_eye_override
                     && (in_fitted_iris_body
-                        || (ev_iris_s[i] && (!ev_up_s[i] || is_open_eye_core_color || in_iris_opening))
-                        || (ev_all_s[i] && (!ev_up_s[i] && px_luma >= sclera_luma_thresh || is_open_eye_core_color)));
+                        || (ev_iris_s[i]
+                            && (!ev_up_s[i] || is_open_eye_core_color || in_iris_opening))
+                        || (ev_all_s[i]
+                            && (!ev_up_s[i] && px_luma >= sclera_luma_thresh
+                                || is_open_eye_core_color)));
                 if u_rel.abs() <= 1.06 && !is_exposed_eye_core {
-                    let lid_band = (ry * if ev.is_sd { 0.34 } else { 0.44 }) * (0.20 + 0.80 * corner_taper) + 2.5;
+                    let lid_band = (ry * if ev.is_sd { 0.34 } else { 0.44 })
+                        * (0.20 + 0.80 * corner_taper)
+                        + 2.5;
                     let top_cover = arch_v - lid_band;
                     let bot_lash = if explicit_eye_override {
                         arch_v + lash_drop * (0.45 + 0.55 * corner_taper)
@@ -4575,7 +4849,8 @@ fn synthesize_template_bank_for_stage_raw(
                     let ud_top = top_cover - v;
                     let ud = ud_bot.max(ud_top);
                     if ud <= 1.2 {
-                        tpl_masks[side_idx + 3][i] = tpl_masks[side_idx + 3][i].max(sdf_to_alpha(ud));
+                        tpl_masks[side_idx + 3][i] =
+                            tpl_masks[side_idx + 3][i].max(sdf_to_alpha(ud));
                     }
                 }
                 let outer_u_signed = u_rel * outer_sign;
@@ -4614,7 +4889,8 @@ fn synthesize_template_bank_for_stage_raw(
             ] {
                 let u_rel = (u - cu) / (rx * 1.12).max(1.0);
                 let brow_lift = if ev.is_sd { ry * 1.32 } else { ry * 1.85 };
-                let brow_arch_v = cv - brow_lift + u_rel * sign * ry * 0.12 + u_rel * u_rel * ry * 0.24;
+                let brow_arch_v =
+                    cv - brow_lift + u_rel * sign * ry * 0.12 + u_rel * u_rel * ry * 0.24;
                 let half_thick = if ev.is_sd {
                     (rx * 0.08).clamp(2.0, 9.0)
                 } else {
@@ -4663,7 +4939,9 @@ fn synthesize_template_bank_for_stage_raw(
                 } else if true_mouth_dil1[i] && !ev.true_mouth_mask[i] {
                     // Preserve a 1px anti-aliased edge strictly around dark mouth strokes without carving cheek skin.
                     let px = pix_rgb(rgba, i);
-                    if luma(px) < luma(ev.palette.skin_base) - 10.0 || rgb_dist(px, ev.palette.mouth_line) <= 44.0 {
+                    if luma(px) < luma(ev.palette.skin_base) - 10.0
+                        || rgb_dist(px, ev.palette.mouth_line) <= 44.0
+                    {
                         if v <= ev.mouth_v + 1.0 {
                             tpl_masks[17][i] = tpl_masks[17][i].max(fg_a);
                         } else {
@@ -4683,24 +4961,38 @@ fn synthesize_template_bank_for_stage_raw(
                         _ => 0.0,
                     };
                     let lip_y = ev.mouth_v + lip_curve;
-                    let cushion_h = if mouth_style == "open_o" { m_inner_ry * 1.15 } else { eye_dist * 0.032 };
-                    let upper_overlap = if mouth_style == "open_o" { m_inner_ry * 0.25 } else { eye_dist * 0.008 };
+                    let cushion_h = if mouth_style == "open_o" {
+                        m_inner_ry * 1.15
+                    } else {
+                        eye_dist * 0.032
+                    };
+                    let upper_overlap = if mouth_style == "open_o" {
+                        m_inner_ry * 0.25
+                    } else {
+                        eye_dist * 0.008
+                    };
                     if mouth_style == "open_o" {
                         if v >= lip_y && v <= lip_y + cushion_h && m_dist >= -1.0 {
                             let a_l = sdf_to_alpha((v - (lip_y + cushion_h)).max(lip_y - v));
                             tpl_masks[16][i] = tpl_masks[16][i].max(a_l);
                         }
                         if v >= lip_y - cushion_h && v <= lip_y + upper_overlap && m_dist >= -1.0 {
-                            let a_u = sdf_to_alpha((v - (lip_y + upper_overlap)).max(lip_y - cushion_h - v));
+                            let a_u = sdf_to_alpha(
+                                (v - (lip_y + upper_overlap)).max(lip_y - cushion_h - v),
+                            );
                             tpl_masks[17][i] = tpl_masks[17][i].max(a_u);
                         }
                     } else {
                         if v >= lip_y - eye_dist * 0.006 && v <= lip_y + cushion_h {
-                            let a_l = sdf_to_alpha((v - (lip_y + cushion_h)).max(lip_y - eye_dist * 0.006 - v));
+                            let a_l = sdf_to_alpha(
+                                (v - (lip_y + cushion_h)).max(lip_y - eye_dist * 0.006 - v),
+                            );
                             tpl_masks[16][i] = tpl_masks[16][i].max(a_l);
                         }
                         if v >= lip_y - cushion_h && v <= lip_y + upper_overlap {
-                            let a_u = sdf_to_alpha((v - (lip_y + upper_overlap)).max(lip_y - cushion_h - v));
+                            let a_u = sdf_to_alpha(
+                                (v - (lip_y + upper_overlap)).max(lip_y - cushion_h - v),
+                            );
                             tpl_masks[17][i] = tpl_masks[17][i].max(a_u);
                         }
                     }
@@ -4718,14 +5010,20 @@ fn synthesize_template_bank_for_stage_raw(
             let is_head_accessory = ev_clothes[i] && v <= er_v.min(el_v) && !ev_face[i];
             let has_front_ev = ev_hair_all[i] || is_head_accessory;
             let in_scalp_dome = v <= er_v.min(el_v) - er_ry * 0.20 && u.abs() <= hood_cap_w;
-            let in_front_zone = u.abs() <= front_half_w && (v <= bang_v + hh * 0.08 || in_scalp_dome);
+            let in_front_zone =
+                u.abs() <= front_half_w && (v <= bang_v + hh * 0.08 || in_scalp_dome);
             let is_template_front = if explicit_front_override {
-                v >= frame.crown_v - hh * 0.04 && u.abs() <= face_rx * 0.96 && (v <= bang_v || (v <= er_v.min(el_v) - er_ry * 0.35 && has_front_ev))
+                v >= frame.crown_v - hh * 0.04
+                    && u.abs() <= face_rx * 0.96
+                    && (v <= bang_v || (v <= er_v.min(el_v) - er_ry * 0.35 && has_front_ev))
             } else {
                 has_front_ev && in_front_zone
             };
-            let in_eye_iris_core = in_fitted_iris_interior(u, v, er_u, er_v, er_rx, er_ry, &ev.iris_r, false, eye_style, ev.is_sd)
-                || in_fitted_iris_interior(u, v, el_u, el_v, el_rx, el_ry, &ev.iris_l, true, eye_style, ev.is_sd);
+            let in_eye_iris_core = in_fitted_iris_interior(
+                u, v, er_u, er_v, er_rx, er_ry, &ev.iris_r, false, eye_style, ev.is_sd,
+            ) || in_fitted_iris_interior(
+                u, v, el_u, el_v, el_rx, el_ry, &ev.iris_l, true, eye_style, ev.is_sd,
+            );
             let in_upper_lash_band = !explicit_front_override
                 && is_dark_upper_lash_band(u, v, pix_rgb(rgba, i), frame, &ev, eye_style);
             let in_eye_feature = ev_upper_r[i]
@@ -4742,7 +5040,11 @@ fn synthesize_template_bank_for_stage_raw(
                         && v <= temple_join_v.max(bang_v + hh * 0.08)))
             {
                 let d_edge = if in_front_zone { v - bang_v - 4.0 } else { 0.0 };
-                let a_f = if has_front_ev { fg_a } else { sdf_to_alpha(d_edge).min(fg_a) };
+                let a_f = if has_front_ev {
+                    fg_a
+                } else {
+                    sdf_to_alpha(d_edge).min(fg_a)
+                };
                 tpl_masks[L_HAIR_FRONT][i] = tpl_masks[L_HAIR_FRONT][i].max(a_f);
             }
 
@@ -4759,7 +5061,9 @@ fn synthesize_template_bank_for_stage_raw(
             {
                 let overlap_t = smoothstep(er_v.min(el_v), er_v.min(el_v) + hh * 0.16, v);
                 let inner_u = face_rx
-                    * (0.42 + 0.06 * overlap_t + 0.14 * (1.0 - smoothstep(er_v.min(el_v), frame.chin_v, v)));
+                    * (0.42
+                        + 0.06 * overlap_t
+                        + 0.14 * (1.0 - smoothstep(er_v.min(el_v), frame.chin_v, v)));
                 for (side_slot, sign) in [(L_HAIR_SIDE_R, -1.0f64), (L_HAIR_SIDE_L, 1.0f64)] {
                     if u * sign <= 0.0 {
                         continue;
@@ -4830,24 +5134,59 @@ fn synthesize_template_bank_for_stage_raw(
                         .max(px_rgb[1])
                         .max(px_rgb[2])
                         .saturating_sub(px_rgb[0].min(px_rgb[1]).min(px_rgb[2]));
-                    let is_open_color = (px_chroma >= 24 && px_luma >= 95.0) || px_luma >= sclera_luma_thresh;
-                    let is_open_side = |cu: f64, cv: f64, rx: f64, ry: f64, iris_fit: &IrisFit, is_left: bool, ev_iris: bool, ev_all: bool, ev_up: bool, ev_lo: bool| -> bool {
+                    let is_open_color =
+                        (px_chroma >= 24 && px_luma >= 95.0) || px_luma >= sclera_luma_thresh;
+                    let is_open_side = |cu: f64,
+                                        cv: f64,
+                                        rx: f64,
+                                        ry: f64,
+                                        iris_fit: &IrisFit,
+                                        is_left: bool,
+                                        ev_iris: bool,
+                                        ev_all: bool,
+                                        ev_up: bool,
+                                        ev_lo: bool|
+                     -> bool {
                         let (u, v) = frame.to_local(DVec2::new(x as f64, y as f64));
                         let in_socket_opening = v >= cv - ry * 0.78;
                         let in_iris_core = ev_iris
                             && in_socket_opening
                             && !(is_dark_lineart(px_rgb) && v < cv - ry * 0.58);
-                        let in_fitted_iris_core = in_fitted_iris_interior(u, v, cu, cv, rx, ry, iris_fit, is_left, eye_style, ev.is_sd)
-                            && !(is_dark_lineart(px_rgb) && v < cv - ry * 0.45);
+                        let in_fitted_iris_core = in_fitted_iris_interior(
+                            u, v, cu, cv, rx, ry, iris_fit, is_left, eye_style, ev.is_sd,
+                        ) && !(is_dark_lineart(px_rgb)
+                            && v < cv - ry * 0.45);
                         in_fitted_iris_core
                             || ((ev_iris || (ev_all && is_open_color))
                                 && (!ev_up || in_iris_core || (in_socket_opening && is_open_color))
                                 && !(ev_lo && !ev_iris))
                     };
                     if ((layer_idx == L_EYE_R_BASE + 3 || layer_idx == L_EYE_R_BASE + 2)
-                        && is_open_side(er_u, er_v, er_rx, er_ry, &ev.iris_r, false, ev_iris_r[i], ev_eye_r_all[i], ev_upper_r[i], ev_lower_r[i]))
+                        && is_open_side(
+                            er_u,
+                            er_v,
+                            er_rx,
+                            er_ry,
+                            &ev.iris_r,
+                            false,
+                            ev_iris_r[i],
+                            ev_eye_r_all[i],
+                            ev_upper_r[i],
+                            ev_lower_r[i],
+                        ))
                         || ((layer_idx == L_EYE_L_BASE + 3 || layer_idx == L_EYE_L_BASE + 2)
-                            && is_open_side(el_u, el_v, el_rx, el_ry, &ev.iris_l, true, ev_iris_l[i], ev_eye_l_all[i], ev_upper_l[i], ev_lower_l[i]))
+                            && is_open_side(
+                                el_u,
+                                el_v,
+                                el_rx,
+                                el_ry,
+                                &ev.iris_l,
+                                true,
+                                ev_iris_l[i],
+                                ev_eye_l_all[i],
+                                ev_upper_l[i],
+                                ev_lower_l[i],
+                            ))
                     {
                         continue;
                     }
@@ -4927,17 +5266,24 @@ fn synthesize_template_bank_for_stage_raw(
             let px_c = pix_rgb(rgba, i);
             let is_cool_collar = (px_c[2] as i32) > (px_c[0] as i32) + 4
                 && luma(px_c) < luma(ev.palette.skin_base) * 0.78;
-            let in_eye_iris_or_lash = in_fitted_iris_interior(u, v, er_u, er_v, er_rx, er_ry, &ev.iris_r, false, eye_style, ev.is_sd)
-                || in_fitted_iris_interior(u, v, el_u, el_v, el_rx, el_ry, &ev.iris_l, true, eye_style, ev.is_sd)
-                || is_dark_upper_lash_band(u, v, px_c, frame, &ev, eye_style);
-            let is_dark_lash_px = is_dark_lineart(px_c)
-                || rgb_dist(px_c, ev.palette.lash_color) <= 44.0;
+            let in_eye_iris_or_lash =
+                in_fitted_iris_interior(
+                    u, v, er_u, er_v, er_rx, er_ry, &ev.iris_r, false, eye_style, ev.is_sd,
+                ) || in_fitted_iris_interior(
+                    u, v, el_u, el_v, el_rx, el_ry, &ev.iris_l, true, eye_style, ev.is_sd,
+                ) || is_dark_upper_lash_band(u, v, px_c, frame, &ev, eye_style);
+            let is_dark_lash_px =
+                is_dark_lineart(px_c) || rgb_dist(px_c, ev.palette.lash_color) <= 44.0;
             let in_eye_r_corner = !ev_hair_all[i]
                 && is_dark_lash_px
-                && ((u - er_u) / (er_rx * 1.48).max(1.0)).hypot((v - er_v) / (er_ry * 1.18).max(1.0)) <= 1.0;
+                && ((u - er_u) / (er_rx * 1.48).max(1.0))
+                    .hypot((v - er_v) / (er_ry * 1.18).max(1.0))
+                    <= 1.0;
             let in_eye_l_corner = !ev_hair_all[i]
                 && is_dark_lash_px
-                && ((u - el_u) / (el_rx * 1.48).max(1.0)).hypot((v - el_v) / (el_ry * 1.18).max(1.0)) <= 1.0;
+                && ((u - el_u) / (el_rx * 1.48).max(1.0))
+                    .hypot((v - el_v) / (el_ry * 1.18).max(1.0))
+                    <= 1.0;
             let target = if in_eye_r_corner {
                 if v <= er_v + er_ry * 0.24 {
                     L_EYE_R_BASE + 3
@@ -4971,20 +5317,29 @@ fn synthesize_template_bank_for_stage_raw(
             {
                 L_NECK
             } else if !in_eye_iris_or_lash
-                && (ev_hair_front[i] || (ev_hair_all[i] && v <= er_v.max(el_v) + hh * 0.14 && !ev_hair_back[i]))
+                && (ev_hair_front[i]
+                    || (ev_hair_all[i] && v <= er_v.max(el_v) + hh * 0.14 && !ev_hair_back[i]))
                 && !(ev_upper_r[i] || ev_upper_l[i])
             {
                 L_HAIR_FRONT
             } else if (ev_face[i] && face_sdf(u, v, frame, &ev) <= 4.0)
-                || (face_sdf(u, v, frame, &ev) <= 3.0 && !ev_hair_all[i] && !ev_clothes[i] && !ev_neck[i])
+                || (face_sdf(u, v, frame, &ev) <= 3.0
+                    && !ev_hair_all[i]
+                    && !ev_clothes[i]
+                    && !ev_neck[i])
             {
                 L_FACE
             } else if ev_hair_all[i]
                 && !ev_hair_back[i]
-                && v <= side_max_v + hh * 0.08 * (1.0 - smoothstep(face_rx * 0.55, face_rx * 1.60, u.abs()))
+                && v <= side_max_v
+                    + hh * 0.08 * (1.0 - smoothstep(face_rx * 0.55, face_rx * 1.60, u.abs()))
                 && u.abs() <= face_rx * (1.58 - 0.14 * smoothstep(frame.chin_v, side_max_v, v))
             {
-                if u < 0.0 { L_HAIR_SIDE_R } else { L_HAIR_SIDE_L }
+                if u < 0.0 {
+                    L_HAIR_SIDE_R
+                } else {
+                    L_HAIR_SIDE_L
+                }
             } else if !ev_hair_all[i] && !ev_hair_back[i] && v >= center_clothes_top_v {
                 L_CLOTHES
             } else {
@@ -5216,8 +5571,7 @@ fn synthesize_template_bank_for_stage_raw(
                         continue;
                     }
                     let touches_hat = (x.saturating_sub(1)..=(x + 1).min(w - 1)).any(|nx| {
-                        (y.saturating_sub(1)..=(y + 1).min(h - 1))
-                            .any(|ny| hat_m[ny * w + nx] > 0)
+                        (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|ny| hat_m[ny * w + nx] > 0)
                     });
                     if touches_hat {
                         let (u, v) = frame.to_local(DVec2::new(x as f64, y as f64));
@@ -5262,8 +5616,7 @@ fn synthesize_template_bank_for_stage_raw(
                         continue;
                     }
                     let touches_hat = (x.saturating_sub(1)..=(x + 1).min(w - 1)).any(|nx| {
-                        (y.saturating_sub(1)..=(y + 1).min(h - 1))
-                            .any(|ny| hat_m[ny * w + nx] > 0)
+                        (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|ny| hat_m[ny * w + nx] > 0)
                     });
                     if touches_hat {
                         let (u, v) = frame.to_local(DVec2::new(x as f64, y as f64));
@@ -5329,8 +5682,7 @@ fn synthesize_template_bank_for_stage_raw(
                         continue;
                     }
                     let touches_hp = (x.saturating_sub(1)..=(x + 1).min(w - 1)).any(|nx| {
-                        (y.saturating_sub(1)..=(y + 1).min(h - 1))
-                            .any(|ny| hp_m[ny * w + nx] > 0)
+                        (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|ny| hp_m[ny * w + nx] > 0)
                     });
                     if touches_hp {
                         let c = pix_rgb(rgba, i);
@@ -5458,8 +5810,7 @@ fn synthesize_template_bank_for_stage_raw(
             let cnt = comp.len().max(1) as u64;
             let avg_rgb = [(r / cnt) as u8, (g / cnt) as u8, (b / cnt) as u8];
             let is_solid_bang_chunk = comp.len() >= 320
-                || (rgb_dist(avg_rgb, base_hair_rgb) <= 30.0
-                    && med_v >= frame.crown_v + hh * 0.04);
+                || (rgb_dist(avg_rgb, base_hair_rgb) <= 30.0 && med_v >= frame.crown_v + hh * 0.04);
             let is_thin_hood_border = comp.len() < 900
                 && bg_edges * 5 >= comp.len()
                 && touches_hat_near
@@ -5470,8 +5821,7 @@ fn synthesize_template_bank_for_stage_raw(
                 || (comp.len() < 320
                     && !is_solid_bang_chunk
                     && (touches_hat || rgb_dist(avg_rgb, base_hair_rgb) > 26.0)
-                    && (min_v < frame.crown_v + hh * 0.06
-                        || (touches_hat && med_v <= hh * 0.22)))
+                    && (min_v < frame.crown_v + hh * 0.06 || (touches_hat && med_v <= hh * 0.22)))
             {
                 for pi in comp {
                     m_hf[pi] = 0;
@@ -5481,7 +5831,8 @@ fn synthesize_template_bank_for_stage_raw(
             }
         }
     }
-    let outfit_subs = extract_outfit_sublayers(&wearable_ctx, &mut m_clothes, &mut m_face, &mut m_neck);
+    let outfit_subs =
+        extract_outfit_sublayers(&wearable_ctx, &mut m_clothes, &mut m_face, &mut m_neck);
     // Keep only the single chin-connected main `neck` component so stray collar/jaw slivers never fragment or flip.
     {
         let mut neck_visited = vec![false; n];
@@ -5604,7 +5955,11 @@ fn synthesize_template_bank_for_stage_raw(
                     let ca = m_clothes[i];
                     m_clothes[i] = 0;
                     let (u, v) = frame.to_local(DVec2::new((i % w) as f64, (i / w) as f64));
-                    if ev_hair_all[i] && !ev_hair_back[i] && u.abs() <= face_rx * 1.55 && v <= side_max_v {
+                    if ev_hair_all[i]
+                        && !ev_hair_back[i]
+                        && u.abs() <= face_rx * 1.55
+                        && v <= side_max_v
+                    {
                         if u < 0.0 {
                             m_hsr[i] = m_hsr[i].max(ca);
                         } else {
@@ -5715,8 +6070,27 @@ fn synthesize_template_bank_for_stage_raw(
     }
 
     visible_masks = vec![
-        m_hair_back, m_body, m_neck, m_clothes, m_face, m_er_w, m_er_i, m_er_l, m_er_u, m_el_w,
-        m_el_i, m_el_l, m_el_u, m_br, m_bl, m_mi, m_ml, m_mu, m_hsr, m_hsl, m_hf,
+        m_hair_back,
+        m_body,
+        m_neck,
+        m_clothes,
+        m_face,
+        m_er_w,
+        m_er_i,
+        m_er_l,
+        m_er_u,
+        m_el_w,
+        m_el_i,
+        m_el_l,
+        m_el_u,
+        m_br,
+        m_bl,
+        m_mi,
+        m_ml,
+        m_mu,
+        m_hsr,
+        m_hsl,
+        m_hf,
     ];
     for (sub_id, sub_mask) in &outfit_subs {
         let sub_bool: Vec<bool> = sub_mask.iter().map(|&v| v > 0).collect();
@@ -5730,7 +6104,8 @@ fn synthesize_template_bank_for_stage_raw(
                         continue;
                     }
                     let (u, v) = frame.to_local(DVec2::new(x as f64, y as f64));
-                    let local_top_v = sample_clothes_top_v(&ev, frame, u).unwrap_or(center_clothes_top_v);
+                    let local_top_v =
+                        sample_clothes_top_v(&ev, frame, u).unwrap_or(center_clothes_top_v);
                     if v >= local_top_v - hh * 0.02
                         || (sub_bool[i] && v >= frame.chin_v + hh * 0.06 && !ev_face[i])
                     {
@@ -5750,7 +6125,10 @@ fn synthesize_template_bank_for_stage_raw(
                 &sub_bool,
                 w,
                 h,
-                margins.neck_collar_x.min(margins.clothes_hair_underlap).min(48),
+                margins
+                    .neck_collar_x
+                    .min(margins.clothes_hair_underlap)
+                    .min(48),
             );
             for y in 0..h {
                 for x in 0..w {
@@ -5795,16 +6173,22 @@ fn synthesize_template_bank_for_stage_raw(
                 let k = i * 4;
                 let orig = [rgba[k], rgba[k + 1], rgba[k + 2]];
                 let base = skin_field.sample(x, y);
-                let is_cool_speck = (orig[2] as i32) > (orig[0] as i32) + 4 && luma(orig) < skin_base_luma * 0.80;
+                let is_cool_speck =
+                    (orig[2] as i32) > (orig[0] as i32) + 4 && luma(orig) < skin_base_luma * 0.80;
                 if is_cool_speck {
                     continue;
                 }
                 let dist_to_skin = rgb_dist(orig, base);
                 let near_nose = u.abs() <= eye_dist * 0.14 && (v - nose_mid_v).abs() <= hh * 0.14;
-                let warm_blush = (orig[0] as i32 - orig[2] as i32) >= (base[0] as i32 - base[2] as i32) + 3
+                let warm_blush = (orig[0] as i32 - orig[2] as i32)
+                    >= (base[0] as i32 - base[2] as i32) + 3
                     && luma(orig) >= skin_base_luma * 0.72;
-                let nose_mark = near_nose && luma(orig) < luma(base) - 7.0 && luma(orig) >= skin_base_luma * 0.40;
-                if (dist_to_skin >= 9.0 && (warm_blush || nose_mark)) || (dist_to_skin >= 14.0 && luma(orig) >= skin_base_luma * 0.68) {
+                let nose_mark = near_nose
+                    && luma(orig) < luma(base) - 7.0
+                    && luma(orig) >= skin_base_luma * 0.40;
+                if (dist_to_skin >= 9.0 && (warm_blush || nose_mark))
+                    || (dist_to_skin >= 14.0 && luma(orig) >= skin_base_luma * 0.68)
+                {
                     face_detail_core[i] = true;
                 }
             }
@@ -5930,9 +6314,11 @@ fn synthesize_template_bank_for_stage_raw(
             let pid = final_layer_ids[p].as_str();
             let min_keep = if pid == "face_detail" {
                 4usize
-            } else if pid.starts_with("eye") && (pid.ends_with("_upper") || pid.ends_with("_lower")) {
+            } else if pid.starts_with("eye") && (pid.ends_with("_upper") || pid.ends_with("_lower"))
+            {
                 ((eye_dist * 0.12).round() as usize).clamp(10, 48)
-            } else if pid.starts_with("eye") || pid.starts_with("brow") || pid.starts_with("mouth") {
+            } else if pid.starts_with("eye") || pid.starts_with("brow") || pid.starts_with("mouth")
+            {
                 10usize
             } else if pid.starts_with("hair_") {
                 64usize
@@ -5973,15 +6359,17 @@ fn synthesize_template_bank_for_stage_raw(
                     }
                 }
                 if comp.len() < min_keep && !border_votes.is_empty() {
-                    if let Some((&best_nb, _)) = border_votes
-                        .iter()
-                        .max_by(|(a_id, a_c), (b_id, b_c)| a_c.cmp(b_c).then_with(|| b_id.cmp(a_id)))
+                    if let Some((&best_nb, _)) =
+                        border_votes.iter().max_by(|(a_id, a_c), (b_id, b_c)| {
+                            a_c.cmp(b_c).then_with(|| b_id.cmp(a_id))
+                        })
                     {
                         for idx in comp {
                             let a = final_visible_masks[p][idx];
                             final_visible_masks[p][idx] = 0;
                             final_tpl_masks[p][idx] = 0;
-                            final_visible_masks[best_nb][idx] = final_visible_masks[best_nb][idx].max(a);
+                            final_visible_masks[best_nb][idx] =
+                                final_visible_masks[best_nb][idx].max(a);
                             final_tpl_masks[best_nb][idx] = final_tpl_masks[best_nb][idx].max(a);
                             owner[idx] = best_nb as u16;
                         }
@@ -6134,7 +6522,9 @@ fn synthesize_template_bank_for_stage_raw(
     };
     let band_radius = (hh * 0.06).round().clamp(12.0, 48.0) as usize;
     let hair_seed_excl: Vec<bool> = (0..n)
-        .map(|i| wearable_px[i] || ev_clothes[i] || ev_face[i] || luma(pix_rgb(rgba_product, i)) < 44.0)
+        .map(|i| {
+            wearable_px[i] || ev_clothes[i] || ev_face[i] || luma(pix_rgb(rgba_product, i)) < 44.0
+        })
         .collect();
     let clothes_seed_excl: Vec<bool> = (0..n).map(|i| ev_hair_all[i] || wearable_px[i]).collect();
     // Neck / body seeds: skin only — hair evidence and pixels far darker than skin (collar or hair
@@ -6208,7 +6598,8 @@ fn synthesize_template_bank_for_stage_raw(
         background: background_rgb,
         use_outside_color: false,
     };
-    let mut pre_regions: Vec<Option<region_fill::LayerRegion>> = (0..final_len).map(|_| None).collect();
+    let mut pre_regions: Vec<Option<region_fill::LayerRegion>> =
+        (0..final_len).map(|_| None).collect();
     let mut rim_plans: Vec<Option<Vec<i32>>> = vec![None; final_len];
     // Per receiving (upper) layer: (pixel, original colour, alpha of the lower visible pixel).
     let mut overlays: Vec<Vec<(usize, [u8; 3], u8)>> = vec![Vec::new(); final_len];
@@ -6233,8 +6624,14 @@ fn synthesize_template_bank_for_stage_raw(
                 role_kind: role_kind_of(lid),
             });
             if region.kind() == RegionKind::FlatCel {
-                let (_, moved) =
-                    region_fill::decontaminate_rim(&mut scratch, vis, li, &region, &rim_ctx_product, None);
+                let (_, moved) = region_fill::decontaminate_rim(
+                    &mut scratch,
+                    vis,
+                    li,
+                    &region,
+                    &rim_ctx_product,
+                    None,
+                );
                 if !moved.is_empty() {
                     let mut plan = vec![-1i32; n];
                     for &(i, up) in &moved {
@@ -6267,7 +6664,10 @@ fn synthesize_template_bank_for_stage_raw(
                             && lab_product.lab[i][0]
                                 < region_fill::srgb_l(skin_field_product.sample(i % w, i / w))
                                     - region_fill::LINE_DROP_L
-                            && !is_warm_blush_or_skin(pix_rgb(rgba_product, i), ev_product.palette.skin_base)
+                            && !is_warm_blush_or_skin(
+                                pix_rgb(rgba_product, i),
+                                ev_product.palette.skin_base,
+                            )
                     })
                     .collect();
                 // Nearest feature-layer pixel (its layer receives the residue).
@@ -6307,14 +6707,10 @@ fn synthesize_template_bank_for_stage_raw(
                     let touches = (-3..=3i64).any(|dy| {
                         (-3..=3i64).any(|dx| {
                             let (nx, ny) = (x + dx, y + dy);
-                            nx >= 0
-                                && ny >= 0
-                                && (nx as usize) < w
-                                && (ny as usize) < h
-                                && {
-                                    let k = ny as usize * w + nx as usize;
-                                    feature_vis[k] && luma(pix_rgb(rgba_product, k)) <= lo + 20.0
-                                }
+                            nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h && {
+                                let k = ny as usize * w + nx as usize;
+                                feature_vis[k] && luma(pix_rgb(rgba_product, k)) <= lo + 20.0
+                            }
                         })
                     });
                     if touches {
@@ -6345,7 +6741,11 @@ fn synthesize_template_bank_for_stage_raw(
                     if !*r {
                         continue;
                     }
-                    let up = if feat_src[i] == u32::MAX { -1 } else { owner[feat_src[i] as usize] };
+                    let up = if feat_src[i] == u32::MAX {
+                        -1
+                    } else {
+                        owner[feat_src[i] as usize]
+                    };
                     if up > fi as i32 {
                         overlays[up as usize].push((i, pix_rgb(rgba_product, i), fvis[i]));
                     } else {
@@ -6475,7 +6875,12 @@ fn synthesize_template_bank_for_stage_raw(
         region.report.synth = if !has_hidden {
             "none".into()
         } else if let Some(f) = &filler {
-            if f.snapped() { "palette_levelset" } else { "local_field" }.into()
+            if f.snapped() {
+                "palette_levelset"
+            } else {
+                "local_field"
+            }
+            .into()
         } else if field_layer {
             "class_field".into()
         } else {
@@ -6490,7 +6895,9 @@ fn synthesize_template_bank_for_stage_raw(
                 // In Stage 1 (`base_silhouette`), emit pure spotless SD/LD bald head mannequin skin.
                 // In stacked/full runs, keep clean visible non-speck skin while `m_fill` underneath eyes/brows/blush/bangs stays canonical smooth skin.
                 let face_clean = |x: usize, y: usize| -> [u8; 3] {
-                    filler.as_ref().map_or_else(|| skin_field.sample(x, y), |f| f.color_at(x, y))
+                    filler
+                        .as_ref()
+                        .map_or_else(|| skin_field.sample(x, y), |f| f.color_at(x, y))
                 };
                 // T9 item 2: eye / brow / mouth line residue (planned before the texture loop on
                 // the product partition) is covered with the inner skin field here; its original
@@ -6509,11 +6916,8 @@ fn synthesize_template_bank_for_stage_raw(
                         } else {
                             face_clean(x, y)
                         };
-                        let forehead_t = smoothstep(
-                            er_v.min(el_v) - er_ry * 0.85,
-                            frame.crown_v + hh * 0.08,
-                            v,
-                        );
+                        let forehead_t =
+                            smoothstep(er_v.min(el_v) - er_ry * 0.85, frame.crown_v + hh * 0.08, v);
                         let jaw_t = if is_mannequin_stage {
                             smoothstep(ev.mouth_v, frame.chin_v, v) * 0.06
                         } else {
@@ -6527,8 +6931,12 @@ fn synthesize_template_bank_for_stage_raw(
                         let rgb = if is_mannequin_stage || m_vis[i] == 0 {
                             smooth_clean
                         } else {
-                            let in_eye_cavity = ((u - er_u) / (er_rx * 1.42).max(1.0)).hypot((v - er_v) / (er_ry * 1.18).max(1.0)) <= 1.0
-                                || ((u - el_u) / (el_rx * 1.42).max(1.0)).hypot((v - el_v) / (el_ry * 1.18).max(1.0)) <= 1.0;
+                            let in_eye_cavity = ((u - er_u) / (er_rx * 1.42).max(1.0))
+                                .hypot((v - er_v) / (er_ry * 1.18).max(1.0))
+                                <= 1.0
+                                || ((u - el_u) / (el_rx * 1.42).max(1.0))
+                                    .hypot((v - el_v) / (el_ry * 1.18).max(1.0))
+                                    <= 1.0;
                             let k = i * 4;
                             let orig_rgb = [rgba[k], rgba[k + 1], rgba[k + 2]];
                             let is_orphan_cavity_speck = in_eye_cavity
@@ -6546,7 +6954,8 @@ fn synthesize_template_bank_for_stage_raw(
                                 || ev_mouth_all[i]
                                 || ev_brow_r[i]
                                 || ev_brow_l[i];
-                            let is_feature_residue = feature_residue.get(i).copied().unwrap_or(false);
+                            let is_feature_residue =
+                                feature_residue.get(i).copied().unwrap_or(false);
                             if is_feature_residue {
                                 feature_residue_px += 1;
                             }
@@ -6559,7 +6968,11 @@ fn synthesize_template_bank_for_stage_raw(
                             } else {
                                 // Visible replacement: the clean local skin colour itself (no
                                 // forehead shading lerp, which is for hidden texels).
-                                if is_feature_residue { clean } else { smooth_clean }
+                                if is_feature_residue {
+                                    clean
+                                } else {
+                                    smooth_clean
+                                }
                             }
                         };
                         let k = i * 4;
@@ -6602,8 +7015,8 @@ fn synthesize_template_bank_for_stage_raw(
                         let k = i * 4;
                         let orig = [rgba[k], rgba[k + 1], rgba[k + 2]];
                         let (neck_u, neck_v) = frame.to_local(DVec2::new(x as f64, y as f64));
-                        let in_under_chin_shadow = neck_v <= frame.chin_v + hh * 0.16
-                            && neck_u.abs() <= eye_dist * 0.42;
+                        let in_under_chin_shadow =
+                            neck_v <= frame.chin_v + hh * 0.16 && neck_u.abs() <= eye_dist * 0.42;
                         let hair_diff = rgb_dist(base_hair_rgb, ev.palette.skin_base);
                         let is_warm_neck = (orig[0] as i32 + 4 >= orig[2] as i32)
                             && luma(orig) >= skin_base_luma * 0.42;
@@ -6615,8 +7028,14 @@ fn synthesize_template_bank_for_stage_raw(
                                 && rgb_dist(orig, base_hair_rgb)
                                     <= if in_under_chin_shadow { 28.0 } else { 42.0 }
                                 && !is_warm_neck);
-                        let under_chin = smoothstep(frame.chin_v - hh * 0.05, frame.chin_v + hh * 0.14, v)
-                            * (1.0 - smoothstep(frame.chin_v + hh * 0.14, frame.chin_v + hh * 0.36, v));
+                        let under_chin =
+                            smoothstep(frame.chin_v - hh * 0.05, frame.chin_v + hh * 0.14, v)
+                                * (1.0
+                                    - smoothstep(
+                                        frame.chin_v + hh * 0.14,
+                                        frame.chin_v + hh * 0.36,
+                                        v,
+                                    ));
                         let base = if is_mannequin_stage {
                             lerp_rgb(ev.palette.skin_base, skin_field.sample(x, y), 0.25)
                         } else {
@@ -6628,7 +7047,11 @@ fn synthesize_template_bank_for_stage_raw(
                         // extended by its own local field instead of face skin + a drawn shadow.
                         let smooth_neck = match &filler {
                             Some(f) => f.color_at(x, y),
-                            None => lerp_rgb(base, ev.palette.skin_shadow, (chin_shade + side_shade).min(0.68)),
+                            None => lerp_rgb(
+                                base,
+                                ev.palette.skin_shadow,
+                                (chin_shade + side_shade).min(0.68),
+                            ),
                         };
                         let rgb = if !is_mannequin_stage && m_vis[i] > 0 && !is_hair_speck {
                             orig
@@ -6659,10 +7082,14 @@ fn synthesize_template_bank_for_stage_raw(
                             skin_field.sample(x, y)
                         };
                         let vert_t = smoothstep(torso_top, torso_bot, v) * 0.12;
-                        let side_t = ((u - ev.torso_cx_u).abs() / (eye_dist * 1.8).max(1.0)).clamp(0.0, 1.0) * 0.10;
+                        let side_t = ((u - ev.torso_cx_u).abs() / (eye_dist * 1.8).max(1.0))
+                            .clamp(0.0, 1.0)
+                            * 0.10;
                         let clean_body = match &filler {
                             Some(f) => f.color_at(x, y),
-                            None => lerp_rgb(base, ev.palette.skin_shadow, (vert_t + side_t).min(0.30)),
+                            None => {
+                                lerp_rgb(base, ev.palette.skin_shadow, (vert_t + side_t).min(0.30))
+                            }
                         };
                         let rgb = if !is_mannequin_stage && m_vis[i] > 0 {
                             let k = i * 4;
@@ -6702,7 +7129,8 @@ fn synthesize_template_bank_for_stage_raw(
             }
             hair_id if hair_id.starts_with("hair_") => {
                 let behind_neck_tint = hair_id.starts_with("hair_back");
-                let is_front_overridden = explicit_front_override && hair_id.starts_with("hair_front");
+                let is_front_overridden =
+                    explicit_front_override && hair_id.starts_with("hair_front");
                 for y in 0..h {
                     for x in 0..w {
                         let i = y * w + x;
@@ -6727,7 +7155,11 @@ fn synthesize_template_bank_for_stage_raw(
                                 } else {
                                     0.12
                                 };
-                                lerp_rgb(base, ev.palette.hair_shadow, (neck_shade + strand).min(0.72))
+                                lerp_rgb(
+                                    base,
+                                    ev.palette.hair_shadow,
+                                    (neck_shade + strand).min(0.72),
+                                )
                             } else {
                                 base
                             }
@@ -6758,7 +7190,11 @@ fn synthesize_template_bank_for_stage_raw(
                         } else {
                             let (_, v) = frame.to_local(DVec2::new(x as f64, y as f64));
                             let top_t = smoothstep(cv + ry * 0.05, cv - ry * 0.85, v);
-                            lerp_rgb(ev.palette.sclera_white, ev.palette.sclera_shadow, top_t * 0.72)
+                            lerp_rgb(
+                                ev.palette.sclera_white,
+                                ev.palette.sclera_shadow,
+                                top_t * 0.72,
+                            )
                         };
                         tex[k] = rgb[0];
                         tex[k + 1] = rgb[1];
@@ -6769,9 +7205,25 @@ fn synthesize_template_bank_for_stage_raw(
             }
             "eyeR_iris" | "eyeL_iris" => {
                 let (cv, ry, iris_fit, ev_iris, ev_up, ev_lo, ev_eye_all) = if id == "eyeR_iris" {
-                    (er_v, er_ry, &ev.iris_r, &ev_iris_r, &ev_upper_r, &ev_lower_r, &ev_eye_r_all)
+                    (
+                        er_v,
+                        er_ry,
+                        &ev.iris_r,
+                        &ev_iris_r,
+                        &ev_upper_r,
+                        &ev_lower_r,
+                        &ev_eye_r_all,
+                    )
                 } else {
-                    (el_v, el_ry, &ev.iris_l, &ev_iris_l, &ev_upper_l, &ev_lower_l, &ev_eye_l_all)
+                    (
+                        el_v,
+                        el_ry,
+                        &ev.iris_l,
+                        &ev_iris_l,
+                        &ev_upper_l,
+                        &ev_lower_l,
+                        &ev_eye_l_all,
+                    )
                 };
                 let max_rx_cap = er_rx.max(el_rx) * if ev.is_sd { 0.94 } else { 0.66 };
                 let clamped_ry = iris_fit.ry.min(ry * if ev.is_sd { 1.12 } else { 1.14 });
@@ -6879,7 +7331,11 @@ fn synthesize_template_bank_for_stage_raw(
                             orig
                         } else if (v - arch_v).abs() <= lash_half {
                             let core_t = 1.0 - ((v - arch_v).abs() / lash_half).clamp(0.0, 1.0);
-                            if m_vis[i] > 0 && !ev_hair_all[i] && ev_up[i] && luma(orig) < skin_luma * 0.65 {
+                            if m_vis[i] > 0
+                                && !ev_hair_all[i]
+                                && ev_up[i]
+                                && luma(orig) < skin_luma * 0.65
+                            {
                                 lerp_rgb(orig, dark_lash, 0.55 * core_t)
                             } else {
                                 let bg = if is_warm_skin && ev.fg_alpha[i] > 128 {
@@ -6889,7 +7345,10 @@ fn synthesize_template_bank_for_stage_raw(
                                 };
                                 lerp_rgb(bg, dark_lash, (0.45 + 0.55 * core_t).clamp(0.0, 1.0))
                             }
-                        } else if m_vis[i] > 0 && !ev_hair_all[i] && (ev_up[i] || (!ev_eye_all[i] && ev_face[i])) {
+                        } else if m_vis[i] > 0
+                            && !ev_hair_all[i]
+                            && (ev_up[i] || (!ev_eye_all[i] && ev_face[i]))
+                        {
                             orig
                         } else {
                             let crease_d = ((arch_v - ry * 0.30) - v).abs();
@@ -6925,12 +7384,16 @@ fn synthesize_template_bank_for_stage_raw(
                         }
                         let (u, v) = frame.to_local(DVec2::new(x as f64, y as f64));
                         let u_rel = (u - cu) / (rx * 1.06).max(1.0);
-                        let lower_arch = cv + ry * (1.0 - u_rel * u_rel * 0.42) * if ev.is_sd { 0.86 } else { 0.72 };
+                        let lower_arch = cv
+                            + ry * (1.0 - u_rel * u_rel * 0.42)
+                                * if ev.is_sd { 0.86 } else { 0.72 };
                         let k = i * 4;
                         let orig = [rgba[k], rgba[k + 1], rgba[k + 2]];
                         let rgb = if m_vis[i] > 0 && !explicit_eye_override {
                             orig
-                        } else if (v - lower_arch).abs() <= (if ev.is_sd { rx * 0.03 } else { ry * 0.06 }).max(1.3) {
+                        } else if (v - lower_arch).abs()
+                            <= (if ev.is_sd { rx * 0.03 } else { ry * 0.06 }).max(1.3)
+                        {
                             lerp_rgb(ev.palette.lash_color, ev.palette.skin_shadow, 0.45)
                         } else {
                             skin_field.sample(x, y)
@@ -6974,7 +7437,8 @@ fn synthesize_template_bank_for_stage_raw(
                             continue;
                         }
                         let k = i * 4;
-                        let rgb = if !is_mannequin_stage && m_vis[i] > 0 && !explicit_mouth_override {
+                        let rgb = if !is_mannequin_stage && m_vis[i] > 0 && !explicit_mouth_override
+                        {
                             [rgba[k], rgba[k + 1], rgba[k + 2]]
                         } else {
                             let (u, v) = frame.to_local(DVec2::new(x as f64, y as f64));
@@ -7016,12 +7480,15 @@ fn synthesize_template_bank_for_stage_raw(
                         let lip_y = ev.mouth_v + lip_curve;
                         let k = i * 4;
                         let oval_r = mdx.hypot((v - ev.mouth_v) / m_ry.max(1.0));
-                        let rgb = if !is_mannequin_stage && m_vis[i] > 0 && !explicit_mouth_override {
+                        let rgb = if !is_mannequin_stage && m_vis[i] > 0 && !explicit_mouth_override
+                        {
                             [rgba[k], rgba[k + 1], rgba[k + 2]]
                         } else if mouth_style == "open_o" && (oval_r - 1.0).abs() <= 0.18 {
                             ev.palette.mouth_line
                         } else if (is_upper && (v - lip_y).abs() <= 1.2 && mdx.abs() <= 0.96)
-                            || (!is_upper && (v - (lip_y + eye_dist * 0.016)).abs() <= 1.0 && mdx.abs() <= 0.55)
+                            || (!is_upper
+                                && (v - (lip_y + eye_dist * 0.016)).abs() <= 1.0
+                                && mdx.abs() <= 0.55)
                         {
                             if is_upper {
                                 ev.palette.mouth_line
@@ -7041,7 +7508,8 @@ fn synthesize_template_bank_for_stage_raw(
             _ => {
                 // Extracted wearable sub-layers (`hat`, `acc_*`, `clothes_*`): preserve original RGBA + fill occluded `hat` behind ribbons cleanly.
                 let mut wear_mean: Option<[u8; 3]> = None;
-                let hat_field = if filler.is_none() && id == "hat" && m_fill.iter().any(|&v| v > 0) {
+                let hat_field = if filler.is_none() && id == "hat" && m_fill.iter().any(|&v| v > 0)
+                {
                     let hat_vis_b: Vec<bool> = m_vis.iter().map(|&v| v > 0).collect();
                     let hat_eroded = erode_mask(&hat_vis_b, w, h, 2);
                     let mut hat_seeds = vec![false; n];
@@ -7101,7 +7569,11 @@ fn synthesize_template_bank_for_stage_raw(
                                         c += 1;
                                     }
                                 }
-                                match (s[0].checked_div(c), s[1].checked_div(c), s[2].checked_div(c)) {
+                                match (
+                                    s[0].checked_div(c),
+                                    s[1].checked_div(c),
+                                    s[2].checked_div(c),
+                                ) {
                                     (Some(r), Some(g), Some(b)) => [r as u8, g as u8, b as u8],
                                     _ => pix_rgb(rgba, i),
                                 }
@@ -7123,8 +7595,15 @@ fn synthesize_template_bank_for_stage_raw(
         if !is_mannequin_stage && region.kind() == RegionKind::FlatCel {
             let rim_region = own_rim.as_ref().unwrap_or(&region);
             let plan = rim_plans[layer_idx].as_deref().unwrap_or(&no_plan);
-            region.report.rim =
-                region_fill::decontaminate_rim(&mut tex, m_vis, layer_idx, rim_region, &rim_ctx, Some(plan)).0;
+            region.report.rim = region_fill::decontaminate_rim(
+                &mut tex,
+                m_vis,
+                layer_idx,
+                rim_region,
+                &rim_ctx,
+                Some(plan),
+            )
+            .0;
         }
         // Overlay texels received from lower rims: the original seam colour (rest pose unchanged).
         for &(i, c, _) in overlay_list {
@@ -7140,11 +7619,8 @@ fn synthesize_template_bank_for_stage_raw(
         pad_texture_rgb(&mut tex, m_vis, m_fill, w, h);
 
         let mut png_bytes = Vec::new();
-        let encoder = PngEncoder::new_with_quality(
-            &mut png_bytes,
-            CompressionType::Fast,
-            FilterType::Sub,
-        );
+        let encoder =
+            PngEncoder::new_with_quality(&mut png_bytes, CompressionType::Fast, FilterType::Sub);
         if encoder
             .write_image(&tex, w as u32, h as u32, ColorType::Rgba8.into())
             .is_ok()
@@ -7210,7 +7686,9 @@ fn fit_stroke_centerline(mask: &[u8], frame: HeadFrame, w: usize) -> Option<(f64
             continue;
         }
         let (u, v) = frame.to_local(DVec2::new((i % w) as f64, (i / w) as f64));
-        let e = cols.entry(u.round() as i64).or_insert((0.0, 0, f64::MAX, f64::MIN));
+        let e = cols
+            .entry(u.round() as i64)
+            .or_insert((0.0, 0, f64::MAX, f64::MIN));
         e.0 += v;
         e.1 += 1;
         e.2 = e.2.min(v);
@@ -7224,7 +7702,11 @@ fn fit_stroke_centerline(mask: &[u8], frame: HeadFrame, w: usize) -> Option<(f64
     let half = thick[thick.len() / 2] * 0.5;
     // Normal equations over (1, u, u²), weighted by column counts; `u` centred for conditioning.
     let tot: f64 = cols.values().map(|c| c.1 as f64).sum();
-    let u0 = cols.iter().map(|(&u, c)| u as f64 * c.1 as f64).sum::<f64>() / tot;
+    let u0 = cols
+        .iter()
+        .map(|(&u, c)| u as f64 * c.1 as f64)
+        .sum::<f64>()
+        / tot;
     let degree = (cols.len().min(3)).saturating_sub(1);
     let mut m = [[0.0f64; 3]; 3];
     let mut r = [0.0f64; 3];
@@ -7266,12 +7748,7 @@ fn fit_stroke_centerline(mask: &[u8], frame: HeadFrame, w: usize) -> Option<(f64
     }
     // Un-centre: v = c0 + c1 (u − u0) + c2 (u − u0)².
     let (c0, c1, c2) = (coef[0], coef[1], coef[2]);
-    Some((
-        c0 - c1 * u0 + c2 * u0 * u0,
-        c1 - 2.0 * c2 * u0,
-        c2,
-        half,
-    ))
+    Some((c0 - c1 * u0 + c2 * u0 * u0, c1 - 2.0 * c2 * u0, c2, half))
 }
 
 /// Expands per-part hidden occlusion underlaps (`final_tpl_masks`) by the per-seam requirement
@@ -7305,7 +7782,8 @@ fn apply_motion_proportional_underlaps(
     let n = w * h;
     let eye_dist = frame.eye_dist.max(8.0);
     let hh = frame.hh.max(12.0);
-    let shoulder_hw = (ev.metrics.shoulder_width_ratio * eye_dist).clamp(eye_dist * 1.18, eye_dist * 2.55);
+    let shoulder_hw =
+        (ev.metrics.shoulder_width_ratio * eye_dist).clamp(eye_dist * 1.18, eye_dist * 2.55);
     let face_rx_max = eye_dist * if ev.is_sd { 1.48 } else { 1.28 };
 
     let roles: Vec<R> = final_layer_ids
@@ -7333,7 +7811,9 @@ fn apply_motion_proportional_underlaps(
     // `r` needs Manhattan radius `r·√2` along diagonals. One head height is only a sanity bound
     // against degenerate seams, not a motion limit.
     let radius_cap = hh.ceil() as usize;
-    let dil = |euclid: usize| (((euclid as f64) * std::f64::consts::SQRT_2).ceil() as usize).min(radius_cap);
+    let dil = |euclid: usize| {
+        (((euclid as f64) * std::f64::consts::SQRT_2).ceil() as usize).min(radius_cap)
+    };
     // Head-mounted wear = hats + accessories whose `deform` follows hair sway (probe, not ID).
     let head_wear: Vec<bool> = (0..final_len)
         .map(|q| match roles[q] {
@@ -7350,9 +7830,14 @@ fn apply_motion_proportional_underlaps(
             .collect()
     };
     let max_dil = |lower: usize, reach: &[usize]| -> usize {
-        ((lower + 1)..final_len).map(|q| dil(reach[q])).max().unwrap_or(0)
+        ((lower + 1)..final_len)
+            .map(|q| dil(reach[q]))
+            .max()
+            .unwrap_or(0)
     };
-    let within = |dist: &[u16], i: usize, reach_px: usize| dist[i] != u16::MAX && dist[i] as usize <= dil(reach_px);
+    let within = |dist: &[u16], i: usize, reach_px: usize| {
+        dist[i] != u16::MAX && dist[i] as usize <= dil(reach_px)
+    };
     let is_hair = |r: R| matches!(r, R::HairFront | R::HairSideL | R::HairSideR | R::HairBack);
     let is_front_or_side = |r: R| matches!(r, R::HairFront | R::HairSideL | R::HairSideR);
     // The base layer of a role is its bottom-most layer (e.g. `face` under `face_detail`).
@@ -7367,7 +7852,8 @@ fn apply_motion_proportional_underlaps(
         }
     }
     let mask_bool = |m: &[u8]| m.iter().map(|&v| v > 0).collect::<Vec<bool>>();
-    let can_hair_underlap_q = |q: usize, v: f64| -> bool { head_wear[q] && v >= frame.crown_v - hh * 0.08 };
+    let can_hair_underlap_q =
+        |q: usize, v: f64| -> bool { head_wear[q] && v >= frame.crown_v - hh * 0.08 };
     let face_base = base_of(R::Face);
 
     // 1. Face: continuous forehead/temples/scalp up behind bangs, brows, side locks, and hat brim,
@@ -7376,10 +7862,20 @@ fn apply_motion_proportional_underlaps(
         let face_upper_ok = |q: usize, r: R| {
             matches!(
                 r,
-                R::Hat | R::Accessory | R::HairFront | R::HairSideL | R::HairSideR | R::Brow | R::Hands | R::Eye | R::Mouth
+                R::Hat
+                    | R::Accessory
+                    | R::HairFront
+                    | R::HairSideL
+                    | R::HairSideR
+                    | R::Brow
+                    | R::Hands
+                    | R::Eye
+                    | R::Mouth
             ) || (r == R::Face && q != fi)
         };
-        let face_r = table.need(fi, face_upper_ok).unwrap_or(fallback.face_scalp_margin);
+        let face_r = table
+            .need(fi, face_upper_ok)
+            .unwrap_or(fallback.face_scalp_margin);
         let reach = reach_for(fi, face_r);
         let face_vis = mask_bool(&final_visible_masks[fi]);
         let face_dist = dilation_distance(&face_vis, w, h, max_dil(fi, &reach));
@@ -7419,7 +7915,12 @@ fn apply_motion_proportional_underlaps(
             .unwrap_or(fallback.neck_collar_x.max(fallback.neck_collar_y));
         let neck_r = table
             .need(ni, |_, _| true)
-            .unwrap_or(fallback.neck_collar_x.max(fallback.neck_collar_y).max(fallback.neck_chin_y))
+            .unwrap_or(
+                fallback
+                    .neck_collar_x
+                    .max(fallback.neck_collar_y)
+                    .max(fallback.neck_chin_y),
+            )
             .max(chin)
             .max(collar);
         let cx = ev.torso_cx_u * 0.35;
@@ -7465,8 +7966,12 @@ fn apply_motion_proportional_underlaps(
 
     // 3. Clothes: bridge behind draping hair locks & sublayers horizontally and expand proportionally.
     if let Some(ci) = base_of(R::Clothes) {
-        let cl_upper_ok = |_: usize, r: R| matches!(r, R::Clothes | R::Hands | R::Hat | R::Accessory) || is_hair(r);
-        let cl_r = table.need(ci, cl_upper_ok).unwrap_or(fallback.clothes_hair_underlap);
+        let cl_upper_ok = |_: usize, r: R| {
+            matches!(r, R::Clothes | R::Hands | R::Hat | R::Accessory) || is_hair(r)
+        };
+        let cl_r = table
+            .need(ci, cl_upper_ok)
+            .unwrap_or(fallback.clothes_hair_underlap);
         // Sub-garments and hands always occlude clothes; hair and wear only below the local collar.
         let is_sub_garment = |q: usize| matches!(roles[q], R::Clothes | R::Hands);
         let is_draping = |q: usize| is_hair(roles[q]) || matches!(roles[q], R::Hat | R::Accessory);
@@ -7494,13 +7999,19 @@ fn apply_motion_proportional_underlaps(
                                 continue;
                             }
                             if is_sub_garment(q) {
-                                final_tpl_masks[ci][bi] = final_tpl_masks[ci][bi].max(ev.fg_alpha[bi]);
+                                final_tpl_masks[ci][bi] =
+                                    final_tpl_masks[ci][bi].max(ev.fg_alpha[bi]);
                             } else if is_draping(q) {
                                 let (u, v) = frame.to_local(DVec2::new(bx as f64, y as f64));
-                                let narrow_lock_gap = (x - lx) <= (eye_dist * 0.65).round() as usize;
-                                let local_top_v = sample_clothes_top_v(ev, frame, u).unwrap_or(center_clothes_top_v);
-                                if (narrow_lock_gap || v >= local_top_v) && face_sdf(u, v, frame, ev) > 4.0 {
-                                    final_tpl_masks[ci][bi] = final_tpl_masks[ci][bi].max(ev.fg_alpha[bi]);
+                                let narrow_lock_gap =
+                                    (x - lx) <= (eye_dist * 0.65).round() as usize;
+                                let local_top_v = sample_clothes_top_v(ev, frame, u)
+                                    .unwrap_or(center_clothes_top_v);
+                                if (narrow_lock_gap || v >= local_top_v)
+                                    && face_sdf(u, v, frame, ev) > 4.0
+                                {
+                                    final_tpl_masks[ci][bi] =
+                                        final_tpl_masks[ci][bi].max(ev.fg_alpha[bi]);
                                 }
                             }
                         }
@@ -7526,7 +8037,8 @@ fn apply_motion_proportional_underlaps(
                 final_tpl_masks[ci][i] = final_tpl_masks[ci][i].max(ev.fg_alpha[i]);
             } else if is_draping(q) {
                 let (u, v) = frame.to_local(DVec2::new((i % w) as f64, (i / w) as f64));
-                let local_top_v = sample_clothes_top_v(ev, frame, u).unwrap_or(center_clothes_top_v);
+                let local_top_v =
+                    sample_clothes_top_v(ev, frame, u).unwrap_or(center_clothes_top_v);
                 if v >= local_top_v
                     && (u - ev.torso_cx_u).abs() <= shoulder_hw * 1.05
                     && face_sdf(u, v, frame, ev) > 2.0
@@ -7576,7 +8088,11 @@ fn apply_motion_proportional_underlaps(
         let is_iris = final_layer_ids[p].ends_with("_iris");
         let (cu, cv, rx, ry) = {
             let (mut su, mut cnt) = (0.0f64, 0usize);
-            for (i, (&a, &t)) in final_visible_masks[p].iter().zip(&final_tpl_masks[p]).enumerate() {
+            for (i, (&a, &t)) in final_visible_masks[p]
+                .iter()
+                .zip(&final_tpl_masks[p])
+                .enumerate()
+            {
                 if a > 0 || t > 0 {
                     su += frame.to_local(DVec2::new((i % w) as f64, (i / w) as f64)).0;
                     cnt += 1;
@@ -7639,8 +8155,11 @@ fn apply_motion_proportional_underlaps(
             continue;
         }
         let accept = |q: usize, r: R| is_hair(r) || head_wear[q];
-        let Some(need) = table.need(p, accept) else { continue };
-        let Some((ca, cb, cc, half)) = fit_stroke_centerline(&final_visible_masks[p], frame, w) else {
+        let Some(need) = table.need(p, accept) else {
+            continue;
+        };
+        let Some((ca, cb, cc, half)) = fit_stroke_centerline(&final_visible_masks[p], frame, w)
+        else {
             continue;
         };
         let reach = reach_for(p, need);
@@ -7672,11 +8191,19 @@ fn apply_motion_proportional_underlaps(
             if roles[p] != R::Eye || !id.contains("_upper") || id.contains("_sub_") {
                 continue;
             }
-            let Some(side) = crate::core::eye_layer_side(id) else { continue };
+            let Some(side) = crate::core::eye_layer_side(id) else {
+                continue;
+            };
             let Some(samples) = landmarks
                 .eye_frames
                 .as_ref()
-                .and_then(|f| if side == 'L' { f.l.as_ref() } else { f.r.as_ref() })
+                .and_then(|f| {
+                    if side == 'L' {
+                        f.l.as_ref()
+                    } else {
+                        f.r.as_ref()
+                    }
+                })
                 .filter(|s| !s.is_empty())
             else {
                 continue;
@@ -7780,14 +8307,20 @@ fn apply_motion_proportional_underlaps(
                 && (Some(q) != face_base || face_sdf(u, v, frame, ev) < -(eye_dist * 0.16)))
     };
     for bi in (0..final_len).filter(|&p| roles[p] == R::HairBack) {
-        let back_r = table.need(bi, |_, _| true).unwrap_or(fallback.hair_back_underlap);
+        let back_r = table
+            .need(bi, |_, _| true)
+            .unwrap_or(fallback.hair_back_underlap);
         let back_extend = table
-            .need(bi, |_, r| matches!(r, R::Neck | R::Body | R::Clothes | R::Hands))
+            .need(bi, |_, r| {
+                matches!(r, R::Neck | R::Body | R::Clothes | R::Hands)
+            })
             .unwrap_or(fallback.neck_collar_y);
         let mut obs_back_max_v = frame.chin_v + hh * 0.12;
         for y in 0..h {
             let row = y * w;
-            let row_cnt = (0..w).filter(|&x| final_visible_masks[bi][row + x] > 0).count();
+            let row_cnt = (0..w)
+                .filter(|&x| final_visible_masks[bi][row + x] > 0)
+                .count();
             if row_cnt >= 2 {
                 let (_, v) = frame.to_local(DVec2::new(frame.origin.x, y as f64));
                 obs_back_max_v = obs_back_max_v.max(v);
@@ -8002,21 +8535,37 @@ mod tests {
         }
         let iris_idx = out.part_ids.iter().position(|s| s == "eyeR_iris").unwrap();
         let fill_px: usize = out.fill_masks[iris_idx].iter().filter(|&&v| v > 0).count();
-        assert!(fill_px >= 20, "expected behind-lid iris fill pixels, got {fill_px}");
+        assert!(
+            fill_px >= 20,
+            "expected behind-lid iris fill pixels, got {fill_px}"
+        );
         let iris_l_idx = out.part_ids.iter().position(|s| s == "eyeL_iris").unwrap();
-        let fill_l_px: usize = out.fill_masks[iris_l_idx].iter().filter(|&&v| v > 0).count();
+        let fill_l_px: usize = out.fill_masks[iris_l_idx]
+            .iter()
+            .filter(|&&v| v > 0)
+            .count();
         let eff_l_px: usize = out.masks[iris_l_idx]
             .iter()
             .zip(&out.fill_masks[iris_l_idx])
             .filter(|(&v, &f)| v > 0 || f > 0)
             .count();
-        assert!(fill_l_px > 0 && eff_l_px >= 120, "expected full geometric iris_L, got eff={eff_l_px} fill={fill_l_px}");
-        let mouth_inner_idx = out.part_ids.iter().position(|s| s == "mouth_inner").unwrap();
+        assert!(
+            fill_l_px > 0 && eff_l_px >= 120,
+            "expected full geometric iris_L, got eff={eff_l_px} fill={fill_l_px}"
+        );
+        let mouth_inner_idx = out
+            .part_ids
+            .iter()
+            .position(|s| s == "mouth_inner")
+            .unwrap();
         assert!(
             out.fill_masks[mouth_inner_idx].iter().any(|&v| v > 0),
             "expected behind-lip mouth_inner cavity fill"
         );
-        assert_eq!(out.style_match.resolved.proportion_mode.as_deref(), Some("ld"));
+        assert_eq!(
+            out.style_match.resolved.proportion_mode.as_deref(),
+            Some("ld")
+        );
 
         // Verify SD chibi archetype supports tall circular eyes, compact neck, and disjoint partition.
         let sd_lm = Landmarks {
@@ -8071,14 +8620,22 @@ mod tests {
             &[],
             &sd_ids,
             &sd_masks,
-            &["model".into(), "model".into(), "model".into(), "model".into()],
+            &[
+                "model".into(),
+                "model".into(),
+                "model".into(),
+                "model".into(),
+            ],
             &[0.92; 4],
             &TemplateStyleSelection {
                 proportion_mode: Some("auto".to_string()),
                 ..Default::default()
             },
         );
-        assert_eq!(sd_out.style_match.resolved.proportion_mode.as_deref(), Some("sd"));
+        assert_eq!(
+            sd_out.style_match.resolved.proportion_mode.as_deref(),
+            Some("sd")
+        );
         assert!(
             sd_out.style_match.metrics.eye_ry_ratio >= 0.21,
             "SD archetype must allow tall circular eyes, got {}",
@@ -8105,7 +8662,10 @@ mod tests {
                 if (16..68).contains(&y) && dx.abs() <= 72.0 {
                     wear_rgba[k..k + 4].copy_from_slice(&[246, 240, 250, 255]);
                     wear_hair[i] = 255;
-                } else if (68..126).contains(&y) && dx.abs() <= 62.0 && !(y >= 92 && dx.abs() <= 48.0) {
+                } else if (68..126).contains(&y)
+                    && dx.abs() <= 62.0
+                    && !(y >= 92 && dx.abs() <= 48.0)
+                {
                     // Dark purple-brown hair bangs
                     wear_rgba[k..k + 4].copy_from_slice(&[82, 66, 86, 255]);
                     wear_hair[i] = 255;
@@ -8168,17 +8728,45 @@ mod tests {
             &[],
             &wear_ids,
             &wear_masks,
-            &["model".into(), "model".into(), "model".into(), "model".into(), "model".into()],
+            &[
+                "model".into(),
+                "model".into(),
+                "model".into(),
+                "model".into(),
+                "model".into(),
+            ],
             &[0.92; 5],
             &TemplateStyleSelection {
                 proportion_mode: Some("sd".to_string()),
                 ..Default::default()
             },
         );
-        assert!(wear_out.part_ids.iter().any(|id| id == "hat"), "missing hat: {:?}", wear_out.part_ids);
-        assert!(wear_out.part_ids.iter().any(|id| id == "acc_glasses"), "missing glasses: {:?}", wear_out.part_ids);
-        assert!(wear_out.part_ids.iter().any(|id| id == "acc_ribbon" || id == "acc_hairpin"), "missing hairpin/ribbon: {:?}", wear_out.part_ids);
-        assert!(wear_out.part_ids.iter().any(|id| id.starts_with("clothes_")), "missing separated clothes layer: {:?}", wear_out.part_ids);
+        assert!(
+            wear_out.part_ids.iter().any(|id| id == "hat"),
+            "missing hat: {:?}",
+            wear_out.part_ids
+        );
+        assert!(
+            wear_out.part_ids.iter().any(|id| id == "acc_glasses"),
+            "missing glasses: {:?}",
+            wear_out.part_ids
+        );
+        assert!(
+            wear_out
+                .part_ids
+                .iter()
+                .any(|id| id == "acc_ribbon" || id == "acc_hairpin"),
+            "missing hairpin/ribbon: {:?}",
+            wear_out.part_ids
+        );
+        assert!(
+            wear_out
+                .part_ids
+                .iter()
+                .any(|id| id.starts_with("clothes_")),
+            "missing separated clothes layer: {:?}",
+            wear_out.part_ids
+        );
         for i in 0..n {
             assert!(
                 wear_out.masks.iter().filter(|m| m[i] > 0).count() <= 1,
@@ -8226,7 +8814,11 @@ mod tests {
                         hair_m[i] = 255;
                     } else {
                         // A 3px dark stroke on the forehead running up under the bangs.
-                        let c = if (127..130).contains(&x) && y < 76 { [170, 90, 80] } else { [245, 222, 208] };
+                        let c = if (127..130).contains(&x) && y < 76 {
+                            [170, 90, 80]
+                        } else {
+                            [245, 222, 208]
+                        };
                         rgba[k..k + 3].copy_from_slice(&c);
                         rgba[k + 3] = 255;
                         face_m[i] = 255;
@@ -8237,7 +8829,11 @@ mod tests {
                 }
             }
         }
-        let ids = vec!["hair_front".to_string(), "face".to_string(), "clothes".to_string()];
+        let ids = vec![
+            "hair_front".to_string(),
+            "face".to_string(),
+            "clothes".to_string(),
+        ];
         let masks = vec![hair_m, face_m, clothes_m];
         let provs = vec!["model".to_string(); 3];
         let confs = vec![0.9; 3];
@@ -8258,10 +8854,19 @@ mod tests {
         let on = run();
         let off = lineart::with_lineart(false, run);
         assert_eq!(on.part_ids, off.part_ids);
-        assert_eq!(on.masks, off.masks, "T15 must not change the visible partition");
-        assert_eq!(on.fill_masks, off.fill_masks, "T15 must not change any fillMask");
+        assert_eq!(
+            on.masks, off.masks,
+            "T15 must not change the visible partition"
+        );
+        assert_eq!(
+            on.fill_masks, off.fill_masks,
+            "T15 must not change any fillMask"
+        );
         let tex = |o: &TemplateSynthesisOutput| -> Vec<Option<Vec<u8>>> {
-            o.textures.iter().map(|t| decode_texture_rgba(t, n)).collect()
+            o.textures
+                .iter()
+                .map(|t| decode_texture_rgba(t, n))
+                .collect()
         };
         let (t_on, t_off) = (tex(&on), tex(&off));
         let composite = |t: &[Option<Vec<u8>>], i: usize| {
@@ -8269,13 +8874,20 @@ mod tests {
             for (p, tp) in t.iter().enumerate().take(on.part_ids.len()) {
                 let a = on.masks[p][i].max(on.fill_masks[p][i]);
                 if let (Some(tx), true) = (tp.as_ref(), a > 0) {
-                    crate::core::blend_straight_pixel(&mut out, [tx[i * 4], tx[i * 4 + 1], tx[i * 4 + 2], a]);
+                    crate::core::blend_straight_pixel(
+                        &mut out,
+                        [tx[i * 4], tx[i * 4 + 1], tx[i * 4 + 2], a],
+                    );
                 }
             }
             out
         };
         for i in 0..n {
-            assert_eq!(composite(&t_on, i), composite(&t_off, i), "rest composite changed at {i}");
+            assert_eq!(
+                composite(&t_on, i),
+                composite(&t_off, i),
+                "rest composite changed at {i}"
+            );
         }
         let face = on.part_ids.iter().position(|id| id == "face").unwrap();
         // Visible texels of every layer are identical (only hidden texels may take lines).
@@ -8283,16 +8895,34 @@ mod tests {
             if let (Some(a), Some(b)) = (t_on[p].as_ref(), t_off[p].as_ref()) {
                 for i in 0..n {
                     if on.masks[p][i] > 0 {
-                        assert_eq!(&a[i * 4..i * 4 + 3], &b[i * 4..i * 4 + 3], "visible texel of {} changed at {i}", on.part_ids[p]);
+                        assert_eq!(
+                            &a[i * 4..i * 4 + 3],
+                            &b[i * 4..i * 4 + 3],
+                            "visible texel of {} changed at {i}",
+                            on.part_ids[p]
+                        );
                     }
                 }
             }
         }
-        let rep = on.fill_regions[face].as_ref().and_then(|r| r.lineart.as_ref()).expect("face line report");
+        let rep = on.fill_regions[face]
+            .as_ref()
+            .and_then(|r| r.lineart.as_ref())
+            .expect("face line report");
         assert_eq!(rep.version, lineart::LINEART_VERSION);
         let gated = rep.rest_gate.rejected + rep.rest_gate.clamped + rep.rest_gate.accepted;
-        assert!(gated >= rep.texels.iter().filter(|t| t.kept && t.alpha > 0.0).count().min(gated));
-        assert!(off.fill_regions[face].as_ref().is_some_and(|r| r.lineart.is_none()));
+        assert!(
+            gated
+                >= rep
+                    .texels
+                    .iter()
+                    .filter(|t| t.kept && t.alpha > 0.0)
+                    .count()
+                    .min(gated)
+        );
+        assert!(off.fill_regions[face]
+            .as_ref()
+            .is_some_and(|r| r.lineart.is_none()));
     }
 
     /// T14: the evaluation holdout must not touch the product path. Without `with_eval_holdout` (and
@@ -8328,7 +8958,12 @@ mod tests {
                     } else {
                         // Vertical shading so a flat fill differs from the original.
                         let s = (y as f64 - 60.0) * 0.6;
-                        rgba[k..k + 4].copy_from_slice(&[245, (220.0 - s) as u8, (205.0 - s) as u8, 255]);
+                        rgba[k..k + 4].copy_from_slice(&[
+                            245,
+                            (220.0 - s) as u8,
+                            (205.0 - s) as u8,
+                            255,
+                        ]);
                         face_m[i] = 255;
                     }
                 } else if y > 165 && (x as f64 - 128.0).abs() < 76.0 {
@@ -8337,7 +8972,11 @@ mod tests {
                 }
             }
         }
-        let ids = vec!["hair_front".to_string(), "face".to_string(), "clothes".to_string()];
+        let ids = vec![
+            "hair_front".to_string(),
+            "face".to_string(),
+            "clothes".to_string(),
+        ];
         let masks = vec![hair_m, face_m, clothes_m];
         let provs = vec!["model".to_string(); 3];
         let confs = vec![0.9; 3];
@@ -8357,7 +8996,12 @@ mod tests {
         };
         let decode = |t: &Option<String>| -> Option<Vec<u8>> {
             let b64 = t.as_ref()?.strip_prefix("data:image/png;base64,")?;
-            Some(image::load_from_memory(&STANDARD.decode(b64).ok()?).ok()?.to_rgba8().into_raw())
+            Some(
+                image::load_from_memory(&STANDARD.decode(b64).ok()?)
+                    .ok()?
+                    .to_rgba8()
+                    .into_raw(),
+            )
         };
         let base = run();
         let empty = with_eval_holdout(EvalHoldout::default(), run);
@@ -8366,7 +9010,10 @@ mod tests {
             assert_eq!(out.part_ids, base.part_ids);
             assert_eq!(out.masks, base.masks);
             assert_eq!(out.fill_masks, base.fill_masks);
-            assert_eq!(out.textures, base.textures, "holdout plumbing changed a texture");
+            assert_eq!(
+                out.textures, base.textures,
+                "holdout plumbing changed a texture"
+            );
         }
 
         // Hold out a 12px band of visible face under the hair line; occluder = hair colour.
@@ -8378,10 +9025,22 @@ mod tests {
         assert!(held_px > 100, "{held_px}");
         let mut layers = HashMap::new();
         layers.insert("face".to_string(), held.clone());
-        let occluder_rgb: Vec<(usize, [u8; 3])> = (0..n).filter(|&i| held[i]).map(|i| (i, [70, 58, 88])).collect();
-        let ho = with_eval_holdout(EvalHoldout { layers, occluder_rgb }, run);
+        let occluder_rgb: Vec<(usize, [u8; 3])> = (0..n)
+            .filter(|&i| held[i])
+            .map(|i| (i, [70, 58, 88]))
+            .collect();
+        let ho = with_eval_holdout(
+            EvalHoldout {
+                layers,
+                occluder_rgb,
+            },
+            run,
+        );
         assert_eq!(ho.part_ids, base.part_ids);
-        assert_eq!(ho.masks, base.masks, "holdout must not change the partition");
+        assert_eq!(
+            ho.masks, base.masks,
+            "holdout must not change the partition"
+        );
         assert_eq!(ho.fill_masks, base.fill_masks);
         let t_base = decode(&base.textures[face]).unwrap();
         let t_ho = decode(&ho.textures[face]).unwrap();
@@ -8390,7 +9049,11 @@ mod tests {
             let (a, b) = (&t_base[i * 4..i * 4 + 3], &t_ho[i * 4..i * 4 + 3]);
             if held[i] {
                 // Held-out pixels are re-synthesized (never the hair occluder colour, never copied).
-                assert_ne!(b, &[70u8, 58, 88][..], "held-out pixel copied the occluder at {i}");
+                assert_ne!(
+                    b,
+                    &[70u8, 58, 88][..],
+                    "held-out pixel copied the occluder at {i}"
+                );
                 if a != b {
                     changed += 1;
                 }
@@ -8398,7 +9061,10 @@ mod tests {
                 assert_eq!(a, b, "visible non-held face pixel changed at {i}");
             }
         }
-        assert!(changed > held_px / 2, "{changed}/{held_px} held-out pixels re-synthesized");
+        assert!(
+            changed > held_px / 2,
+            "{changed}/{held_px} held-out pixels re-synthesized"
+        );
         // Product path afterwards is still identical.
         assert_eq!(run().textures, base.textures);
     }
@@ -8423,7 +9089,9 @@ mod tests {
 
     #[test]
     fn template_bank_preserves_rest_pose_visible_pixels_and_extra_hair_strands() {
-        assert!(!has_explicit_style_override(&TemplateStyleSelection::default()));
+        assert!(!has_explicit_style_override(
+            &TemplateStyleSelection::default()
+        ));
         assert!(!has_explicit_style_override(&TemplateStyleSelection {
             proportion_mode: Some("auto".into()),
             face_style: Some("auto".into()),
@@ -8523,7 +9191,9 @@ mod tests {
             "eyeL_iris".to_string(),
             "clothes".to_string(),
         ];
-        let masks = vec![hf_m, hf2_m, face_m, er_w_m, el_w_m, er_i_m, el_i_m, clothes_m];
+        let masks = vec![
+            hf_m, hf2_m, face_m, er_w_m, el_w_m, er_i_m, el_i_m, clothes_m,
+        ];
         let out = synthesize_template_bank(
             &rgba,
             w,
@@ -8596,17 +9266,27 @@ mod tests {
                     }
                 })
             });
-            assert!(near_seam, "rest-pose pixel altered away from any seam at index {i}");
+            assert!(
+                near_seam,
+                "rest-pose pixel altered away from any seam at index {i}"
+            );
         }
         let reported: usize = out
             .fill_regions
             .iter()
             .flatten()
             .map(|r| {
-                r.rim.background_halo + r.rim.upper_line + r.rim.upper_mix + r.rim.lower_mix + r.rim.feature_residue
+                r.rim.background_halo
+                    + r.rim.upper_line
+                    + r.rim.upper_mix
+                    + r.rim.lower_mix
+                    + r.rim.feature_residue
             })
             .sum();
-        assert!(changed <= reported, "{changed} rest pixels changed but only {reported} reported");
+        assert!(
+            changed <= reported,
+            "{changed} rest pixels changed but only {reported} reported"
+        );
 
         // T9 overlay: what the renderer draws at rest (effective `mask ∪ fillMask`, bottom → top)
         // keeps every seam pixel handed to the upper layer (outline half, upper-side mixture, face
@@ -8616,7 +9296,9 @@ mod tests {
             let Some(data_url) = tex_opt else {
                 continue;
             };
-            let raw = STANDARD.decode(data_url.strip_prefix("data:image/png;base64,").unwrap()).unwrap();
+            let raw = STANDARD
+                .decode(data_url.strip_prefix("data:image/png;base64,").unwrap())
+                .unwrap();
             let tex = image::load_from_memory(&raw).unwrap().to_rgba8();
             for i in 0..n {
                 if out.masks[idx][i] > 0 || out.fill_masks[idx][i] > 0 {
@@ -8633,7 +9315,10 @@ mod tests {
             .flatten()
             .map(|r| r.rim.background_halo + r.rim.lower_mix)
             .sum();
-        assert!(rest_changed <= allowed, "{rest_changed} rest-render pixels changed, only {allowed} halo / lower-mix allowed");
+        assert!(
+            rest_changed <= allowed,
+            "{rest_changed} rest-render pixels changed, only {allowed} halo / lower-mix allowed"
+        );
         // Overlay texels lie over a lower layer's visible pixel, never over the layer's own mask.
         let mut vis_owner = vec![-1i32; n];
         for (li, m) in out.masks.iter().enumerate() {
@@ -8644,18 +9329,37 @@ mod tests {
             }
         }
         for (f, m) in out.fill_masks.iter().zip(&out.masks) {
-            assert!(f.iter().zip(m).all(|(&fv, &mv)| !(fv > 0 && mv > 0)), "fill overlaps own mask");
+            assert!(
+                f.iter().zip(m).all(|(&fv, &mv)| !(fv > 0 && mv > 0)),
+                "fill overlaps own mask"
+            );
         }
-        let overlay_total: usize = out.fill_regions.iter().flatten().map(|r| r.rim.overlay_px).sum();
+        let overlay_total: usize = out
+            .fill_regions
+            .iter()
+            .flatten()
+            .map(|r| r.rim.overlay_px)
+            .sum();
         let handed_up: usize = out
             .fill_regions
             .iter()
             .flatten()
             .map(|r| r.rim.upper_line + r.rim.upper_mix + r.rim.feature_residue)
             .sum();
-        assert_eq!(overlay_total, handed_up, "every handed-up seam pixel is an overlay texel of the upper layer");
+        assert_eq!(
+            overlay_total, handed_up,
+            "every handed-up seam pixel is an overlay texel of the upper layer"
+        );
         let overlay_fill = (0..out.fill_masks.len())
-            .map(|li| (0..n).filter(|&i| out.fill_masks[li][i] > 0 && vis_owner[i] >= 0 && (vis_owner[i] as usize) < li).count())
+            .map(|li| {
+                (0..n)
+                    .filter(|&i| {
+                        out.fill_masks[li][i] > 0
+                            && vis_owner[i] >= 0
+                            && (vis_owner[i] as usize) < li
+                    })
+                    .count()
+            })
             .sum::<usize>();
         assert!(overlay_fill >= overlay_total);
     }
@@ -8700,7 +9404,11 @@ mod tests {
                 }
             }
         }
-        let ids = vec!["hair_front".to_string(), "face".to_string(), "clothes".to_string()];
+        let ids = vec![
+            "hair_front".to_string(),
+            "face".to_string(),
+            "clothes".to_string(),
+        ];
         let masks = vec![hf_m, face_m, clothes_m];
         let prov = vec!["model".to_string(); 3];
         let conf = vec![0.9; 3];
@@ -8719,7 +9427,10 @@ mod tests {
             &sel,
             "base_silhouette",
         );
-        assert!(base.part_ids.iter().all(|id| layer_pipeline_stage(id) == "base_silhouette"));
+        assert!(base
+            .part_ids
+            .iter()
+            .all(|id| layer_pipeline_stage(id) == "base_silhouette"));
         assert!(base.part_ids.iter().any(|id| id == "face"));
         assert!(base.part_ids.iter().any(|id| id == "body"));
         assert!(base.part_ids.iter().any(|id| id == "neck"));
@@ -8744,7 +9455,10 @@ mod tests {
             "features_overlay",
         );
         assert!(!features.part_ids.is_empty());
-        assert!(features.part_ids.iter().all(|id| layer_pipeline_stage(id) == "features_overlay"));
+        assert!(features
+            .part_ids
+            .iter()
+            .all(|id| layer_pipeline_stage(id) == "features_overlay"));
         assert!(features.part_ids.iter().any(|id| id == "eyeL_iris"));
 
         let clothes = synthesize_template_bank_for_stage(
@@ -8761,7 +9475,10 @@ mod tests {
             "clothes_overlay",
         );
         assert!(!clothes.part_ids.is_empty());
-        assert!(clothes.part_ids.iter().all(|id| layer_pipeline_stage(id) == "clothes_overlay"));
+        assert!(clothes
+            .part_ids
+            .iter()
+            .all(|id| layer_pipeline_stage(id) == "clothes_overlay"));
         assert!(clothes.part_ids.iter().any(|id| id == "clothes"));
 
         let hair = synthesize_template_bank_for_stage(
@@ -8803,10 +9520,19 @@ mod tests {
             &sel,
             "full",
         );
-        assert_eq!(combined.len(), base.part_ids.len() + features.part_ids.len() + clothes.part_ids.len() + hair.part_ids.len());
+        assert_eq!(
+            combined.len(),
+            base.part_ids.len()
+                + features.part_ids.len()
+                + clothes.part_ids.len()
+                + hair.part_ids.len()
+        );
         for pid in &full.part_ids {
             if pid != "face_detail" {
-                assert!(combined.contains(pid), "Missing full part {pid} across 4 stages");
+                assert!(
+                    combined.contains(pid),
+                    "Missing full part {pid} across 4 stages"
+                );
             }
         }
     }
@@ -8902,7 +9628,11 @@ mod tests {
 
         let neck_idx = out.part_ids.iter().position(|id| id == "neck").unwrap();
         let clothes_idx = out.part_ids.iter().position(|id| id == "clothes").unwrap();
-        let hb_idx = out.part_ids.iter().position(|id| id == "hair_back").unwrap();
+        let hb_idx = out
+            .part_ids
+            .iter()
+            .position(|id| id == "hair_back")
+            .unwrap();
         let face_idx = out.part_ids.iter().position(|id| id == "face").unwrap();
 
         // 1. Neck fill must reach well past 14px down below collar seam (y >= 680).
@@ -8933,7 +9663,11 @@ mod tests {
         for p in 0..out.part_ids.len() {
             for i in 0..n {
                 if rgba[i * 4 + 3] == 0 {
-                    assert_eq!(out.masks[p][i], 0, "mask leaked to bg on {}", out.part_ids[p]);
+                    assert_eq!(
+                        out.masks[p][i], 0,
+                        "mask leaked to bg on {}",
+                        out.part_ids[p]
+                    );
                     assert_eq!(
                         out.fill_masks[p][i], 0,
                         "fill_mask leaked to bg on {}",
@@ -9055,8 +9789,19 @@ mod tests {
             &TemplateStyleSelection::default(),
             "full",
         );
-        for want in ["hair_front_2", "hair_side_L_2", "hair_side_R", "hair_back", "neck", "clothes"] {
-            assert!(out.part_ids.iter().any(|id| id == want), "{want} dropped: {:?}", out.part_ids);
+        for want in [
+            "hair_front_2",
+            "hair_side_L_2",
+            "hair_side_R",
+            "hair_back",
+            "neck",
+            "clothes",
+        ] {
+            assert!(
+                out.part_ids.iter().any(|id| id == want),
+                "{want} dropped: {:?}",
+                out.part_ids
+            );
         }
         let fg: Vec<u8> = (0..n).map(|i| rgba[i * 4 + 3]).collect();
         let roles: Vec<_> = out
@@ -9106,8 +9851,8 @@ mod tests {
             assert!(r.max_relative_displacement_px.is_finite());
             assert_eq!(
                 r.required_underlap_px,
-                (r.max_exposure_depth_px * seams::SEAM_SAFETY_SCALE + seams::SEAM_SAFETY_PAD_PX).ceil()
-                    as usize
+                (r.max_exposure_depth_px * seams::SEAM_SAFETY_SCALE + seams::SEAM_SAFETY_PAD_PX)
+                    .ceil() as usize
             );
         }
 
@@ -9153,7 +9898,10 @@ mod tests {
             report.lower_misses,
             report.seams.iter().map(|s| s.lower_misses).sum::<usize>()
         );
-        assert_eq!(report.holes, report.seams.iter().map(|s| s.holes).sum::<usize>());
+        assert_eq!(
+            report.holes,
+            report.seams.iter().map(|s| s.holes).sum::<usize>()
+        );
         assert_eq!(report.violations.is_empty(), report.lower_misses == 0);
         assert!(report.holes <= report.lower_misses);
         // Seam-driven underlaps leave no background exposed anywhere on the envelope for this
@@ -9163,7 +9911,12 @@ mod tests {
             report.holes,
             0,
             "background exposed: {:?}",
-            report.violations.iter().filter(|v| v.hole).take(8).collect::<Vec<_>>()
+            report
+                .violations
+                .iter()
+                .filter(|v| v.hole)
+                .take(8)
+                .collect::<Vec<_>>()
         );
         // Rest-pose hygiene is untouched by the seam-driven underlaps.
         for (p, fill) in out.fill_masks.iter().enumerate() {
@@ -9186,7 +9939,10 @@ mod tests {
     fn t13b_run(coupled: bool) -> T13bRun {
         let (w, h, rgba, lm, ids, masks) = t13_fixture_1024();
         let n = w * h;
-        let lm = lm.with_modes(RigModes { seam_coupling: coupled, ..lm.modes });
+        let lm = lm.with_modes(RigModes {
+            seam_coupling: coupled,
+            ..lm.modes
+        });
         {
             let out = synthesize_template_bank_for_stage(
                 &rgba,
@@ -9258,20 +10014,49 @@ mod tests {
     fn t10_rest_composite_matches_baseline_synthesis_exactly() {
         let (w, h, rgba, lm, ids, masks) = t13_fixture_1024();
         let n = w * h;
-        let args = (&vec!["model".to_string(); ids.len()], &vec![0.92; ids.len()]);
-        let guarded = synthesize_template_bank_for_stage(
-            &rgba, w, h, &lm, &[], &ids, &masks, args.0, args.1, &TemplateStyleSelection::default(), "full",
+        let args = (
+            &vec!["model".to_string(); ids.len()],
+            &vec![0.92; ids.len()],
         );
-        let base_lm = lm.with_modes(RigModes { legacy_eye: true, base_envelope: true, ..lm.modes });
+        let guarded = synthesize_template_bank_for_stage(
+            &rgba,
+            w,
+            h,
+            &lm,
+            &[],
+            &ids,
+            &masks,
+            args.0,
+            args.1,
+            &TemplateStyleSelection::default(),
+            "full",
+        );
+        let base_lm = lm.with_modes(RigModes {
+            legacy_eye: true,
+            base_envelope: true,
+            ..lm.modes
+        });
         let base = synthesize_template_bank_for_stage_raw(
-            &rgba, w, h, &base_lm, &[], &ids, &masks, args.0, args.1, &TemplateStyleSelection::default(), "full",
+            &rgba,
+            w,
+            h,
+            &base_lm,
+            &[],
+            &ids,
+            &masks,
+            args.0,
+            args.1,
+            &TemplateStyleSelection::default(),
+            "full",
         );
         assert_eq!(guarded.part_ids, base.part_ids);
         assert_eq!(guarded.masks, base.masks);
         let composite = |out: &TemplateSynthesisOutput| {
             let mut dst = vec![0u8; n * 4];
             for p in 0..out.part_ids.len() {
-                let Some(tex) = decode_texture_rgba(&out.textures[p], n) else { continue };
+                let Some(tex) = decode_texture_rgba(&out.textures[p], n) else {
+                    continue;
+                };
                 for i in 0..n {
                     let a = out.masks[p][i].max(out.fill_masks[p][i]);
                     if a > 0 {
@@ -9285,13 +10070,19 @@ mod tests {
             dst
         };
         let (cg, cb) = (composite(&guarded), composite(&base));
-        let changed = (0..n).filter(|&i| cg[i * 4..i * 4 + 4] != cb[i * 4..i * 4 + 4]).count();
+        let changed = (0..n)
+            .filter(|&i| cg[i * 4..i * 4 + 4] != cb[i * 4..i * 4 + 4])
+            .count();
         assert_eq!(changed, 0, "rest composite changed at {changed} px");
         let mut added = 0usize;
         for p in 0..base.part_ids.len() {
             for i in 0..n {
                 if base.fill_masks[p][i] > 0 {
-                    assert!(guarded.fill_masks[p][i] > 0, "{}: baseline hidden texel lost", base.part_ids[p]);
+                    assert!(
+                        guarded.fill_masks[p][i] > 0,
+                        "{}: baseline hidden texel lost",
+                        base.part_ids[p]
+                    );
                 } else if guarded.fill_masks[p][i] > 0 {
                     added += 1;
                 }
@@ -9306,7 +10097,10 @@ mod tests {
     fn t10_eye_seal_on_1024_artwork() {
         let (w, h, rgba, lm, ids, masks) = t13_fixture_1024();
         let run = |legacy: bool| {
-            let lm = lm.with_modes(RigModes { legacy_eye: legacy, ..lm.modes });
+            let lm = lm.with_modes(RigModes {
+                legacy_eye: legacy,
+                ..lm.modes
+            });
             {
                 let out = synthesize_template_bank_for_stage(
                     &rgba,
@@ -9358,7 +10152,13 @@ mod tests {
         {
             println!(
                 "T10_1024_ROW | {} | {} | leak={} ({:?} @ {:?}) gap={} breaks={}",
-                r.pose, r.side, r.leak_excess_px, r.leak_layer, r.leak_at, r.gap_excess_px, r.lid_break_excess
+                r.pose,
+                r.side,
+                r.leak_excess_px,
+                r.leak_layer,
+                r.leak_at,
+                r.gap_excess_px,
+                r.lid_break_excess
             );
         }
         // Hidden areas never shrink because of the sealed rig.
@@ -9370,7 +10170,11 @@ mod tests {
             assert_eq!(bo.masks[p], ao.masks[p], "{id}: visible partition changed");
         }
         assert!(after.leak_excess_px_total * 3 <= before.leak_excess_px_total.max(1));
-        assert!(after.rows.iter().filter(|r| r.open <= 1e-9).all(|r| r.leak_px == 0));
+        assert!(after
+            .rows
+            .iter()
+            .filter(|r| r.open <= 1e-9)
+            .all(|r| r.leak_px == 0));
         assert!(after.max_lash_drop_px >= before.max_lash_drop_px - 1e-9);
         assert!(after.max_iris_shift_px >= before.max_iris_shift_px - 1e-9);
     }
@@ -9432,8 +10236,16 @@ mod tests {
         // Coupled seams: the relative displacement shrinks and the requirement is re-measured
         // from the coupled `deform` (no constant copied anywhere).
         for (u, l) in [("face", "neck"), ("clothes", "neck")] {
-            let a = after.reqs.iter().find(|r| r.upper_id == u && r.lower_id == l).unwrap();
-            let b = before.reqs.iter().find(|r| r.upper_id == u && r.lower_id == l).unwrap();
+            let a = after
+                .reqs
+                .iter()
+                .find(|r| r.upper_id == u && r.lower_id == l)
+                .unwrap();
+            let b = before
+                .reqs
+                .iter()
+                .find(|r| r.upper_id == u && r.lower_id == l)
+                .unwrap();
             assert!(
                 a.max_relative_displacement_px < b.max_relative_displacement_px,
                 "{u}/{l}: {} -> {}",
@@ -9442,8 +10254,15 @@ mod tests {
             );
             // The coupled requirement shrinks, but hidden-area generation keeps the larger
             // (uncoupled) one: coupling never reduces an underlap.
-            assert!(a.coupled_underlap_px.unwrap() <= b.required_underlap_px, "{u}/{l}");
-            assert_eq!(a.uncoupled_underlap_px, Some(b.required_underlap_px), "{u}/{l}");
+            assert!(
+                a.coupled_underlap_px.unwrap() <= b.required_underlap_px,
+                "{u}/{l}"
+            );
+            assert_eq!(
+                a.uncoupled_underlap_px,
+                Some(b.required_underlap_px),
+                "{u}/{l}"
+            );
             assert_eq!(a.required_underlap_px, b.required_underlap_px, "{u}/{l}");
             assert_eq!(a.adopted, Some("uncoupled"), "{u}/{l}");
             assert!(after.graph.find(u, l).unwrap().coupling.is_some());
@@ -9457,7 +10276,12 @@ mod tests {
             after.coverage.lower_misses,
             after.coverage.holes
         );
-        assert_eq!(after.coverage.holes, 0, "{:?}", after.coverage.violations.first());
+        assert_eq!(
+            after.coverage.holes,
+            0,
+            "{:?}",
+            after.coverage.violations.first()
+        );
         for a in &after.reqs {
             // T10: eye seams may adopt the legacy-eye measurement (never shrink a hidden area;
             // white/iris lowers keep it — see `seams::hidden_area_seam_requirements`).
@@ -9466,7 +10290,13 @@ mod tests {
             } else {
                 a.coupled_underlap_px.max(a.uncoupled_underlap_px)
             };
-            assert_eq!(Some(a.required_underlap_px), expected, "{}/{}", a.upper_id, a.lower_id);
+            assert_eq!(
+                Some(a.required_underlap_px),
+                expected,
+                "{}/{}",
+                a.upper_id,
+                a.lower_id
+            );
             if let Some(l) = a.legacy_eye_underlap_px {
                 if !crate::core::is_eye_interior_layer(&a.lower_id) {
                     assert!(a.required_underlap_px >= l, "{}/{}", a.upper_id, a.lower_id);
@@ -9484,7 +10314,10 @@ mod tests {
             let lost = (0..w * h)
                 .filter(|&i| before.exposure.hidden[p][i] && !after.exposure.hidden[p][i])
                 .count();
-            assert_eq!(lost, 0, "{id}: {lost} hidden texels of the uncoupled run lost");
+            assert_eq!(
+                lost, 0,
+                "{id}: {lost} hidden texels of the uncoupled run lost"
+            );
         }
 
         // Table 3 (fixture): exposure per layer and holes, uncoupled → coupled.
@@ -9498,7 +10331,8 @@ mod tests {
                     l.exposed_px,
                     l.mean_frequency,
                     l.max_frequency,
-                    l.max_depth_px.map_or("n/a (no visible px)".into(), |d| format!("{d:.1}")),
+                    l.max_depth_px
+                        .map_or("n/a (no visible px)".into(), |d| format!("{d:.1}")),
                     l.p95_depth_px.map_or("n/a".into(), |d| format!("{d:.1}")),
                     l.rest_exposed_px
                 );
@@ -9522,19 +10356,30 @@ mod tests {
             assert_eq!(run.exposure.poses, seams::pose_envelope().poses.len());
             assert!(run.exposure.exposed_px_total > 0);
             for l in &run.exposure.layers {
-                assert_eq!(l.exposed_px + l.unexposed_hidden_px, l.hidden_px, "{}", l.id);
+                assert_eq!(
+                    l.exposed_px + l.unexposed_hidden_px,
+                    l.hidden_px,
+                    "{}",
+                    l.id
+                );
             }
         }
 
         // Brow / upper-lid decision (T13a open item). Same coupled pipeline with the 5b block
         // switched off (T13a state) and on. The block's zone = hidden texels it adds. Without it the
         // zone shows the face's hidden skin when hair moves; with it, the brow stroke / lash line.
-        let feature = |id: &str| id.starts_with("brow") || (id.starts_with("eye") && id.ends_with("_upper"));
+        let feature =
+            |id: &str| id.starts_with("brow") || (id.starts_with("eye") && id.ends_with("_upper"));
         SKIP_FEATURE_UNDERLAP.with(|c| c.set(true));
         let off = t13b_run(true);
         SKIP_FEATURE_UNDERLAP.with(|c| c.set(false));
         assert_eq!(off.out.part_ids, after.out.part_ids);
-        let face_p = after.out.part_ids.iter().position(|id| id == "face").unwrap();
+        let face_p = after
+            .out
+            .part_ids
+            .iter()
+            .position(|id| id == "face")
+            .unwrap();
         println!("T13B_BROW | layer | hidden px off → on | zone px (added) | off: face skin exposed in zone px / max freq / max depth px | on: feature exposed in zone px / mean freq / max freq / max depth px | layer max depth off → on | hair→feature lowerMisses off → on |");
         let mut any_meaningful = false;
         for (p, id) in after.out.part_ids.iter().enumerate() {
@@ -9589,6 +10434,9 @@ mod tests {
             assert!(misses(&after.coverage) <= misses(&off.coverage), "{id}");
             assert_eq!(off.coverage.holes, 0);
         }
-        assert!(any_meaningful, "brow/lid hidden areas added by 5b are exposed by the envelope");
+        assert!(
+            any_meaningful,
+            "brow/lid hidden areas added by 5b are exposed by the envelope"
+        );
     }
 }

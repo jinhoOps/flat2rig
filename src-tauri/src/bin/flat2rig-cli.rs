@@ -2,14 +2,13 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use flat2rig_lib::analysis::{
     detector::{detect_faces, DEFAULT_FACE_SCORE_THRESHOLD},
     landmarks::detect_landmarks,
-    layer_input,
-    lineart,
+    layer_input, lineart,
     models::{ModelRegistry, ModelRole},
-    state::AnalysisState,
     single_image::{
         propose_parts_auto_with_template_stage, propose_parts_with_sam_with_options,
         with_eval_holdout, TemplateStyleSelection,
     },
+    state::AnalysisState,
 };
 use flat2rig_lib::core;
 use flat2rig_lib::rig::{exposure, eye_seal, fidelity, gate, islands, raster, seams, skinning};
@@ -47,7 +46,10 @@ fn render_rig_pose(
     w: u32,
     h: u32,
 ) -> image::RgbaImage {
-    raster::render_pose(ids, meshes, textures, clip, lm, pose, w as usize, h as usize).to_image()
+    raster::render_pose(
+        ids, meshes, textures, clip, lm, pose, w as usize, h as usize,
+    )
+    .to_image()
 }
 
 fn main() {
@@ -204,7 +206,9 @@ fn run_analyze(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 fn parse_proportion_override(raw: &str) -> Result<String, Box<dyn std::error::Error>> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "auto" | "ld" | "sd" => Ok(raw.trim().to_ascii_lowercase()),
-        other => Err(format!("Unsupported --proportion '{other}' (expected auto, ld, or sd)").into()),
+        other => {
+            Err(format!("Unsupported --proportion '{other}' (expected auto, ld, or sd)").into())
+        }
     }
 }
 
@@ -295,9 +299,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             from_layers = Some(PathBuf::from(val));
         } else if arg == "--from-layers" {
             i += 1;
-            let val = args
-                .get(i)
-                .ok_or("Missing value for --from-layers (directory with <partId>.png + layers.json)")?;
+            let val = args.get(i).ok_or(
+                "Missing value for --from-layers (directory with <partId>.png + layers.json)",
+            )?;
             from_layers = Some(PathBuf::from(val));
         } else if arg.starts_with("--") {
             return Err(format!("Unknown flag: {arg}").into());
@@ -313,9 +317,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Finished part layers: segmentation and hidden-area synthesis do not run, so the flags
         // that only steer them do not apply. `--eval-truth` and `--eval-holdout` (layer-band) are supported.
         if proportion.is_some() || stage.is_some() {
-            return Err(
-                "--from-layers cannot be combined with --proportion or --stage".into(),
-            );
+            return Err("--from-layers cannot be combined with --proportion or --stage".into());
         }
         if positional.is_empty() || positional.len() > 2 {
             return Err(USAGE.into());
@@ -351,7 +353,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     lineart::with_lineart(line_art, || {
         let go = || run_pipeline(&input, proportion, stage, rig, &eval);
-        if rest_gate { go() } else { lineart::without_rest_gate(go) }
+        if rest_gate {
+            go()
+        } else {
+            lineart::without_rest_gate(go)
+        }
     })
 }
 
@@ -366,7 +372,10 @@ struct RigOptions {
 /// Where the parts come from.
 enum PartSource<'a> {
     /// One flat image: automatic segmentation + hidden-area synthesis (the default run).
-    Image { path: &'a str, model: Option<&'a str> },
+    Image {
+        path: &'a str,
+        model: Option<&'a str>,
+    },
     /// A directory of finished part layers (`analysis::layer_input`).
     Layers(PathBuf),
 }
@@ -439,7 +448,9 @@ fn render_pose_set(
         let buf = render_rig_pose(ids, meshes, textures, clip, landmarks, &pe.pose, w, h);
         let file = format!(
             "{}.png",
-            name.replace([':', '/', '='], "_").replace('+', "p").replace('-', "m")
+            name.replace([':', '/', '='], "_")
+                .replace('+', "p")
+                .replace('-', "m")
         );
         buf.save(dir.join(&file))?;
         rows.push(json!({ "pose": name, "group": pe.group, "file": format!("poses/{file}") }));
@@ -463,14 +474,26 @@ impl EvalOptions {
 fn decode_texture_raw(tex_url: Option<&str>) -> Option<Vec<u8>> {
     let b64 = tex_url?.strip_prefix("data:image/png;base64,")?;
     let bytes = STANDARD.decode(b64).ok()?;
-    Some(image::load_from_memory(&bytes).ok()?.into_rgba8().into_raw())
+    Some(
+        image::load_from_memory(&bytes)
+            .ok()?
+            .into_rgba8()
+            .into_raw(),
+    )
 }
 
-type TruthSet = (serde_json::Value, std::collections::HashMap<String, Vec<u8>>);
+type TruthSet = (
+    serde_json::Value,
+    std::collections::HashMap<String, Vec<u8>>,
+);
 
 /// Loads `DIR/truth-manifest.json` (`{"width","height","parts":{id: file}}`) written by
 /// `tools/evaluation/himikan_truth.py`; every truth image must share the input pixel grid.
-fn load_truth(dir: &std::path::Path, w: u32, h: u32) -> Result<TruthSet, Box<dyn std::error::Error>> {
+fn load_truth(
+    dir: &std::path::Path,
+    w: u32,
+    h: u32,
+) -> Result<TruthSet, Box<dyn std::error::Error>> {
     let manifest: serde_json::Value =
         serde_json::from_slice(&std::fs::read(dir.join("truth-manifest.json"))?)?;
     let (mw, mh) = (
@@ -678,7 +701,8 @@ fn lineart_outputs(
         .collect();
     let mut parts = Vec::new();
     let mut totals = lineart::StrokeCounts::default();
-    let (mut contour_len, mut stroke_tex, mut contour_tex, mut seam_par_total) = (0usize, 0usize, 0usize, 0usize);
+    let (mut contour_len, mut stroke_tex, mut contour_tex, mut seam_par_total) =
+        (0usize, 0usize, 0usize, 0usize);
     let mut gate = lineart::RestGate::default();
     for (p, id) in ids.iter().enumerate() {
         let Some(r) = reps[p] else { continue };
@@ -748,10 +772,14 @@ fn lineart_outputs(
                 continue;
             }
             let ev: Vec<bool> = (0..n)
-                .map(|i| proposed.masks[p][i] >= lineart::EVIDENCE_ALPHA_MIN || lineart::is_overlay_texel(&fills[p], &owner, p, i))
+                .map(|i| {
+                    proposed.masks[p][i] >= lineart::EVIDENCE_ALPHA_MIN
+                        || lineart::is_overlay_texel(&fills[p], &owner, p, i)
+                })
                 .collect();
             let tex = layer_textures[p].as_slice();
-            let (line, _) = lineart::detect_line_pixels(&|g| lineart::lstar_px(tex, g), &ev, wu, hu);
+            let (line, _) =
+                lineart::detect_line_pixels(&|g| lineart::lstar_px(tex, g), &ev, wu, hu);
             for (i, &b) in line.iter().enumerate() {
                 if b {
                     ov[i * 4..i * 4 + 3].copy_from_slice(&[40, 90, 255]);
@@ -780,11 +808,27 @@ fn lineart_outputs(
     }
     let textures: Vec<&[u8]> = layer_textures.iter().map(|t| t.as_slice()).collect();
     let mut renders = Vec::new();
-    for pe in env.iter().filter(|p| LINEART_RENDER_POSES.contains(&p.name.as_str())) {
-        let (rgba, _) = eye_seal::render_pose_rgba(ids, &proposed.masks, &fills, meshes, &textures, landmarks, wu, hu, &pe.pose);
+    for pe in env
+        .iter()
+        .filter(|p| LINEART_RENDER_POSES.contains(&p.name.as_str()))
+    {
+        let (rgba, _) = eye_seal::render_pose_rgba(
+            ids,
+            &proposed.masks,
+            &fills,
+            meshes,
+            &textures,
+            landmarks,
+            wu,
+            hu,
+            &pe.pose,
+        );
         let file = format!(
             "pose_{}.png",
-            pe.name.replace([':', '/', '='], "_").replace('+', "p").replace('-', "m")
+            pe.name
+                .replace([':', '/', '='], "_")
+                .replace('+', "p")
+                .replace('-', "m")
         );
         image::RgbaImage::from_raw(w, h, rgba)
             .ok_or("lineart render size mismatch")?
@@ -812,8 +856,21 @@ fn lineart_outputs(
                     let x = f.x as i64 - R + dx;
                     let y = f.y as i64 - R + dy;
                     let inside = x >= 0 && y >= 0 && x < w as i64 && y < h as i64;
-                    let k = if inside { (y as usize * wu + x as usize) * 4 } else { 0 };
-                    let orig = if inside { [img.as_raw()[k], img.as_raw()[k + 1], img.as_raw()[k + 2], 255] } else { [0, 0, 0, 255] };
+                    let k = if inside {
+                        (y as usize * wu + x as usize) * 4
+                    } else {
+                        0
+                    };
+                    let orig = if inside {
+                        [
+                            img.as_raw()[k],
+                            img.as_raw()[k + 1],
+                            img.as_raw()[k + 2],
+                            255,
+                        ]
+                    } else {
+                        [0, 0, 0, 255]
+                    };
                     let t = if inside && tex[k + 3] > 0 {
                         [tex[k], tex[k + 1], tex[k + 2], 255]
                     } else if (dx / 4 + dy / 4) % 2 == 0 {
@@ -827,7 +884,11 @@ fn lineart_outputs(
                             let (px, py) = (dx as u32 * S + sx, dy as u32 * S + sy);
                             let red = image::Rgba([255, 0, 0, 255]);
                             im.put_pixel(px, py, if mark { red } else { image::Rgba(orig) });
-                            im.put_pixel(px + side * S + 4, py, if mark { red } else { image::Rgba(t) });
+                            im.put_pixel(
+                                px + side * S + 4,
+                                py,
+                                if mark { red } else { image::Rgba(t) },
+                            );
                         }
                     }
                 }
@@ -1090,10 +1151,7 @@ fn run_pipeline(
         let fill_kind = proposed.fill_kinds.get(idx).map(|s| s.as_str());
         let fill_region = proposed.fill_regions.get(idx).and_then(|r| r.as_ref());
         let effective = &effective_masks[idx];
-        let tex_src = decode_part_rgba(
-            proposed.textures.get(idx).and_then(|o| o.as_deref()),
-            &img,
-        );
+        let tex_src = decode_part_rgba(proposed.textures.get(idx).and_then(|o| o.as_deref()), &img);
 
         let mut vis_part = tex_src.clone();
         let mut eff_part = tex_src.clone();
@@ -1168,14 +1226,7 @@ fn run_pipeline(
     };
     for (idx, id) in proposed.part_ids.iter().enumerate() {
         let mesh = &part_meshes[idx];
-        let quality = core::check_mesh_quality(
-            mesh,
-            &effective_masks[idx],
-            wu,
-            hu,
-            id,
-            &landmarks,
-        );
+        let quality = core::check_mesh_quality(mesh, &effective_masks[idx], wu, hu, id, &landmarks);
         meshes.push(json!({"id": id, "mesh": mesh}));
         mesh_quality.push(quality);
     }
@@ -1213,8 +1264,17 @@ fn run_pipeline(
         .collect();
     let clip_targets = exposure::default_clip_targets(&proposed.part_ids, &fill_full, rig.modes);
     for (filename, pose) in &motion_poses {
-        render_rig_pose(&proposed.part_ids, &part_meshes, &raster_textures, &clip_targets, &landmarks, pose, w, h)
-            .save(output.join(filename))?;
+        render_rig_pose(
+            &proposed.part_ids,
+            &part_meshes,
+            &raster_textures,
+            &clip_targets,
+            &landmarks,
+            pose,
+            w,
+            h,
+        )
+        .save(output.join(filename))?;
     }
     // T13b + v0.3 Auto-Glue: seam contracts with coupling, numeric requirements, coverage, and
     // exposure map over the shared pose envelope, using the same skinned ArtMeshes as previews.
@@ -1277,7 +1337,9 @@ fn run_pipeline(
             pose: core::Pose::default(),
         };
         for pe in std::iter::once(&rest).chain(seal_poses.iter().filter(|p| {
-            p.name.ends_with("/gaze:00") || p.name == "seal:sad/gaze:++" || p.name == "seal:closed/gaze:--"
+            p.name.ends_with("/gaze:00")
+                || p.name == "seal:sad/gaze:++"
+                || p.name == "seal:closed/gaze:--"
         })) {
             let (rgba, top) = eye_seal::render_pose_rgba(
                 &proposed.part_ids,
@@ -1290,7 +1352,11 @@ fn run_pipeline(
                 hu,
                 &pe.pose,
             );
-            let file = pe.name.replace([':', '/'], "_").replace("+", "p").replace("-", "m");
+            let file = pe
+                .name
+                .replace([':', '/'], "_")
+                .replace("+", "p")
+                .replace("-", "m");
             image::RgbaImage::from_raw(w, h, rgba)
                 .ok_or("eye seal render size mismatch")?
                 .save(output.join("eye_seal").join(format!("{file}.png")))?;
@@ -1425,13 +1491,8 @@ fn run_pipeline(
     } else {
         effective_composite.as_raw()
     };
-    let rest_nat = gate::measure_rest_naturalness(
-        rest_rendered.as_raw(),
-        rest_ref,
-        wu,
-        hu,
-        &landmarks,
-    );
+    let rest_nat =
+        gate::measure_rest_naturalness(rest_rendered.as_raw(), rest_ref, wu, hu, &landmarks);
     let double_line = &stats["lineart"]["doubleLines"];
     let double_check = gate::T12DoubleLineCheck {
         cross_layer_double_px: double_line
