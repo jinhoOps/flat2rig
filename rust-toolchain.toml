@@ -1,0 +1,6 @@
+# ort-sys 2.0.0-rc.10 finds the folder of the executable from its OUT_DIR. Cargo 1.100 moved build
+# script output (`target/<profile>/build/<pkg>/<hash>/out`), so DirectML.dll no longer lands next to
+# the app and CI fails copying it. Keep 1.99 until ort is upgraded.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
