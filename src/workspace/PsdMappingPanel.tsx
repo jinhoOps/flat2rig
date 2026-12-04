@@ -32,6 +32,7 @@ import {
 } from "../seethrough";
 import { describeDynamicPart, PARENT_PART_DEFS, PART_DEFS } from "../types";
 import type { PsdSession } from "../layerProject";
+import { MING_LICENSE_NOTE, MING_LIMITATIONS, MING_TOOL_ID } from "../ming";
 import { groupTargets } from "./workflow";
 
 /**
@@ -142,6 +143,10 @@ export default function PsdMappingPanel({
     return out;
   }, [session.suggestion]);
   const work = workingSize(psd.width, psd.height);
+  const ming = psd.generator === MING_TOOL_ID;
+  const toolName = ming ? "Ming" : "See-through";
+  const licenseNote = ming ? MING_LICENSE_NOTE : SEE_THROUGH_LICENSE_NOTE;
+  const limitations = ming ? MING_LIMITATIONS : SEE_THROUGH_LIMITATIONS;
   const interleaved = useMemo(() => interleavedParts(psd, mappings), [psd, mappings]);
   const missing = useMemo(() => missingDefaultParts(mappings), [mappings]);
   const included = mappings.filter((m) => m.include);
@@ -294,7 +299,7 @@ export default function PsdMappingPanel({
         <span className="pm-meta">
           {psd.width}×{psd.height}
           {work.width !== psd.width ? ` → ${work.width}×${work.height}` : ""} · 레이어 {psd.layers.length}
-          {psd.seeThrough ? " · See-through" : ""}
+          {psd.seeThrough ? ` · ${toolName}` : ""}
         </span>
         <span className="pm-meta" title="좌우(L/R)는 캐릭터 기준: 화면 오른쪽 = 캐릭터 왼쪽(L). 이름의 좌우 표기 대신 픽셀 위치로 정합니다.">
           중심선 x {Math.round(session.midlineX)} (
@@ -338,8 +343,8 @@ export default function PsdMappingPanel({
               {session.applySeeThroughOrderFix ? <CheckCircle2 size={14} /> : <AlertTriangle size={13} />}
               <strong>
                 {session.applySeeThroughOrderFix
-                  ? "See-through PSD 감지됨 — 깊이 순서 보정 적용됨 (원본 순서로 되돌리기)"
-                  : "See-through PSD 감지됨 — 원본 PSD 순서 유지 중"}
+                  ? `${toolName} PSD 감지됨 — 깊이 순서 보정 적용됨 (원본 순서로 되돌리기)`
+                  : `${toolName} PSD 감지됨 — 원본 PSD 순서 유지 중`}
               </strong>
             </span>
             {onToggleSeeThroughOrder && (
@@ -367,16 +372,16 @@ export default function PsdMappingPanel({
               ))}
             </ul>
           ) : (
-            <p className="pm-seethrough-ok">깊이 순서 역전 없음 · {SEE_THROUGH_LICENSE_NOTE}</p>
+            <p className="pm-seethrough-ok">깊이 순서 역전 없음 · {licenseNote}</p>
           )}
           <details className="ux-more pm-seethrough-limits">
-            <summary>See-through 결과의 알려진 한계 {SEE_THROUGH_LIMITATIONS.length}가지</summary>
-            {SEE_THROUGH_LIMITATIONS.map((lim) => (
+            <summary>{toolName} 결과의 알려진 한계 {limitations.length}가지</summary>
+            {limitations.map((lim) => (
               <span key={lim.id} title={lim.detail}>
                 <strong>{lim.title}</strong>: {lim.detail}
               </span>
             ))}
-            {seeThroughOrder?.changed && <span className="pm-seethrough-license">{SEE_THROUGH_LICENSE_NOTE}</span>}
+            {seeThroughOrder?.changed && <span className="pm-seethrough-license">{licenseNote}</span>}
           </details>
         </div>
       )}

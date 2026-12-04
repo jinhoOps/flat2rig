@@ -239,6 +239,7 @@ export function layerSourceRecord(session: PsdSession, build: LayerPartsBuild): 
     width: session.psd.width,
     height: session.psd.height,
     seeThrough: session.psd.seeThrough,
+    ...(session.psd.generator ? { generator: session.psd.generator } : {}),
     midlineX: build.midlineX,
     midlineSource: build.midlineX === session.suggestion.midlineX ? session.suggestion.midlineSource : "landmarks",
     mappings,

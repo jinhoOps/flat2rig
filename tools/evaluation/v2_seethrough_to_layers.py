@@ -269,10 +269,15 @@ def main() -> int:
         CW, CH = psd.size
         S = max(W, H)
         px1, py1 = (S - W) // 2, (S - H) // 2
-        if CW != CH:
-            print(f"warning: non-square See-through canvas {CW}x{CH}", file=sys.stderr)
-        r = CW / S
-        box = (px1 * r, py1 * r, (px1 + W) * r, (py1 + H) * r)
+        if (CW, CH) == (W, H):
+            # B8 fused Ming PSD (src/ming.ts): already on the source grid, no square padding.
+            px1, py1 = 0, 0
+            box = (0.0, 0.0, float(W), float(H))
+        else:
+            if CW != CH:
+                print(f"warning: non-square See-through canvas {CW}x{CH}", file=sys.stderr)
+            r = CW / S
+            box = (px1 * r, py1 * r, (px1 + W) * r, (py1 + H) * r)
         for idx, layer in enumerate(psd):
             if layer.is_group():
                 continue

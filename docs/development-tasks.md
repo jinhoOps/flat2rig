@@ -167,6 +167,15 @@
   - WebView2 실화면·60fps·`T11b′`·W4 방법론 완료(`386969b`, `9bd9931`, `f464cab`, `f4bc6c9`, `05217af`): `npm run test:native` B1–B7 통과(예외 0), `npm run bench:native` 60초 1024px `74.94 FPS`/`p95=13.4ms`·2048px `74.83 FPS`/`p95=13.4ms` 통과, `T11b′` 노출 경고 패널·가시/유효 텍스처 토글 구현, 차세대 `v0.3` Auto-Glue + Lipschitz 스키닝 제안서([next-methodology-proposal.md](next-methodology-proposal.md)) 및 프로토타입(`tools/experiments/proto_seam_budget_skinning.py`) 작성.
   - v0.3 Auto-Glue 스키닝 통합 완료: 전 데이터셋 접힘 0, PSD 3종 이음새 구멍 감소, 60초 p95 13.4ms 유지. 단일 이미지 경로는 구멍이 늘어 Auto-Glue를 껐다. See-through 1종(`st-himikan-b5`)의 구멍 증가는 남아 있다([validation.md](validation.md) 2026-12-01).
   - 잔여 `미검증`: 실제 Live2D Cubism Editor `.psd` 가져오기, 신규 사용자 3인 사용성 테스트, 미설치 클린 PC `.msi` 설치, 최종 사람 감성 육안 승인 판정.
+- **B8 Ming-Image 레이어 분해 연동 (2026-12-05, V3 검증 후 사용자 승인)** — Ming-Image-0.2-Design-Layer(inclusionAI, MIT)를 See-through와 같은 외부 도구 자리에 붙인다. 가려진 영역을 실제로 생성하고(치비 포함), Himikan에서 숨은 색이 See-through보다 정답에 가깝다([validation.md](validation.md) V3).
+  | 단계 | 작업 | 완료 기준 |
+  | --- | --- | --- |
+  | B8-1 | 모델 레이어 + 원화 합성 → PSD(`src/ming.ts`) | 보이는 픽셀 = 원화(재합성 ΔE00 ≈ 0), 가려진 픽셀만 생성, 레이어 이름 = See-through 태그, XMP 생성기 기록, B1 매핑 화면 안내·한계 표시, 프로젝트 `layerSource.generator` 기록 |
+  | B8-2 | 로컬 ComfyUI 연동(Rust 커맨드) | 설정에 서버 주소 등록·노드/모델 확인, 이미지 업로드 → 범용 프롬프트 실행 → 레이어 내려받기 → 합성 PSD 열기, 진행·취소(`/interrupt`), 미설치·서버 꺼짐 안내 |
+  | B8-3 | 머리 확대 2차 실행 | 1차 얼굴 레이어 범위로 머리를 잘라 다시 분해, 눈·눈썹·입 레이어를 교체; Himikan 흰자·홍채·속눈썹 분리 재현 |
+  | B8-4 | 역할 확인 | 프롬프트 순서가 어긋난 레이어(중복·빈 레이어)를 경고하고 B1 매핑 화면에서 고친다 |
+  | B8-5 | 실 GPU 앱 실행·기록 | 데스크톱 앱에서 3장 실행, 리그 수치·사람 육안 판정 기록 |
+  - 진행 상태: B8-1 완료(이 커밋). 이음새 구멍이 원시 Ming보다 늘었다(Himikan 344 → 580, Rritteang 541 → 21,353, 노출 면적은 +9% / +2%) — [validation.md](validation.md) "B8-1".
 - 위 "방향 전환" 절의 G1a(LaMa)는 2D 일러스트 전용이 아니라서 중단했다(사용자 조건: 2D 일러스트 전용·레퍼런스 검증 사례가 있는 모델만).
 - 모든 작업은 테스트 통과 체크포인트마다 커밋한다.
 

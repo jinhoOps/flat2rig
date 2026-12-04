@@ -17,6 +17,7 @@
  * - Anything the rules are not sure about stays unassigned (`target: null`) for the user to pick.
  */
 import { readPsd, type Layer, type Psd } from "ag-psd";
+import { psdGenerator } from "./ming";
 import { inferPartRole, PART_DEFS, type PartRole } from "./types";
 import {
   applySeeThroughAlphaFloor,
@@ -103,6 +104,8 @@ export interface ParsedPsd {
   pixels: Map<string, PsdLayerPixels>;
   /** Looks like See-through output (every top-level layer name is a See-through tag). */
   seeThrough: boolean;
+  /** External generator recorded in the PSD XMP (`MING_TOOL_ID` for B8 Ming output), if any. */
+  generator?: string;
   bitsPerChannel: number;
 }
 
@@ -138,6 +141,7 @@ export function parsePsd(bytes: Uint8Array, name = "layers.psd"): ParsedPsd {
   }
   const bits = psd.bitsPerChannel ?? 8;
   const seeThrough = isSeeThroughPsd((psd.children ?? []).map((l) => l.name ?? ""));
+  const generator = psdGenerator(psd.imageResources?.xmpMetadata);
   const nodes: PsdLayerNode[] = [];
   const pixels = new Map<string, PsdLayerPixels>();
   const layers: PsdLayerNode[] = [];
@@ -259,6 +263,7 @@ export function parsePsd(bytes: Uint8Array, name = "layers.psd"): ParsedPsd {
     layers,
     pixels,
     seeThrough,
+    ...(generator ? { generator } : {}),
     bitsPerChannel: bits,
   };
 }

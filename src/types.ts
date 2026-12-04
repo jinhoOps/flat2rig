@@ -435,6 +435,8 @@ export interface LayerSourceRecord {
   width: number;
   height: number;
   seeThrough: boolean;
+  /** External generator recorded in the PSD (B8: `ming-image-0.2-design-layer`; hidden pixels are generated). */
+  generator?: string;
   /** Face midline x in PSD pixels used for `{S}` L/R splits and its source. */
   midlineX: number;
   midlineSource: string;

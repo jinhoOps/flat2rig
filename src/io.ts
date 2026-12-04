@@ -51,6 +51,7 @@ export {
   type ReimportPartStatus,
 } from "./projectReimport";
 import { buildRig } from "./native";
+import { MING_TOOL_ID } from "./ming";
 import {
   decodeSkinningCache,
   encodeSkinningCache,
@@ -786,6 +787,7 @@ function validateLayerSource(raw: unknown): LayerSourceRecord {
     (raw.width as number) < 1 ||
     (raw.height as number) < 1 ||
     typeof raw.seeThrough !== "boolean" ||
+    (raw.generator !== undefined && !str(raw.generator, 64)) ||
     typeof raw.midlineX !== "number" ||
     !Number.isFinite(raw.midlineX) ||
     !str(raw.midlineSource, 32) ||
@@ -835,6 +837,7 @@ function validateLayerSource(raw: unknown): LayerSourceRecord {
     width: raw.width as number,
     height: raw.height as number,
     seeThrough: raw.seeThrough,
+    ...(raw.generator ? { generator: raw.generator as string } : {}),
     midlineX: raw.midlineX,
     midlineSource: raw.midlineSource,
     mappings,
@@ -1281,9 +1284,13 @@ function originNotes(project: Project): string {
     .join(", ");
   return [
     `- 파츠는 입력 레이어 PSD(${src.file})의 레이어를 역할별로 묶은 것이며 자동 분리 모델은 사용하지 않았습니다. 수동 보정 및 검토 상태(status)와 출처(provenance)를 분리해 기록합니다.`,
-    ...(src.seeThrough
-      ? ["- 이 PSD는 외부 도구 See-through의 분해 결과로 판정됐습니다. 가려진 영역은 그 도구가 추정한 그림이므로 원화와 대조하세요."]
-      : []),
+    ...(src.generator === MING_TOOL_ID
+      ? [
+          "- 이 PSD는 외부 도구 Ming-Image-0.2-Design-Layer(MIT)의 분해 결과를 원화와 합친 것입니다. 보이는 픽셀은 원화 그대로이고, 위 레이어에 가려진 영역(fillMask)은 모델이 생성한 그림이므로 원화와 대조하세요.",
+        ]
+      : src.seeThrough
+        ? ["- 이 PSD는 외부 도구 See-through의 분해 결과로 판정됐습니다. 가려진 영역은 그 도구가 추정한 그림이므로 원화와 대조하세요."]
+        : []),
     `- 레이어가 없어 만들지 않은 기본 파츠: ${src.missingDefaultParts.join(", ") || "없음"}`,
     `- 랜드마크 출처: ${marks || "기록 없음"} (manual 외에는 추정값)`,
   ].join("\n");
