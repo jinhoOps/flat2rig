@@ -2,7 +2,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
 import { initializeCanvas } from "ag-psd";
 import {
+  alphaBox,
   fuseMingLayers,
+  mergeHeadPass,
+  mingDuplicateLayers,
+  mingHeadBox,
   MING_GENERIC_PROMPT,
   MING_OPAQUE_MIN,
   MING_TOOL_ID,
@@ -216,5 +220,135 @@ describe("mingPsdBytes", () => {
   it("reads no generator from foreign XMP", () => {
     expect(psdGenerator(undefined)).toBeNull();
     expect(psdGenerator('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>')).toBeNull();
+  });
+});
+
+describe("head pass merge", () => {
+  const L = (tag: string) => ({
+    width: 1,
+    height: 1,
+    data: new Uint8ClampedArray([0, 0, 0, 0]),
+    tag,
+  });
+  it("puts the head pass's face features where the full pass had them, at the crop box", () => {
+    const fullTags = [
+      "front hair",
+      "eyelash",
+      "irides",
+      "eyewhite",
+      "eyebrow",
+      "mouth",
+      "face",
+      "neck",
+      null,
+    ];
+    const headTags = [
+      "front hair",
+      "eyelash",
+      "irides",
+      "eyewhite",
+      "eyebrow",
+      "mouth",
+      "face",
+      "neck",
+      null,
+    ];
+    const box = { x: 10, y: 20, width: 30, height: 40 };
+    const merged = mergeHeadPass(
+      { layers: fullTags.map((t) => L(`full ${t}`)), tags: fullTags },
+      { layers: headTags.map((t) => L(`head ${t}`)), tags: headTags },
+      box,
+    );
+    expect(merged.tags).toEqual(fullTags);
+    expect(
+      merged.layers.map((l) => (l as unknown as { tag: string }).tag),
+    ).toEqual([
+      "full front hair",
+      "head eyelash",
+      "head irides",
+      "head eyewhite",
+      "head eyebrow",
+      "head mouth",
+      "full face",
+      "full neck",
+      "full null",
+    ]);
+    expect(merged.boxes).toEqual([
+      undefined,
+      box,
+      box,
+      box,
+      box,
+      box,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("widens the face box into a head crop on the original", () => {
+    expect(
+      mingHeadBox(
+        { x: 100, y: 100, width: 40, height: 40 },
+        { width: 400, height: 400 },
+        800,
+        800,
+      ),
+    ).toEqual({
+      x: 180,
+      y: 172,
+      width: 120,
+      height: 116,
+    });
+    expect(
+      alphaBox({
+        width: 2,
+        height: 1,
+        data: new Uint8ClampedArray([0, 0, 0, 0, 9, 9, 9, 200]),
+      }),
+    ).toEqual({
+      x: 1,
+      y: 0,
+      width: 1,
+      height: 1,
+    });
+  });
+});
+
+describe("mingDuplicateLayers", () => {
+  it("flags a repeated layer but not an eye white under its iris", () => {
+    // Front → back: a white blob twice (role error), a pink iris over a white sclera, background.
+    const W = 8;
+    const blob = (c: [number, number, number], x0: number, x1: number) =>
+      img(
+        W,
+        W,
+        (x, y) =>
+          (x >= x0 && x <= x1 && y >= 2 && y <= 5
+            ? [...c, 255]
+            : [0, 0, 0, 0]) as Px,
+      );
+    // Source columns: 2..5 the white blob, 8..11 the pink iris, 12..13 visible sclera.
+    const original = img(16, 16, (x, y) => {
+      if (y < 4 || y > 11 || x < 2 || x > 13) return [0, 0, 0, 0];
+      if (x >= 8 && x <= 11) return [230, 80, 120, 255];
+      return [250, 250, 250, 255];
+    });
+    const fused = fuseMingLayers({
+      original,
+      layers: [
+        blob([250, 250, 250], 1, 2),
+        blob([250, 250, 250], 1, 2),
+        blob([230, 80, 120], 4, 5),
+        blob([250, 250, 250], 4, 6),
+        img(W, W, () => [255, 255, 255, 255]),
+      ],
+      tags: ["eyebrow", "eyewhite", "irides", "eyewhite", null],
+    });
+    const d = mingDuplicateLayers(fused);
+    expect(d).toHaveLength(1);
+    expect(
+      [fused.layers[d[0].a].name, fused.layers[d[0].b].name].sort(),
+    ).toEqual(["eyebrow", "eyewhite"]);
   });
 });

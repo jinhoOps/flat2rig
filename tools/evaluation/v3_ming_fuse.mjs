@@ -1,13 +1,19 @@
 // B8: fuse a v3_ming_run.py output with its original into a PSD using the app's module (src/ming.ts).
 //   node tools/evaluation/v3_ming_fuse.mjs --ming-dir artifacts/ming/out/himikan_s42 --out x.psd
 //        [--image original.png] [--tags "front hair,eyelash,…,-"] [--json stats.json]
+//        [--head-dir DIR [--head-box x0,y0,x1,y1] [--head-tags LIST]]  head-crop pass (box default:
+//        mingHeadBox from the full pass's face layer, as the app does)
 // Node ≥ 22.18 strips the TypeScript types of src/ming.ts itself.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { loadImage, createCanvas } from "@napi-rs/canvas";
 import {
+  alphaBox,
   fuseMingLayers,
+  mergeHeadPass,
+  mingDuplicateLayers,
+  mingHeadBox,
   mingPsdBytes,
   parseMingPrompt,
 } from "../../src/ming.ts";
@@ -20,6 +26,9 @@ const { values: a } = parseArgs({
     out: { type: "string" },
     json: { type: "string" },
     sigma: { type: "string" },
+    "head-dir": { type: "string" },
+    "head-box": { type: "string" },
+    "head-tags": { type: "string" },
   },
 });
 if (!a["ming-dir"] || !a.out) {
@@ -55,11 +64,34 @@ const original = await rgba(a.image ?? run.image);
 const layers = [];
 for (let k = 1; k <= roles.length; k++)
   layers.push(await rgba(join(dir, `layer_${String(k).padStart(2, "0")}.png`)));
+let pass = { layers, tags };
+let headBox = null;
+if (a["head-dir"]) {
+  const hdir = a["head-dir"];
+  const hrun = JSON.parse(readFileSync(join(hdir, "run.json"), "utf8"));
+  const hroles = parseMingPrompt(hrun.prompt);
+  let htags = hroles.map((r) => r.tag);
+  if (a["head-tags"]) htags = a["head-tags"].split(",").map((s) => (s.trim() === "-" ? null : s.trim()));
+  const hlayers = [];
+  for (let k = 1; k <= hroles.length; k++)
+    hlayers.push(await rgba(join(hdir, `layer_${String(k).padStart(2, "0")}.png`)));
+  if (a["head-box"]) {
+    const [x0, y0, x1, y1] = a["head-box"].split(",").map(Number);
+    headBox = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  } else {
+    const fi = tags.indexOf("face");
+    const fb = fi >= 0 ? alphaBox(layers[fi]) : null;
+    if (!fb) throw new Error("no face layer for the head box");
+    headBox = mingHeadBox(fb, { width: layers[0].width, height: layers[0].height }, original.width, original.height);
+  }
+  pass = mergeHeadPass(pass, { layers: hlayers, tags: htags }, headBox);
+}
 const t0 = performance.now();
 const fused = fuseMingLayers({
   original,
-  layers,
-  tags,
+  layers: pass.layers,
+  tags: pass.tags,
+  boxes: pass.boxes,
   ...(a.sigma ? { colourSigma: Number(a.sigma) } : {}),
 });
 const fuseMs = performance.now() - t0;
@@ -72,7 +104,9 @@ const report = {
   mingDir: dir,
   size: [fused.width, fused.height],
   fuseMs: Math.round(fuseMs),
+  headBox,
   stats: fused.stats,
+  duplicates: mingDuplicateLayers(fused).map((d) => [fused.layers[d.a].name, fused.layers[d.b].name, +d.iou.toFixed(3), +d.contained.toFixed(3)]),
   layers: fused.layers.map((l) => ({
     name: l.name,
     source: l.sourceIndex + 1,
@@ -86,6 +120,8 @@ console.log(
   JSON.stringify({
     size: report.size,
     fuseMs: report.fuseMs,
+    headBox,
     stats: report.stats,
+    duplicates: report.duplicates,
   }),
 );

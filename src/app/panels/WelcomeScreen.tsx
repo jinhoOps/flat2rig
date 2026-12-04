@@ -4,7 +4,7 @@ import type { Workspace } from "../useWorkspace";
 
 /** Start screen: open a layered PSD, a saved project or the external decomposition. */
 export default function WelcomeScreen({ ws }: { ws: Workspace }) {
-  const { busy, psdInput, projectInput, runSeeThroughDecompose, input, openSample, openSpriteGuide } = ws;
+  const { busy, psdInput, projectInput, runSeeThroughDecompose, runMingDecompose, input, openSample, openSpriteGuide } = ws;
   return (
     <div className="welcome" role="region" aria-label="일러스트 드롭 영역">
       <div className="welcome-drop-zone">
@@ -37,6 +37,15 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
           >
             <ImagePlus size={14} />
             See-through로 그림 분해
+          </button>
+          <button
+            data-action="open-ming"
+            disabled={!!busy}
+            onClick={() => void runMingDecompose()}
+            title="그림 한 장을 로컬 ComfyUI의 Ming-Image로 레이어와 가려진 부분까지 나눕니다"
+          >
+            <ImagePlus size={14} />
+            Ming으로 그림 분해
           </button>
         </div>
         <details className="welcome-experimental">

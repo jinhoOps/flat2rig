@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod core;
 pub mod inference;
+pub mod ming;
 pub mod rig;
 pub mod seethrough;
 pub mod updater;
@@ -1026,6 +1027,8 @@ pub fn run() {
             detect_landmarks_for_face,
             seethrough::seethrough_check_install,
             seethrough::seethrough_decompose,
+            ming::ming_check_server,
+            ming::ming_decompose,
             updater::get_app_version,
             updater::check_app_update,
             updater::install_app_update,

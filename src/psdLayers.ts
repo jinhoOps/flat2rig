@@ -329,7 +329,7 @@ export interface LayerMapping {
 
 export interface MappingWarning {
   path: string;
-  kind: "blend" | "clip-base-hidden" | "draw-order" | "split" | "variant";
+  kind: "blend" | "clip-base-hidden" | "draw-order" | "split" | "variant" | "role";
   message: string;
 }
 

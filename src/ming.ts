@@ -118,8 +118,11 @@ export const MING_OPAQUE_MIN = 250;
 
 export interface MingFuseInput {
   original: RgbaImage;
-  /** Model layers front (prompt `Layer 1`) to back, all at the model's working size. */
+  /** Model layers front (prompt `Layer 1`) to back. */
   layers: RgbaImage[];
+  /** Per layer: where it sits on the original (original pixels); absent = the whole image. Layers of
+   * a head-crop pass cover only the crop. */
+  boxes?: (MingLayerBox | undefined)[];
   /** See-through tag per layer (same order); `null` drops the layer. */
   tags: (string | null)[];
   /** Layer whose pixels estimate the backdrop of an opaque original (default: a `null`-tag layer
@@ -170,45 +173,84 @@ interface Sampler {
   sample(x: number, y: number, out: Float32Array): void;
 }
 
-/** Bilinear sampling (pixel centres aligned) of working-size layers on the original grid. */
-function makeSampler(layers: RgbaImage[], W: number, H: number): Sampler {
-  const w = layers[0].width,
-    h = layers[0].height;
-  for (const l of layers)
-    if (l.width !== w || l.height !== h)
-      throw new Error("Ming 레이어 크기가 서로 다릅니다.");
-  const x0 = new Int32Array(W),
-    x1 = new Int32Array(W),
-    fx = new Float32Array(W);
-  for (let x = 0; x < W; x++) {
-    const u = Math.min(w - 1, Math.max(0, ((x + 0.5) * w) / W - 0.5));
-    x0[x] = Math.floor(u);
-    x1[x] = Math.min(w - 1, x0[x] + 1);
-    fx[x] = u - x0[x];
+/** Where a model layer sits on the original grid (original pixels). Default: the whole image. */
+export interface MingLayerBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface Axis {
+  i0: Int32Array;
+  i1: Int32Array;
+  f: Float32Array;
+  /** 0 = outside the layer's box. */
+  inside: Uint8Array;
+}
+
+function axis(n: number, size: number, start: number, extent: number): Axis {
+  const a: Axis = {
+    i0: new Int32Array(n),
+    i1: new Int32Array(n),
+    f: new Float32Array(n),
+    inside: new Uint8Array(n),
+  };
+  for (let x = 0; x < n; x++) {
+    const c = x + 0.5 - start;
+    if (c < 0 || c > extent) continue;
+    a.inside[x] = 1;
+    const u = Math.min(size - 1, Math.max(0, (c * size) / extent - 0.5));
+    a.i0[x] = Math.floor(u);
+    a.i1[x] = Math.min(size - 1, a.i0[x] + 1);
+    a.f[x] = u - a.i0[x];
   }
-  const y0 = new Int32Array(H),
-    y1 = new Int32Array(H),
-    fy = new Float32Array(H);
-  for (let y = 0; y < H; y++) {
-    const v = Math.min(h - 1, Math.max(0, ((y + 0.5) * h) / H - 0.5));
-    y0[y] = Math.floor(v);
-    y1[y] = Math.min(h - 1, y0[y] + 1);
-    fy[y] = v - y0[y];
-  }
+  return a;
+}
+
+/** Bilinear sampling (pixel centres aligned) of model layers on the original grid; each layer has its
+ * own size and box (a head-crop pass covers only part of the image). Outside its box a layer is empty. */
+function makeSampler(
+  layers: RgbaImage[],
+  boxes: (MingLayerBox | undefined)[],
+  W: number,
+  H: number,
+): Sampler {
+  const geo = new Map<string, { ax: Axis; ay: Axis; w: number }>();
+  const lg = layers.map((l, k) => {
+    const b = boxes[k] ?? { x: 0, y: 0, width: W, height: H };
+    const key = [l.width, l.height, b.x, b.y, b.width, b.height].join(",");
+    let g = geo.get(key);
+    if (!g) {
+      g = {
+        ax: axis(W, l.width, b.x, b.width),
+        ay: axis(H, l.height, b.y, b.height),
+        w: l.width,
+      };
+      geo.set(key, g);
+    }
+    return g;
+  });
   const floor = MING_ALPHA_FLOOR;
   return {
     sample(x, y, out) {
-      const ax = fx[x],
-        ay = fy[y];
-      const w00 = (1 - ax) * (1 - ay),
-        w10 = ax * (1 - ay),
-        w01 = (1 - ax) * ay,
-        w11 = ax * ay;
-      const i00 = (y0[y] * w + x0[x]) * 4,
-        i10 = (y0[y] * w + x1[x]) * 4,
-        i01 = (y1[y] * w + x0[x]) * 4,
-        i11 = (y1[y] * w + x1[x]) * 4;
       for (let k = 0; k < layers.length; k++) {
+        const o = k * 4;
+        const { ax, ay, w } = lg[k];
+        if (!ax.inside[x] || !ay.inside[y]) {
+          out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0;
+          continue;
+        }
+        const fx = ax.f[x],
+          fy = ay.f[y];
+        const w00 = (1 - fx) * (1 - fy),
+          w10 = fx * (1 - fy),
+          w01 = (1 - fx) * fy,
+          w11 = fx * fy;
+        const i00 = (ay.i0[y] * w + ax.i0[x]) * 4,
+          i10 = (ay.i0[y] * w + ax.i1[x]) * 4,
+          i01 = (ay.i1[y] * w + ax.i0[x]) * 4,
+          i11 = (ay.i1[y] * w + ax.i1[x]) * 4;
         const d = layers[k].data;
         const a00 = d[i00 + 3] > floor ? d[i00 + 3] : 0,
           a10 = d[i10 + 3] > floor ? d[i10 + 3] : 0,
@@ -218,7 +260,6 @@ function makeSampler(layers: RgbaImage[], W: number, H: number): Sampler {
           p10 = w10 * a10,
           p01 = w01 * a01,
           p11 = w11 * a11;
-        const o = k * 4;
         out[o] =
           (p00 * d[i00] + p10 * d[i10] + p01 * d[i01] + p11 * d[i11]) / 65025;
         out[o + 1] =
@@ -276,6 +317,7 @@ export function fuseMingLayers(input: MingFuseInput): MingFuseResult {
   ];
   const sampler = makeSampler(
     sampled.map((i) => layers[i]),
+    sampled.map((i) => input.boxes?.[i]),
     W,
     H,
   );
@@ -573,3 +615,160 @@ export const MING_LIMITATIONS: readonly {
       "모델은 1024² 안팎에서 그립니다. 보이는 픽셀은 원화 그대로지만, 가려진 영역은 확대한 그림이라 원화보다 흐립니다.",
   },
 ];
+
+/** Tags taken from the head-crop pass (small face features); everything else stays from the full pass. */
+export const MING_HEAD_TAKE: readonly string[] = [
+  "eyelash",
+  "irides",
+  "eyewhite",
+  "eyebrow",
+  "nose",
+  "mouth",
+];
+/** Auto head pass below this face width in model pixels (V3: Himikan's ~330 px face lost its lashes). */
+export const MING_HEAD_PASS_FACE_PX = 400;
+
+export type PixelBox = MingLayerBox;
+
+/** Alpha > 50% bounding box of a model layer, in its own pixels (null when empty). */
+export function alphaBox(img: RgbaImage, min = 128): PixelBox | null {
+  let x0 = img.width,
+    y0 = img.height,
+    x1 = -1,
+    y1 = -1;
+  for (let y = 0; y < img.height; y++)
+    for (let x = 0; x < img.width; x++)
+      if (img.data[(y * img.width + x) * 4 + 3] > min) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  return x1 < 0
+    ? null
+    : { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}
+
+/** Head crop on the original from the full pass's face layer: the face box widened by a quarter of its
+ * width on each side, 35% of its height above (bangs, brows) and 10% below (chin), clamped. */
+export function mingHeadBox(
+  face: PixelBox,
+  working: { width: number; height: number },
+  W: number,
+  H: number,
+): PixelBox {
+  const sx = W / working.width,
+    sy = H / working.height;
+  const fx = face.x * sx,
+    fy = face.y * sy,
+    fw = face.width * sx,
+    fh = face.height * sy;
+  const x0 = Math.max(0, Math.floor(fx - 0.25 * fw)),
+    x1 = Math.min(W, Math.ceil(fx + fw + 0.25 * fw)),
+    y0 = Math.max(0, Math.floor(fy - 0.35 * fh)),
+    y1 = Math.min(H, Math.ceil(fy + fh + 0.1 * fh));
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+export interface MingPass {
+  layers: RgbaImage[];
+  tags: (string | null)[];
+  boxes?: (PixelBox | undefined)[];
+}
+
+/** Full pass with its small face layers replaced by the head pass's (kept at the crop's resolution).
+ * The head layers take the slot of the first replaced layer, else go just in front of `face`. */
+export function mergeHeadPass(
+  full: MingPass,
+  head: MingPass,
+  box: PixelBox,
+): MingPass {
+  const take = new Set(MING_HEAD_TAKE);
+  const fromHead: number[] = [];
+  head.tags.forEach((t, i) => {
+    if (t && take.has(t)) fromHead.push(i);
+  });
+  const replaced = new Set(fromHead.map((i) => head.tags[i]));
+  const out: MingPass = { layers: [], tags: [], boxes: [] };
+  let inserted = false;
+  const insertHead = () => {
+    for (const i of fromHead) {
+      out.layers.push(head.layers[i]);
+      out.tags.push(head.tags[i]);
+      out.boxes!.push(box);
+    }
+    inserted = true;
+  };
+  full.tags.forEach((t, i) => {
+    if (t && replaced.has(t)) {
+      if (!inserted) insertHead();
+      return;
+    }
+    if (!inserted && t === "face") insertHead();
+    out.layers.push(full.layers[i]);
+    out.tags.push(t);
+    out.boxes!.push(full.boxes?.[i]);
+  });
+  if (!inserted) insertHead();
+  return out;
+}
+
+export interface MingDuplicate {
+  /** Indices into `MingFuseResult.layers` (bottom → top). */
+  a: number;
+  b: number;
+  iou: number;
+  /** Same-colour overlap over the smaller layer. */
+  contained: number;
+}
+
+/** RGB distance under which two layers' pixels count as the same content. */
+const SAME_COLOUR = 40;
+
+/** Layer pairs whose pixels (visible + generated, alpha > 50%) mostly coincide with the same colour —
+ * IoU ≥ `minIoU`, or the smaller lies ≥ `minContained` inside a layer at most twice its size
+ * (an eye white under its iris overlaps but differs in colour). The model sometimes
+ * repeats a layer in another role's slot (V3: a second eye white in the eyebrow slot). */
+export function mingDuplicateLayers(
+  fused: MingFuseResult,
+  minIoU = 0.6,
+  minContained = 0.8,
+): MingDuplicate[] {
+  const L = fused.layers;
+  const count = (l: MingFusedLayer) => {
+    let c = 0;
+    for (let i = 3; i < l.rgba.length; i += 4) if (l.rgba[i] > 128) c++;
+    return c;
+  };
+  const sizes = L.map(count);
+  const out: MingDuplicate[] = [];
+  for (let a = 0; a < L.length; a++)
+    for (let b = a + 1; b < L.length; b++) {
+      const A = L[a],
+        B = L[b];
+      if (!sizes[a] || !sizes[b]) continue;
+      const x0 = Math.max(A.left, B.left),
+        x1 = Math.min(A.left + A.width, B.left + B.width),
+        y0 = Math.max(A.top, B.top),
+        y1 = Math.min(A.top + A.height, B.top + B.height);
+      let inter = 0;
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          const i = ((y - A.top) * A.width + (x - A.left)) * 4,
+            j = ((y - B.top) * B.width + (x - B.left)) * 4;
+          if (A.rgba[i + 3] <= 128 || B.rgba[j + 3] <= 128) continue;
+          const dr = A.rgba[i] - B.rgba[j],
+            dg = A.rgba[i + 1] - B.rgba[j + 1],
+            db = A.rgba[i + 2] - B.rgba[j + 2];
+          if (dr * dr + dg * dg + db * db <= SAME_COLOUR * SAME_COLOUR) inter++;
+        }
+      const iou = inter / (sizes[a] + sizes[b] - inter);
+      const contained = inter / Math.min(sizes[a], sizes[b]);
+      // Containment counts only between layers of comparable size: a face base holds its pale eye
+      // whites and mouth under the features, which is not a repeat.
+      const ratio = Math.min(sizes[a], sizes[b]) / Math.max(sizes[a], sizes[b]);
+      if (iou >= minIoU || (contained >= minContained && ratio >= 0.5))
+        out.push({ a, b, iou, contained });
+    }
+  return out;
+}

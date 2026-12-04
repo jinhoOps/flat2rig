@@ -21,6 +21,14 @@ const himikanPsd = resolve("C:/Users/kjh/orca/flat2rig/ref/Himikan Live2D 입문
 const sutteangPsd = resolve("C:/Users/kjh/orca/flat2rig/artifacts/seethrough/out/sutteang/sutteang.psd");
 const himikanArtPsd = resolve("C:/Users/kjh/orca/flat2rig/artifacts/b6/photocraft/himikan_art_pc_saved.psd");
 const seeThroughDir = resolve("C:/Users/kjh/orca/flat2rig/artifacts/seethrough");
+const mingPsd = resolve("C:/Users/kjh/orca/flat2rig/artifacts/v3/b8/c24/fused/himikan.psd");
+// Optional: a running ComfyUI with the Ming models (B8). Unset = only the offline checks.
+const mingUrl = process.env.FLAT2RIG_SMOKE_MING_URL || "";
+const mingSmokePrompt = [
+  "Layer 1: Head (Source Base). Face.",
+  "Layer 2: Topwear. Clothes.",
+  "Layer 3: Background. The background.",
+].join("\n");
 
 const c = createCanvas(128, 128);
 const ctx = c.getContext("2d");
@@ -407,6 +415,60 @@ try {
   await delay(300);
   const sutteangShot = await screenshot("sutteang-b5-webview2.png");
   console.log("3b. Sutteang See-through V2 order fix verified:", JSON.stringify(seeThroughBanner));
+
+  // 3c. B8 Ming: server check IPC, Ming PSD banner, optional real decomposition + WebView2 decode
+  const mingDown = await evaluate(
+    "(async () => window.__TAURI_INTERNALS__.invoke('ming_check_server', { serverUrl: 'http://127.0.0.1:9' }))()",
+  );
+  if (!mingDown || mingDown.reachable || mingDown.ready) {
+    throw new Error(`Ming check against a closed port should be unreachable: ${JSON.stringify(mingDown)}`);
+  }
+  console.log("3c. Ming IPC (closed port) answered:", mingDown.message);
+  if (existsSync(mingPsd)) {
+    await setFileInput('input[aria-label="레이어 PSD 파일 입력"]', mingPsd);
+    await waitFor("!!document.querySelector('.pm-seethrough-banner') && !document.querySelector('.busy-overlay')");
+    const mingBanner = await evaluate("document.querySelector('.pm-seethrough-banner')?.innerText?.trim().slice(0, 200) || ''");
+    if (!mingBanner.includes("Ming PSD 감지됨")) throw new Error(`Expected the Ming banner, got ${mingBanner}`);
+    await screenshot("ming-b8-mapping-webview2.png");
+    await evaluate("[...document.querySelectorAll('button')].find(b => b.textContent?.trim() === '취소')?.click()");
+    console.log("3d. Ming PSD mapping banner verified:", mingBanner.slice(0, 80));
+  } else {
+    console.log("3d. Ming PSD banner skipped (fixture not found):", mingPsd);
+  }
+  if (mingUrl) {
+    const status = await evaluate(
+      `(async () => window.__TAURI_INTERNALS__.invoke('ming_check_server', { serverUrl: ${JSON.stringify(mingUrl)} }))()`,
+    );
+    if (!status.ready) throw new Error(`Ming server not ready: ${JSON.stringify(status)}`);
+    const png = readFileSync(fixture).toString("base64");
+    const run = await evaluate(`(async () => {
+      const r = await window.__TAURI_INTERNALS__.invoke('ming_decompose', { request: {
+        serverUrl: ${JSON.stringify(mingUrl)}, imagePngBase64: ${JSON.stringify(png)},
+        prompt: ${JSON.stringify(mingSmokePrompt)},
+        width: 256, height: 256, layers: 3, seed: 42, steps: 4, cfg: 2,
+        dit: ${JSON.stringify(status.dit)}, textEncoder: ${JSON.stringify(status.textEncoder)}, vae: ${JSON.stringify(status.vae)},
+      }, jobId: null });
+      const sizes = [];
+      for (const b64 of r.layersPngBase64) {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const bmp = await createImageBitmap(new Blob([bytes]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const ctx = c.getContext('2d');
+        ctx.drawImage(bmp, 0, 0);
+        const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+        let opaque = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 128) opaque++;
+        sizes.push([bmp.width, bmp.height, opaque]);
+      }
+      return { n: r.layersPngBase64.length, elapsedSec: r.elapsedSec, sizes };
+    })()`);
+    if (run.n !== 4 || run.sizes.some(([w, h]) => w !== 256 || h !== 256)) {
+      throw new Error(`Unexpected Ming run: ${JSON.stringify(run)}`);
+    }
+    console.log("3e. Ming real decomposition through WebView2 IPC + decode:", JSON.stringify(run));
+  } else {
+    console.log("3e. Ming real decomposition skipped (set FLAT2RIG_SMOKE_MING_URL)");
+  }
 
   // 5. B7 Experimental Single-Image Path, Drag/Drop & Rust IPC Contract
   await setFileInput('input[aria-label="이미지 파일 입력"]', fixture);

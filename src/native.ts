@@ -46,6 +46,8 @@ import {
 } from "./seethrough";
 export type { MeshQualityReport } from "./engine";
 import { inCompositeOrder } from "./rig/skinning";
+import type { MingRunRequest, MingRunResult, MingServerStatus } from "./mingFlow";
+import type { RgbaImage } from "./ming";
 export const desktop = isTauri();
 /** T15 line-layer summary inside a Rust `RegionReport` (`lineart`; absent = no line synthesis). */
 export interface RawLineArt {
@@ -981,4 +983,43 @@ export async function decomposeWithSeeThrough(
     seed: options?.seed ?? null,
     jobId: options?.jobId ?? null,
   });
+}
+
+export async function checkMingServer(serverUrl: string): Promise<MingServerStatus> {
+  if (!desktop) {
+    return {
+      reachable: false,
+      ready: false,
+      serverUrl,
+      missingNodes: [],
+      dit: null,
+      textEncoder: null,
+      vae: null,
+      message: "Ming(ComfyUI) 연동은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.",
+    };
+  }
+  return invoke<MingServerStatus>("ming_check_server", { serverUrl });
+}
+
+export async function decomposeWithMing(request: MingRunRequest, jobId?: number): Promise<MingRunResult> {
+  if (!desktop) throw new Error("Ming(ComfyUI) 연동은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.");
+  return invoke<MingRunResult>("ming_decompose", { request, jobId: jobId ?? null });
+}
+
+/** PNG/JPEG/WebP bytes → straight RGBA without premultiplied round trips or colour conversion. */
+export async function decodeRgba(bytes: Uint8Array): Promise<RgbaImage> {
+  const bitmap = await createImageBitmap(new Blob([bytes as BlobPart]), {
+    premultiplyAlpha: "none",
+    colorSpaceConversion: "none",
+  });
+  try {
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("이미지를 디코드할 수 없습니다.");
+    ctx.drawImage(bitmap, 0, 0);
+    const d = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    return { width: d.width, height: d.height, data: d.data };
+  } finally {
+    bitmap.close();
+  }
 }

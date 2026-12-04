@@ -494,7 +494,7 @@ export default function PsdMappingPanel({
                         )}
                       </strong>
                       <small>
-                        {m.note ?? SOURCE_LABEL[m.source]}
+                        {m.note ?? (ming && m.source === "seethrough" ? "Ming 역할 태그" : SOURCE_LABEL[m.source])}
                         {n.effectiveOpacity < 1 ? ` · 불투명도 ${Math.round(n.effectiveOpacity * 100)}%` : ""}
                       </small>
                     </span>

@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import HelpModal from "./HelpModal";
 import ArtReimportModal from "./ArtReimportModal";
 import SeeThroughSettingsModal from "./SeeThroughSettingsModal";
+import MingSettingsModal from "./MingSettingsModal";
 import UpdatesModal from "./UpdatesModal";
 import SpriteGuideModal from "./SpriteGuideModal";
 import RegenerateModal from "../autoSeparation/RegenerateModal";
@@ -51,6 +52,8 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
                       ? "모델 관리"
                       : modal === "seethrough"
                         ? "See-through 외부 도구 설정"
+                        : modal === "ming"
+                          ? "Ming 레이어 분해 설정"
                         : modal === "artReimport"
                           ? "수정된 PSD 다시 가져오기"
                           : modal === "updates"
@@ -84,6 +87,8 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
           <UpdatesModal ws={ws} />
         ) : modal === "seethrough" ? (
           <SeeThroughSettingsModal ws={ws} />
+        ) : modal === "ming" ? (
+          <MingSettingsModal ws={ws} />
         ) : modal === "artReimport" && pendingArtReimport ? (
           <ArtReimportModal ws={ws} />
         ) : (

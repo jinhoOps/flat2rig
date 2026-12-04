@@ -71,6 +71,7 @@ export function useWorkspaceView() {
     | "replaceWorkspace"
     | "models"
     | "seethrough"
+    | "ming"
     | "artReimport"
     | "help"
     | "spriteGuide"
