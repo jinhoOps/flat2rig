@@ -1,0 +1,14 @@
+Decompose this image into 11 layers with the following specifications:
+
+Number of layers: 11
+Layer 1: Front Hair. Lavender-gray blunt bangs with a curled ahoge and long side locks framing the face down to the chest.
+Layer 2: Eyelashes. Dark gray upper eyelash lines and small lower lash marks of both eyes.
+Layer 3: Irides. Glowing pink-orange irises with purple pupils and white star highlights in both eyes.
+Layer 4: Eyewhite. White sclera of both eyes.
+Layer 5: Nose. A short thin gray nose line at the center of the face.
+Layer 6: Mouth. A thin dark curved closed-mouth smile line on the lower face.
+Layer 7: Head (Source Base). Pale pinkish-white face skin with soft pink cheek blush and thin outline.
+Layer 8: Neck. Pale pink skin neck and collarbone area above the sailor collar.
+Layer 9: Topwear. Gray sailor uniform with navy white-striped sailor collar, white front panel with red crest and red neckerchief.
+Layer 10: Back Hair. Lavender-gray hair mass behind the head and shoulders.
+Layer 11: Background. Plain solid pure white backdrop with no marks.

@@ -183,7 +183,7 @@ MING_ROLE_TAG = {
     "topwear": "topwear", "neckwear": "neckwear", "bottomwear": "bottomwear", "eyewear": "eyewear",
     "headwear": "headwear", "hair clips": "headwear", "earwear": "earwear",
     "arms, sleeves and hands": "handwear", "arms and hands": "handwear",
-    "legs and footwear (both)": "legwear", "tail": "tail", "wings": "wings", "background": None,
+    "legs and footwear (both)": "legwear", "tail": "tail", "wings": "wings", "objects": "objects", "background": None,
 }
 
 
@@ -214,6 +214,12 @@ def main() -> int:
     src_group = ap.add_mutually_exclusive_group(required=True)
     src_group.add_argument("--psd", help="See-through output PSD")
     src_group.add_argument("--ming-dir", help="V3: tools/evaluation/v3_ming_run.py output dir (layer_NN.png + run.json)")
+    ap.add_argument(
+        "--ming-tags",
+        default=None,
+        help="comma list of See-through tags per Ming layer, front to back ('-' = drop); overrides the prompt roles "
+        "when the model's layer content does not follow the prompt order",
+    )
     ap.add_argument("--src", required=True, help="image given to See-through / Ming (for size/pad inverse)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--target-size", default=None, help="WxH output grid (default: source size)")
@@ -240,6 +246,11 @@ def main() -> int:
         mdir = Path(args.ming_dir)
         run = json.loads((mdir / "run.json").read_text(encoding="utf-8"))
         roles = ming_layer_roles(run["prompt"])
+        if args.ming_tags:
+            tags = [t.strip() for t in args.ming_tags.split(",")]
+            if len(tags) != len(roles):
+                raise SystemExit(f"--ming-tags has {len(tags)} entries for {len(roles)} layers")
+            roles = [(f"{label} -> {t} (override)", None if t == "-" else t) for (label, _), t in zip(roles, tags)]
         CW, CH = run["workingSize"]
         S, px1, py1 = max(W, H), 0, 0
         box = (0.0, 0.0, float(CW), float(CH))  # Ming keeps the aspect ratio: no padding

@@ -1,0 +1,14 @@
+Decompose this image into 11 layers with the following specifications:
+
+Number of layers: 11
+Layer 1: Front Hair. Front bangs and side locks of the character.
+Layer 2: Eyelashes. Upper eyelid lines and eyelashes of both eyes.
+Layer 3: Irides. Irises and pupils of both eyes with highlights.
+Layer 4: Eyewhite. White sclera of both eyes.
+Layer 5: Eyebrows. Both eyebrows.
+Layer 6: Mouth. The mouth.
+Layer 7: Head (Source Base). Face skin with ears and outline, without eyes, eyebrows, mouth and hair.
+Layer 8: Neck. Neck skin.
+Layer 9: Topwear. The upper body clothing.
+Layer 10: Back Hair. Hair behind the head and shoulders.
+Layer 11: Background. The background.

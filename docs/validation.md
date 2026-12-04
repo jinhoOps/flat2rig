@@ -1118,3 +1118,75 @@ T15 패스(합성 1회당; 평가 실행은 홀드아웃 합성 포함 2회)와 
 - **정정**: 이전에 적은 TS 테스트 개수에는 `artifacts/v2`에 남은 옛 사본이 포함돼 있었다(예: 2026-12-01의 215개 중 실제는 143개). 이제 `tests/`만 센다.
 
 **남긴 것**: `src/engine.ts`(약 3,000줄)와 `templates.rs`의 3,110줄 함수(동결 대상)는 나누지 않았다. 단일 이미지 경로의 평가용 `thread_local` 3개(`EVAL_HOLDOUT`, `LINEART_ON`, `REST_GATE_ON`)도 그대로다. `core`는 아직 `rig::islands`·`rig::raster`·`analysis::region_fill`을 부른다.
+
+## 2026-12-05 V3 — Ming-Image-0.2-Design-Layer 로컬 검증 (4070S 12GB, 양자화)
+
+**목적**: Ant Group `inclusionAI/Ming-Image-0.2-Design-Layer`(MIT)를 See-through 대신 레이어 공급원으로 쓸 수 있는지, 특히 가려진 부분을 생성하는지 확인한다. 앱 코드는 바꾸지 않았다.
+
+**설치** (전부 `artifacts/ming/`, git 제외)
+- ComfyUI `46cae1dc`(Ming 노드 기본 포함), uv CPython 3.12.12 venv, `torch 2.14.1+cu130`, `comfy-kitchen 0.2.42`(CUDA 백엔드에 `w4a8_int8_linear` 있음, triton 없음).
+- 가중치: StudioYebisu FineQuant-ComfyUI의 `w4a8_mix` DiT 4.14 GiB + 텍스트 인코더 9.43 GiB + VAE. SHA-256 3개 모두 저장소 README 값과 일치. 공식 bf16(80 GB 검증 사양)은 쓰지 않았다. 양자화 품질(체커보드 PSNR 50.6 dB 등)은 올린 사람의 측정값이며 이 PC에서 bf16과 비교하지 않았다(`미검증`).
+- 실행: `artifacts/ming/start_comfy.sh`(`--base-directory artifacts/ming`) 후 `tools/evaluation/v3_ming_run.py`. 그래프는 패키지 리깅 워크플로와 같은 기본 노드, 12스텝, CFG 2.0, euler/simple, 시드 42. 프롬프트는 `tools/evaluation/v3_prompts/`(공식 리깅 재작성 템플릿 형식으로 직접 작성).
+
+**속도·메모리** (데스크톱 앱이 VRAM 2–5 GB를 쓰는 상태, 전체 사용량 피크 11.3–11.9 GB)
+
+| 실행 | 작업 크기 | 레이어 | 소요 | 시작 시 VRAM |
+| --- | --- | ---: | ---: | ---: |
+| 공식 예제 | 448×592 | 11 | 174 s(로드 포함) | 5.2 GB |
+| Himikan 전체 | 832×1248 | 11 | 1,359 s | 5.2 GB |
+| Sutteang | 1024×1024 | 11 | 1,190 s | 3.8 GB |
+| Rritteang | 1024×1024 | 13 | 1,466 s | 4.3 GB |
+| Himikan 머리 확대 | 960×1088 | 11 | 664 s | 2.0 GB |
+| Himikan 범용 프롬프트 | 832×1248 | 11 | 670 s | 2.1 GB |
+
+스텝당 40–125 s로, 다른 앱의 VRAM 사용량에 따라 두 배 가까이 달라진다(12 GB를 넘으면 공유 메모리로 넘치는 것으로 보임).
+
+**Himikan 사람 정답 비교** (`v2_compare_himikan.py`, 683×1024 격자, 숨은 ΔE00 = 정답의 숨은 영역에서 평균)
+
+| 파츠 | See-through(V2) IoU / 숨은 ΔE00 | Ming 전체 | Ming 전체 + 머리 확대 |
+| --- | --- | --- | --- |
+| 뒷머리 | 0.980 / 4.98 | 0.982 / **2.33** | 같음 |
+| 얼굴 | 0.947 / 10.89 | 0.945 / **1.46** | 같음 |
+| 목(숨은 재현율) | 0.490 / 3.55 (0.41) | 0.425 / 1.39 (0.39) | 같음 |
+| 옷 | 0.753 / 19.05 | **0.979** / 18.79 | 같음 |
+| 앞+옆머리 | 0.947 | 0.968 | 같음 |
+| 흰자 R | 없음 | 0.734 | **0.937** |
+| 홍채 R | 0.904 | 0.699(속눈썹 섞임) | 0.887 |
+| 위 속눈썹 R | 0.729 | 없음(홍채에 섞임) | 0.615 |
+| 재합성 ΔE00 mean / p95 | 2.35 / 4.89 | 1.10 / 3.09 | 1.08 / 3.00 |
+
+범용 프롬프트(역할 이름만): 뒷머리 0.974 / 2.73, 얼굴 0.938 / 1.68, 옷 0.980, 재합성 1.14 / 3.21 — 큰 파츠는 설명형과 같은 수준이다.
+
+**리그** (현재 CLI `--from-layers --pose-renders`, Auto-Glue 기본값; 사람·See-through 기준값은 `artifacts/regression/runs/`)
+
+| 데이터셋 | 이음새 구멍 | 노출 구멍 px | 눈 누출 전체 / 감김 증가분 |
+| --- | ---: | ---: | --- |
+| Himikan 사람 레이어 | 361 | 14,332 | 0 / 0 |
+| Himikan See-through | 275 | 16,418 | 36 / 36 |
+| Himikan Ming 전체 | 344 | 13,944 | 1,228 / 190 |
+| Himikan Ming 전체 + 머리 확대 | 345 | 13,943 | 144 / **0** |
+| Sutteang See-through | 764 | 1,042,389 | 48 / 20 |
+| Sutteang Ming | 571 | 927,131 | 6,152 / 76 |
+| Rritteang See-through(현재 CLI로 재실행) | 477 | — | 566 / 566 |
+| Rritteang Ming | 541 | — | 1,352 / 1,169 |
+
+- 눈 누출 "전체"의 대부분은 정지 상태부터 있다(Sutteang 정지 1,392). Ming이 눈 위 쌍꺼풀 하이라이트 획을 흰자 레이어에 넣어, 속눈썹 선 위에 흰자로 집계된다. 감김으로 늘어난 양은 76이다.
+- Rritteang See-through는 고양이 모자가 없는 레이어라 이음새 수치를 그대로 비교할 수 없다.
+- 고개 회전 렌더(`artifacts/v3/rig/compare/himikan_motion_turn_head.png`)에서 Ming 열은 사람 레이어 열과 같이 찢김·잔상이 없다.
+
+**숨은 영역 생성 — 확인한 것**
+- 얼굴 바탕: 이목구비를 지운 피부, 앞머리 아래 이마, 눈·입 아래 피부, 귀까지 생성(3장 모두).
+- 뒷머리: 얼굴·모자 뒤의 두상 전체를 채움. Sutteang은 결이 거의 없는 단색이고 오른쪽 아래에 구멍이 남는다.
+- 목: 깃 아래로 연장(Himikan 숨은 영역 44%). 정답 대비 재현율은 0.39로 See-through와 같다.
+- 옷: 손·머리카락 아래를 채움(Rritteang 94% 숨은 영역). 배경: 인물을 지운 방 사진(Sutteang).
+- 치비(Rritteang): 모자·안경·머리핀이 각각 분리되고 얼굴·뒷머리 숨은 영역도 생성된다. V2에서 See-through는 모자를 통째로 버렸다.
+
+**한계**
+1. 작은 파츠는 프롬프트 순서와 내용이 어긋난다. Rritteang은 소매가 두 장, 입이 얼굴에 붙음, 홍채·흰자가 한 장으로 나왔다. 범용 프롬프트 Himikan은 "눈썹" 칸에 흰자가 한 번 더 나왔다. 역할은 프롬프트 순서가 아니라 내용으로 정해야 한다(평가에서는 `--ming-tags`로 직접 지정).
+2. 얼굴이 작으면(Himikan 1024 기준 눈 폭 약 40 px) 속눈썹이 홍채에 섞인다. 머리 부분을 잘라 다시 돌리면 분리된다. 단 그 실행의 "목" 레이어는 두상 모양 피부로 나와 쓰지 않았다.
+3. 입은 선 한 장뿐이고 입 안·입술이 없다. 입 벌리기는 See-through와 마찬가지로 안 된다.
+4. 옆머리는 앞머리와 한 장이다(See-through와 같음).
+5. 작업 해상도가 512/1024 단계라 원화(예: 2000×3000)에서는 생성 영역이 저해상도다. 보이는 영역은 원화 픽셀을 쓰고 숨은 영역만 확대해 쓰는 구성이 필요하다.
+6. 시드 변동, bf16 대비 양자화 차이, 사람 육안 판정, 앱 연동은 `미검증`.
+
+**산출물**: 원시 레이어 `artifacts/ming/out/<실행>/`, 파츠 레이어 `artifacts/v3/layers/`, 시트 `artifacts/v3/sheets/`, 정답 비교 `artifacts/v3/compare/`, 리그 `artifacts/v3/rig/`, 게이트 `artifacts/v3/gate/REPORT.md`. 도구: `tools/evaluation/v3_ming_run.py`, `v3_ming_sheet.py`, `v3_ming_merge_crop.py`, `v2_seethrough_to_layers.py --ming-dir [--ming-tags]`.
