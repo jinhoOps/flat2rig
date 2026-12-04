@@ -175,6 +175,33 @@ def split_lr(p: np.ndarray, split_x: float):
     return p * L[..., None], p * (~L)[..., None]
 
 
+MING_ROLE_TAG = {
+    "front hair": "front hair", "back hair": "back hair", "eyelashes": "eyelash", "eyelash": "eyelash",
+    "irides": "irides", "iris": "irides", "eyewhite": "eyewhite", "eyewhites": "eyewhite",
+    "eyebrows": "eyebrow", "eyebrow": "eyebrow", "nose": "nose", "mouth": "mouth",
+    "head (source base)": "face", "face base": "face", "ears": "ears", "neck": "neck",
+    "topwear": "topwear", "neckwear": "neckwear", "bottomwear": "bottomwear", "eyewear": "eyewear",
+    "headwear": "headwear", "hair clips": "headwear", "earwear": "earwear",
+    "arms, sleeves and hands": "handwear", "arms and hands": "handwear",
+    "legs and footwear (both)": "legwear", "tail": "tail", "wings": "wings", "background": None,
+}
+
+
+def ming_layer_roles(prompt: str) -> list[tuple[str, str | None]]:
+    """`Layer k: <Role>. <description>` lines -> [(role, See-through tag or None)] front to back."""
+    roles = []
+    for line in prompt.splitlines():
+        line = line.strip()
+        if not line.startswith("Layer ") or ":" not in line:
+            continue
+        label = line.split(":", 1)[1].strip().split(".", 1)[0].strip()
+        key = label.lower()
+        if key not in MING_ROLE_TAG:
+            raise SystemExit(f"unknown Ming layer role {label!r}; add it to MING_ROLE_TAG")
+        roles.append((label, MING_ROLE_TAG[key]))
+    return roles
+
+
 def centroid_x(alpha: np.ndarray) -> float | None:
     s = float(alpha.sum())
     if s <= 0:
@@ -184,40 +211,63 @@ def centroid_x(alpha: np.ndarray) -> float | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--psd", required=True, help="See-through output PSD")
-    ap.add_argument("--src", required=True, help="image given to See-through (for size/pad inverse)")
+    src_group = ap.add_mutually_exclusive_group(required=True)
+    src_group.add_argument("--psd", help="See-through output PSD")
+    src_group.add_argument("--ming-dir", help="V3: tools/evaluation/v3_ming_run.py output dir (layer_NN.png + run.json)")
+    ap.add_argument("--src", required=True, help="image given to See-through / Ming (for size/pad inverse)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--target-size", default=None, help="WxH output grid (default: source size)")
     ap.add_argument("--name", default=None)
     args = ap.parse_args()
 
-    psd_path, src_path, out = Path(args.psd), Path(args.src), Path(args.out)
+    src_path, out = Path(args.src), Path(args.out)
+    psd_path = Path(args.psd) if args.psd else Path(args.ming_dir) / "run.json"
     out.mkdir(parents=True, exist_ok=True)
-    psd = PSDImage.open(psd_path)
-    CW, CH = psd.size
     with Image.open(src_path) as im:
         W, H = im.size
-    S = max(W, H)
-    px1, py1 = (S - W) // 2, (S - H) // 2
-    if CW != CH:
-        print(f"warning: non-square See-through canvas {CW}x{CH}", file=sys.stderr)
-    r = CW / S
-    box = (px1 * r, py1 * r, (px1 + W) * r, (py1 + H) * r)
     if args.target_size:
         tw, th = (int(v) for v in args.target_size.lower().split("x"))
     else:
         tw, th = W, H
 
     # Load layers bottom -> top on the target grid (premultiplied).
+    # Alpha floor: See-through leaves near-zero alpha over large areas (e.g. a full-canvas mouth
+    # layer whose RGB is copied from the input), and Ming's RGBA VAE leaves a <= 3/255 haze over the
+    # whole frame. It is invisible but turns into meshes.
     layers = []
-    for idx, layer in enumerate(psd):
-        if layer.is_group():
-            continue
-        p = to_grid(premul(layer_canvas(layer, CW, CH)), box, (tw, th))
-        # Alpha floor: See-through leaves near-zero alpha over large areas (e.g. a full-canvas
-        # mouth layer whose RGB is copied from the input). It is invisible but turns into meshes.
-        p = p * (p[..., 3:4] > ALPHA_FLOOR)
-        layers.append({"idx": idx, "tag": layer.name, "p": p, "visible": layer.is_visible()})
+    ming_roles = []
+    if args.ming_dir:
+        mdir = Path(args.ming_dir)
+        run = json.loads((mdir / "run.json").read_text(encoding="utf-8"))
+        roles = ming_layer_roles(run["prompt"])
+        CW, CH = run["workingSize"]
+        S, px1, py1 = max(W, H), 0, 0
+        box = (0.0, 0.0, float(CW), float(CH))  # Ming keeps the aspect ratio: no padding
+        # layer_00 is the composite; layer_01 is front-most, layer_N the background.
+        for n in range(len(roles), 0, -1):
+            label, tag = roles[n - 1]
+            ming_roles.append({"layer": n, "label": label, "tag": tag})
+            if tag is None:
+                continue
+            s = np.asarray(Image.open(mdir / f"layer_{n:02d}.png").convert("RGBA"), np.float32) / 255.0
+            p = to_grid(premul(s), box, (tw, th))
+            p = p * (p[..., 3:4] > ALPHA_FLOOR)
+            layers.append({"idx": len(roles) - n, "tag": tag, "p": p, "visible": True})
+    else:
+        psd = PSDImage.open(psd_path)
+        CW, CH = psd.size
+        S = max(W, H)
+        px1, py1 = (S - W) // 2, (S - H) // 2
+        if CW != CH:
+            print(f"warning: non-square See-through canvas {CW}x{CH}", file=sys.stderr)
+        r = CW / S
+        box = (px1 * r, py1 * r, (px1 + W) * r, (py1 + H) * r)
+        for idx, layer in enumerate(psd):
+            if layer.is_group():
+                continue
+            p = to_grid(premul(layer_canvas(layer, CW, CH)), box, (tw, th))
+            p = p * (p[..., 3:4] > ALPHA_FLOOR)
+            layers.append({"idx": idx, "tag": layer.name, "p": p, "visible": layer.is_visible()})
 
     by_tag: dict[str, list[dict]] = {}
     for L in layers:
@@ -354,7 +404,12 @@ def main() -> int:
     manifest = {
         "width": tw,
         "height": th,
-        "source": "See-through (shitagaki-lab/see-through) layered PSD, converted by tools/evaluation/v2_seethrough_to_layers.py",
+        "source": (
+            "Ming-Image-0.2-Design-Layer (inclusionAI) RGBA layers via ComfyUI"
+            if args.ming_dir
+            else "See-through (shitagaki-lab/see-through) layered PSD"
+        ) + ", converted by tools/evaluation/v2_seethrough_to_layers.py",
+        "mingRoles": ming_roles or None,
         "name": args.name or out.name,
         "psd": str(psd_path).replace("\\", "/"),
         "psdSha256": sha256(psd_path),
