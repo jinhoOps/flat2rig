@@ -52,6 +52,7 @@ export {
 } from "./projectReimport";
 import { buildRig } from "./native";
 import { MING_TOOL_ID } from "./ming";
+import { softenLegacyBuiltInPresets } from "./rig/presetMigration";
 import {
   decodeSkinningCache,
   encodeSkinningCache,
@@ -758,11 +759,17 @@ function hydrateAndValidateV3Fields(
     shortcuts,
   };
 
+  // Untouched built-in presets saved with the old, too strong values get the softened defaults.
+  const softened = softenLegacyBuiltInPresets(
+    shapePresets,
+    expressions,
+    rigProfile.proportionMode,
+  );
   return {
     rigProfile,
-    shapePresets,
+    shapePresets: softened.shapePresets,
     ...(shapeAssets ? { shapeAssets } : {}),
-    expressions,
+    expressions: softened.expressions,
     activeExpressionId: p.activeExpressionId,
     playback,
   };

@@ -1516,14 +1516,17 @@ describe("preserved part merging on regeneration", () => {
     expect(sadEval.parameters.eyeL).toBe(0);
     expect(sadEval.eyeWhiteAlpha.L).toBe(0);
     expect(sadEval.eyeIrisAlpha.L).toBe(0);
-    expect(sadEval.shapeDeform.eyeL?.upperCurveDelta ?? 0).toBeLessThan(-0.8);
+    // Gentle droop (2026-12-05 softening): below the plain closed eye, far from the old -1.65.
+    const sadCurve = sadEval.shapeDeform.eyeL?.upperCurveDelta ?? 0;
+    expect(sadCurve).toBeLessThan(-0.3);
+    expect(sadCurve).toBeGreaterThan(-0.8);
 
     const smileEval = evaluateRigFrame({
       project: selectExpressionPreset(reloaded, "smile"),
       deterministic: true,
     });
     expect(smileEval.parameters.eyeL).toBe(0);
-    expect(smileEval.parameters.eyeLSmile).toBeGreaterThan(0.8);
+    expect(smileEval.parameters.eyeLSmile).toBeGreaterThan(0.5);
     expect(smileEval.hiddenBasePartIds.has("eyeL_upper")).toBe(false);
 
     // Tilted HeadFrame deform in TS keeps ^ smile above u sad on rotated portrait faces

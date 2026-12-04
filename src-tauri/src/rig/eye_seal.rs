@@ -843,8 +843,11 @@ pub(crate) mod tests {
             "legacy must leak geometrically: {}",
             before.geometric_leak_px_total
         );
+        // Detector control. The legacy on-screen leak shrank from 171 to 45 px when the built-in
+        // expressions were softened (2026-12-05: gentler smile / sad eye curves); its 92 defect
+        // rows did not change.
         assert!(
-            before.leak_excess_px_total > 100,
+            before.leak_excess_px_total > 20,
             "legacy must leak on screen in partial blinks: {}",
             before.leak_excess_px_total
         );

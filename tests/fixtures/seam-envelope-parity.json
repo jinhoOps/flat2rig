@@ -140,7 +140,7 @@
     },
     {
       "lower": "eyeL_white",
-      "maxRelativeDisplacementPx": 34.34881511283555,
+      "maxRelativeDisplacementPx": 33.32931120937246,
       "points": [
         [
           610.0,
@@ -151,21 +151,21 @@
           348.5
         ]
       ],
-      "uncoupledMaxRelativeDisplacementPx": 34.34881511283555,
+      "uncoupledMaxRelativeDisplacementPx": 33.32931120937246,
       "uncoupledWorstPose": "seal:smile/gaze:00",
       "upper": "eyeL_upper",
       "worstPose": "seal:smile/gaze:00"
     },
     {
       "lower": "eyeR_iris",
-      "maxRelativeDisplacementPx": 15.929040636385025,
+      "maxRelativeDisplacementPx": 15.175607530126435,
       "points": [
         [
           400.0,
           378.5
         ]
       ],
-      "uncoupledMaxRelativeDisplacementPx": 15.929040636385025,
+      "uncoupledMaxRelativeDisplacementPx": 15.175607530126435,
       "uncoupledWorstPose": "seal:winkR/gaze:++",
       "upper": "eyeR_lower",
       "worstPose": "seal:winkR/gaze:++"
@@ -334,6 +334,7 @@
       ],
       "weights": {
         "collar": 0.0,
+        "hairBody": 0.0,
         "hairRoot": 0.0,
         "neckBody": 0.0,
         "neckHead": 1.0
@@ -347,6 +348,7 @@
       ],
       "weights": {
         "collar": 0.0,
+        "hairBody": 0.0,
         "hairRoot": 0.0,
         "neckBody": 0.0705042132770249,
         "neckHead": 0.0
@@ -360,6 +362,7 @@
       ],
       "weights": {
         "collar": 0.0,
+        "hairBody": 0.0,
         "hairRoot": 0.0,
         "neckBody": 0.48052386136380076,
         "neckHead": 0.0
@@ -373,6 +376,7 @@
       ],
       "weights": {
         "collar": 0.48052386136380076,
+        "hairBody": 0.0,
         "hairRoot": 0.0,
         "neckBody": 0.48052386136380076,
         "neckHead": 0.0
@@ -386,6 +390,7 @@
       ],
       "weights": {
         "collar": 0.5615491995994613,
+        "hairBody": 0.0,
         "hairRoot": 0.0,
         "neckBody": 0.5615491995994613,
         "neckHead": 0.0
@@ -399,6 +404,7 @@
       ],
       "weights": {
         "collar": 1.0,
+        "hairBody": 0.0,
         "hairRoot": 0.0,
         "neckBody": 1.0,
         "neckHead": 0.0
@@ -412,6 +418,7 @@
       ],
       "weights": {
         "collar": 0.0,
+        "hairBody": 0.0,
         "hairRoot": 0.5679939894815929,
         "neckBody": 0.0,
         "neckHead": 0.0
@@ -425,6 +432,7 @@
       ],
       "weights": {
         "collar": 0.0,
+        "hairBody": 0.0,
         "hairRoot": 0.25121562734785874,
         "neckBody": 0.0,
         "neckHead": 0.0
@@ -438,6 +446,7 @@
       ],
       "weights": {
         "collar": 0.0,
+        "hairBody": 0.0,
         "hairRoot": 0.7487843726521413,
         "neckBody": 0.0,
         "neckHead": 0.0
@@ -451,6 +460,7 @@
       ],
       "weights": {
         "collar": 0.0,
+        "hairBody": 0.0,
         "hairRoot": 0.0,
         "neckBody": 0.0,
         "neckHead": 0.0
@@ -3120,20 +3130,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3168,20 +3178,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3216,20 +3226,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3264,20 +3274,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3312,20 +3322,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3360,20 +3370,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3408,20 +3418,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3456,20 +3466,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3504,20 +3514,20 @@
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -0.35,
+          "upperCurveDelta": -0.15,
           "width": 1.0
         },
         "mouth": null
@@ -3534,38 +3544,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": 0.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3582,38 +3592,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": 1.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3630,38 +3640,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": 1.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3678,38 +3688,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": -1.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3726,38 +3736,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": -1.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3774,38 +3784,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": 1.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3822,38 +3832,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": -1.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3870,38 +3880,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": 0.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3918,38 +3928,38 @@
         "bodyAngleZ": 0.0,
         "breath": 0.0,
         "browLForm": 0.0,
-        "browLY": 0.15,
+        "browLY": 0.08,
         "browRForm": 0.0,
-        "browRY": 0.15,
+        "browRY": 0.08,
         "eyeBallX": 0.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 0.9,
+        "eyeLSmile": 0.65,
         "eyeR": 0.0,
-        "eyeRSmile": 0.9,
+        "eyeRSmile": 0.65,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
-        "mouth": 0.08,
-        "mouthForm": 0.55
+        "mouth": 0.06,
+        "mouthForm": 0.4
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -3959,16 +3969,16 @@
       "name": "seal:sad/gaze:00",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": 0.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
@@ -3979,25 +3989,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4007,16 +4017,16 @@
       "name": "seal:sad/gaze:++",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": 1.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
@@ -4027,25 +4037,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4055,16 +4065,16 @@
       "name": "seal:sad/gaze:+-",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": 1.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
@@ -4075,25 +4085,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4103,16 +4113,16 @@
       "name": "seal:sad/gaze:-+",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": -1.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
@@ -4123,25 +4133,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4151,16 +4161,16 @@
       "name": "seal:sad/gaze:--",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": -1.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
@@ -4171,25 +4181,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4199,16 +4209,16 @@
       "name": "seal:sad/gaze:+0",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": 1.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
@@ -4219,25 +4229,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4247,16 +4257,16 @@
       "name": "seal:sad/gaze:-0",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": -1.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
@@ -4267,25 +4277,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4295,16 +4305,16 @@
       "name": "seal:sad/gaze:0+",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": 0.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
@@ -4315,25 +4325,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4343,16 +4353,16 @@
       "name": "seal:sad/gaze:0-",
       "pose": {
         "angleX": 0.0,
-        "angleY": -6.0,
+        "angleY": -4.0,
         "angleZ": 0.0,
         "bodyAngleX": 0.0,
         "bodyAngleY": 0.0,
         "bodyAngleZ": 0.0,
         "breath": 0.0,
-        "browLForm": -0.65,
-        "browLY": 0.35,
-        "browRForm": -0.65,
-        "browRY": 0.35,
+        "browLForm": -0.35,
+        "browLY": 0.18,
+        "browRForm": -0.35,
+        "browRY": 0.18,
         "eyeBallX": 0.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
@@ -4363,25 +4373,25 @@
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.02,
-        "mouthForm": -0.65
+        "mouthForm": -0.35
       },
       "shape": {
         "eyeL": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "eyeR": {
           "corner": 0.0,
-          "lowerCurveDelta": -0.15,
+          "lowerCurveDelta": -0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
           "roundnessDelta": -0.3,
-          "upperCurveDelta": -1.65,
+          "upperCurveDelta": -0.5,
           "width": 1.0
         },
         "mouth": null
@@ -4404,23 +4414,23 @@
         "eyeBallX": 0.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4444,23 +4454,23 @@
         "eyeBallX": 1.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4484,23 +4494,23 @@
         "eyeBallX": 1.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4524,23 +4534,23 @@
         "eyeBallX": -1.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4564,23 +4574,23 @@
         "eyeBallX": -1.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4604,23 +4614,23 @@
         "eyeBallX": 1.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4644,23 +4654,23 @@
         "eyeBallX": -1.0,
         "eyeBallY": 0.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4684,23 +4694,23 @@
         "eyeBallX": 0.0,
         "eyeBallY": 1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4724,23 +4734,23 @@
         "eyeBallX": 0.0,
         "eyeBallY": -1.0,
         "eyeL": 0.0,
-        "eyeLSmile": 1.0,
+        "eyeLSmile": 0.8,
         "eyeR": 1.0,
-        "eyeRSmile": 0.15,
+        "eyeRSmile": 0.1,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "eyeR": null,
@@ -4764,24 +4774,24 @@
         "eyeBallX": 0.0,
         "eyeBallY": 0.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -4804,24 +4814,24 @@
         "eyeBallX": 1.0,
         "eyeBallY": 1.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -4844,24 +4854,24 @@
         "eyeBallX": 1.0,
         "eyeBallY": -1.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -4884,24 +4894,24 @@
         "eyeBallX": -1.0,
         "eyeBallY": 1.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -4924,24 +4934,24 @@
         "eyeBallX": -1.0,
         "eyeBallY": -1.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -4964,24 +4974,24 @@
         "eyeBallX": 1.0,
         "eyeBallY": 0.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -5004,24 +5014,24 @@
         "eyeBallX": -1.0,
         "eyeBallY": 0.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -5044,24 +5054,24 @@
         "eyeBallX": 0.0,
         "eyeBallY": 1.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
@@ -5084,24 +5094,24 @@
         "eyeBallX": 0.0,
         "eyeBallY": -1.0,
         "eyeL": 1.0,
-        "eyeLSmile": 0.15,
+        "eyeLSmile": 0.1,
         "eyeR": 0.0,
-        "eyeRSmile": 1.0,
+        "eyeRSmile": 0.8,
         "hair": 0.0,
         "hairBack": 0.0,
         "hairSide": 0.0,
         "mouth": 0.15,
-        "mouthForm": 0.4
+        "mouthForm": 0.3
       },
       "shape": {
         "eyeL": null,
         "eyeR": {
-          "corner": 0.28,
-          "lowerCurveDelta": 0.2,
+          "corner": 0.12,
+          "lowerCurveDelta": 0.07,
           "offsetX": 0.0,
           "offsetY": 0.0,
-          "roundnessDelta": 0.1,
-          "upperCurveDelta": 0.55,
+          "roundnessDelta": 0.05,
+          "upperCurveDelta": 0.25,
           "width": 1.0
         },
         "mouth": null
