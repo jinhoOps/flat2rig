@@ -76,6 +76,7 @@ def eye_geometry(white, iris, lash, skin_hint):
 
 
 def build(cfg, original, fg, fused, crops, shape):
+    luma = np.array([0.299, 0.587, 0.114], np.float32)
     H, W = shape
     size = (W, H)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -114,7 +115,9 @@ def build(cfg, original, fg, fused, crops, shape):
     near_eyes = np.zeros(shape, bool)
     for side in "RL":
         near_eyes |= ndimage.binary_dilation(lib.poly_mask(shape, eyes[side]["zone"]) > 0.5, iterations=34)
-    navy = near_eyes & (original[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32) < 0.40) & (original[..., 2] > original[..., 0])
+    lum = original[..., :3] @ luma
+    navy = near_eyes & (lum < 0.40) & (original[..., 2] > original[..., 0])
+    navy |= ndimage.binary_dilation(navy, iterations=4) & near_eyes & (lum < 0.66)
     features |= navy
     hair &= ~navy
 
@@ -124,12 +127,13 @@ def build(cfg, original, fg, fused, crops, shape):
     mw = max(float(mx.max() - mx.min()), eye_gap * 0.16)
     zone = [[mc[0] + dx * mw * 0.95, mc[1] + dy * mw * 0.62] for dx, dy in ((-1, -0.3), (-0.5, -1), (0.5, -1), (1, -0.3), (0.7, 0.9), (0, 1.1), (-0.7, 0.9))]
     pix = original[..., :3][mouth_mask]
-    dark = pix[np.argsort(pix.sum(1))][: max(1, len(pix) // 4)].mean(0)
-    cfg["mouth"] = {"center": mc, "zone": zone, "width": mw * 1.15, "height": mw * 1.05, "angle": 0,
-                    "lip": (dark * 255).tolist(), "cavity": (dark * 255 * [0.86, 0.7, 0.8]).tolist(), "tongue": [232, 138, 164]}
+    line = pix[np.argsort(pix.sum(1))][: max(1, len(pix) // 12)].mean(0)  # the drawing's own dark red line
+    cfg["mouth"] = {"center": mc, "zone": zone, "width": mw * 0.98, "height": mw * 0.78, "angle": 0, "line": 1.6, "teeth": True,
+                    "lip": (line * 255).tolist(), "cavity": [156, 62, 96], "tongue": [226, 122, 150]}
 
     face_rows = np.nonzero((whole["face"][..., 3] > 0.5).any(1))[0]
     chin = float(np.percentile(np.nonzero(whole["face"][..., 3] > 0.5)[0], 99.6)) if len(face_rows) else mc[1] + mw * 2
+    cfg["chin"] = chin
     cfg["headPivot"] = [float(eye_mid[0]), float(chin - (chin - eye_mid[1]) * 0.25)]
     cfg["neckPivot"] = [float(eye_mid[0]), float(chin + (chin - eye_mid[1]) * 0.20)]
 
@@ -145,20 +149,29 @@ def build(cfg, original, fg, fused, crops, shape):
 
     face = layer_of("face", features)
 
+    # The nose is a small drawn mark of its own: it must never be taken for part of an eye, and the head turn
+    # moves it across the face.
+    gap = eye_gap
+    band = (np.abs(xx - eye_mid[0]) < gap * 0.22) & (yy > eye_mid[1] + gap * 0.18) & (yy < mc[1] - gap * 0.1)
+    grey = original[..., :3] @ luma
+    marks = biggest(band & (ndimage.median_filter(grey, 15) - grey > 0.07) & ~hair, 1)
+    nose_area = ndimage.binary_dilation(marks[0], iterations=4) if marks else np.zeros(shape, bool)
+
     parts = {}
     skin_rgb = face[..., :3].copy()
-    luma = np.array([0.299, 0.587, 0.114], np.float32)
     for side in "RL":
         # Lid skin and the closed lash both come from the closed-eye redraw, tone-matched around the eye.
         area = ndimage.binary_dilation(lib.poly_mask(shape, eyes[side]["zone"]) > 0.5, iterations=12)
-        wide = ndimage.binary_dilation(area, iterations=14)
+        cx = eyes[side]["iris"]["c"][0]
+        half = (eyes[side]["upper"][-1][0] - eyes[side]["upper"][0][0]) / 2
+        wide = ndimage.binary_dilation(area, iterations=10) & (np.abs(xx - cx) < half * 1.7) & (np.abs(xx - eye_mid[0]) > gap * 0.2) & ~nose_area
         ring = wide & ~ndimage.binary_dilation(area, iterations=4) & ~hair & (fg > 0.9)
         redraw = np.clip(closed_img[..., :3] + np.median((original[..., :3] - closed_img[..., :3])[ring], axis=0), 0, 1)
         low = ndimage.gaussian_filter(redraw @ luma, 14)
         lash = wide & (low - redraw @ luma > 0.10)
         clean = lib.harmonic(redraw, ndimage.binary_dilation(lash, iterations=3))
-        eye, inpaint, skin, info = build_eye(side, dict(eyes[side], zone=outline(area)), original, lib.layer(skin_rgb, face[..., 3]), hair & ~features, clean)
-        soft = ndimage.gaussian_filter(inpaint.astype(np.float32), 3)
+        eye, inpaint, skin, info = build_eye(side, dict(eyes[side], zone=outline(area & wide)), original, lib.layer(skin_rgb, face[..., 3]), hair & ~features, clean)
+        soft = np.maximum(ndimage.gaussian_filter(ndimage.binary_dilation(inpaint, iterations=6).astype(np.float32), 2), inpaint)
         skin = skin_rgb + (clean - skin_rgb) * soft[..., None]
         skin_rgb[inpaint] = skin[inpaint]
         face[..., 3] = np.maximum(face[..., 3], inpaint.astype(np.float32))
@@ -177,6 +190,13 @@ def build(cfg, original, fg, fused, crops, shape):
         parts[f"brow_{side}"] = brow
         skin_rgb[area] = under[area]
 
+    if marks:
+        under = lib.harmonic(skin_rgb, nose_area, (face[..., 3] > 0.9) & ~nose_area & ~hair)
+        nose = lib.unmix(original[..., :3], under, strong=0.12, floor=0.015)
+        nose[..., 3] *= nose_area
+        parts["nose"] = nose
+        skin_rgb[nose_area] = under[nose_area]
+
     mouth, under, mzone = build_mouth(cfg["mouth"], original, skin_rgb, hair)
     skin_rgb[mzone] = under[mzone]
     parts.update(mouth)
@@ -184,6 +204,17 @@ def build(cfg, original, fg, fused, crops, shape):
 
     neck = layer_of("neck")
     knit = layer_of("topwear")
+
+    # Under the front locks the skin and sweater come from the hairless redraw, so no strand or pale patch
+    # of one stays behind when a lock swings away.
+    bare = lib.load(pdir / "body.png", size)[..., :3]
+    drawn_bare = np.abs(bare - 0.5).max(-1) > 0.08
+    covered = ndimage.binary_dilation(hair, iterations=9) & (yy > chin - 30)
+    clear = drawn_bare & ~ndimage.binary_dilation(hair, iterations=30)
+    for under, name in ((knit, "topwear"), (neck, "neck")):
+        tone = (original[..., :3] - bare)[clear & (owner == idx(name))]
+        fix = covered & (under[..., 3] > 0.5) & drawn_bare
+        under[..., :3][fix] = np.clip(bare[fix] + (np.median(tone, axis=0) if len(tone) else 0), 0, 1)
 
     # A pixel the pass calls front hair but that looks exactly like the sweater or neck paint is not hair:
     # left in the hair layers it would swing across the body as a ghost patch.
@@ -197,14 +228,18 @@ def build(cfg, original, fg, fused, crops, shape):
     front = original.copy()
     front[..., 3] = original[..., 3] * ndimage.gaussian_filter(hair.astype(np.float32), 0.7).clip(0, 1)
     front[hair] = original[hair]
+    # Over the body only what differs from the bare redraw is hair.
+    over_body = (knit[..., 3] > 0.5) & (yy > chin + 20)
+    differs = smoothstep(0.035, 0.10, np.abs(original[..., :3] - bare).max(-1))
+    front[..., 3] = np.where(over_body, front[..., 3] * differs, front[..., 3])
     split = eye_mid[0]
     crown = eye_mid[1] - eye_gap * 0.55
     right_of = smoothstep(-6, 6, xx - split)
     bangs = front.copy()
-    bangs[..., 3] *= 1 - smoothstep(crown - 40, crown + 40, yy)
+    bangs[..., 3] *= 1 - smoothstep(crown + 70, crown + 150, yy)
     side_r, side_l = front.copy(), front.copy()
-    side_r[..., 3] *= smoothstep(crown - 40, crown, yy) * (1 - right_of)
-    side_l[..., 3] *= smoothstep(crown - 40, crown, yy) * right_of
+    side_r[..., 3] *= smoothstep(crown - 130, crown - 60, yy) * (1 - right_of)
+    side_l[..., 3] *= smoothstep(crown - 130, crown - 60, yy) * right_of
 
     # Rear hair: seen pixels are the master's; what is hidden takes the strands of the rear-hair redraw.
     rear = layer_of("back_hair")
@@ -215,13 +250,46 @@ def build(cfg, original, fg, fused, crops, shape):
     hairy = ndimage.gaussian_filter(((hue > 190) & (hue < 233)).astype(np.float32), 2)  # not its shoulders or sweater
     mix = (smoothstep(2, 16, ndimage.distance_transform_edt(~seen_back)) * smoothstep(0.4, 0.9, hairy))[..., None]
     rear[..., :3] = np.where(seen_back[..., None], rear[..., :3], rear[..., :3] * (1 - mix) + strands * mix)
-    end = H * 0.855 + 26 * np.sin(xx / 47.0) + 12 * np.sin(xx / 19.0)
+    side_tone = np.median(original[..., :3][hair & (yy > chin)], axis=0) * 0.93
+    hidden = ~seen_back & (rear[..., 3] > 0.5)
+    mean = rear[..., :3][hidden].mean(0)
+    rear[..., :3] = np.where(hidden[..., None], np.clip(side_tone + (rear[..., :3] - mean) * 0.55, 0, 1), rear[..., :3])
+    u = (xx + 22 * np.sin(yy / 41.0) + 14 * np.sin(xx / 53.0)) / 78.0
+    tip = (1 - np.abs((u % 1.0) * 2 - 1)) ** 1.8  # one pointed lock per period
+    end = H * 0.795 + tip * (105 + 45 * np.sin(np.floor(u) * 2.3)) + 24 * np.sin(xx / 97.0)
     rear[..., 3] *= np.where(seen_back, 1, 1 - smoothstep(-3, 3, yy - end))
     # Below the shoulders the lengths rest on the body, so a rolling head does not swing them as one sheet.
     split_y = chin + (chin - eye_mid[1]) * 0.75
     low_rear = rear.copy()
     low_rear[..., 3] *= smoothstep(split_y - 220, split_y - 140, yy)
     rear[..., 3] *= 1 - smoothstep(split_y - 60, split_y + 120, yy)
+
+    dome = rear.copy()
+    dome[..., 3] *= 1 - smoothstep(crown - 20, crown + 90, yy)
+    bare_face = ndimage.binary_dilation((owner == idx("face")) | features, iterations=1)
+    dome[..., 3] *= 1 - ndimage.gaussian_filter(bare_face.astype(np.float32), 0.8)  # never over the forehead
+    bangs = lib.over(bangs, dome)
+    # The back hair moves against the face on a turn, so the face carries its own crown or a hole opens between them.
+    cap = rear.copy()
+    inside = ndimage.binary_erosion(front[..., 3] > 0.5, iterations=8)
+    cap[..., 3] *= (1 - smoothstep(crown + 190, crown + 290, yy)) * ndimage.gaussian_filter(inside.astype(np.float32), 2)
+    face = lib.over(face, cap)
+
+    # Ears go behind the cheek when the head turns: cut off what stands out past the line of the face.
+    solid = ndimage.binary_fill_holes(face[..., 3] > 0.5)
+    rows = np.arange(H)
+    top, low = int(eye_mid[1] - eye_gap * 0.45), int(mc[1] + eye_gap * 0.05)
+    for side, sign in (("R", -1), ("L", 1)):
+        edge = lambda y: (np.nonzero(solid[y] & ((xx[y] - eye_mid[0]) * sign > 0))[0].max() if sign > 0
+                          else np.nonzero(solid[y] & ((xx[y] - eye_mid[0]) * sign > 0))[0].min())
+        line = np.interp(rows, [top, low], [edge(top), edge(low)])
+        outside = solid & ((xx - line[:, None]) * sign > 0) & (yy > top) & (yy < low)
+        if outside.sum() < 200:
+            continue
+        ear = face.copy()
+        ear[..., 3] *= ndimage.binary_dilation(outside, iterations=14) & (yy > top - 10) & (yy < low + 10)
+        parts[f"ear_{side}"] = ear
+        face[..., 3] *= 1 - ndimage.gaussian_filter(outside.astype(np.float32), 0.8)
 
     parts.update({
         "back_hair_low": low_rear,

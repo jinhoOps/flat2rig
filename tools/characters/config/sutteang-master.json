@@ -5,5 +5,6 @@
   "builder": "master",
   "accent": "#8FA8E8",
   "pad": [0, 0, 0, 0],
+  "eyeDistance": 115,
   "extend": { "sideFade": 1, "bottomFade": 0 }
 }

@@ -88,12 +88,14 @@ def build_eye(side, cfg, original, face, hair_mask, clean=None):
     lashes_u = keep & upper_area & ~crease_area & (du < 30 * k) & ((du < 14 * k) | (d > 0.1))
     lashes_l = keep & ~upper_area & (dl < 12 * k) & ((opening < 0.6) | (d > 0.25))
     if clean is not None:
-        # nothing of the open eye may stay behind when it closes
-        # only strongly drawn pixels move with the lids; faint shading around them would tear when half shut
-        drawn = free & zone & (d > 0.12)
-        lashes_u = drawn & upper_area & (du < 46 * k) & ~crease_area
-        lashes_l = drawn & ~upper_area & (dl < 16 * k)
-        crease_area = keep & crease_stroke & (du > 6 * k) & ~lashes_u
+        # Every drawn lash pixel, with its soft rim, moves with a lid: whatever stays behind floats in the open
+        # position while the lid comes down. The corner wings belong to the upper lid.
+        rim = lib.dilate((free & zone & (d > 0.09)).astype(np.float32), 2) > 0.5
+        lashes = rim & free & zone & (d > 0.02)
+        above = np.mgrid[0 : shape[0], 0 : shape[1]][0] < ir["c"][1] + 0.45 * ir["ry"]
+        lashes_u = lashes & above
+        lashes_l = lashes & ~above
+        crease_area = keep & crease_stroke & (du > 14 * k) & ~lashes
 
     def part(mask):
         l = rest.copy()

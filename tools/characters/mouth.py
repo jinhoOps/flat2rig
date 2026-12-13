@@ -21,6 +21,7 @@ def build_mouth(cfg, original, skin, hair_mask):
     cx, cy = cfg["center"]
     w, h, ang = cfg["width"], cfg["height"], cfg["angle"]
     # Upper lip nearly flat, lower lip round: a small open anime mouth.
+    k = cfg.get("line", w / 34.0)  # outline thickness grows with the picture
     outline = [(-w * 0.46, -h * 0.20), (-w * 0.24, -h * 0.34), (0, -h * 0.33), (w * 0.24, -h * 0.34), (w * 0.46, -h * 0.20),
                (w * 0.36, h * 0.24), (0, h * 0.46), (-w * 0.36, h * 0.24)]
     pts = rot((cx, cy), ang, outline)
@@ -30,9 +31,12 @@ def build_mouth(cfg, original, skin, hair_mask):
     tongue_c = np.array(cfg["tongue"], np.float32) / 255
     yy = np.mgrid[0 : shape[0], 0 : shape[1]][0]
     t = np.clip((yy - (cy - h / 2)) / h, 0, 1)[..., None]
-    cavity = lib.layer(cav * (0.72 + 0.34 * t).astype(np.float32), hole)
+    cavity = lib.layer(np.clip(cav * (0.78 + 0.5 * t), 0, 1).astype(np.float32), hole)
+    if cfg.get("teeth"):
+        upper = hole * (yy < cy - h * 0.14)
+        cavity = lib.over(lib.layer(np.ones(shape + (3,), np.float32) * np.array([0.97, 0.94, 0.96], np.float32), upper * 0.95), cavity)
     tcenter = rot((cx, cy), ang, [(0, h * 0.34)])[0]
     tongue = lib.layer(np.ones(shape + (3,), np.float32) * tongue_c, lib.ellipse_mask(shape, tcenter, w * 0.30, h * 0.24, ang, soft=1.5))
-    ring = lib.stroke_mask(shape, pts + [pts[0], pts[1]], [2.2, 2.2, 1.6, 2.4, 1.8, 1.6, 1.6, 2.0, 2.2])
+    ring = lib.stroke_mask(shape, pts + [pts[0], pts[1]], [v * k for v in (2.2, 2.2, 1.6, 2.4, 1.8, 1.6, 1.6, 2.0, 2.2)])
     lips = lib.layer(np.ones(shape + (3,), np.float32) * lip, ring * 0.92)
     return {"mouth_cavity": cavity, "mouth_tongue": tongue, "mouth_lip_open": lips, "mouth_closed": closed}, under, zone

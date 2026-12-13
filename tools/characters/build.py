@@ -23,7 +23,10 @@ PART_INFO = {
     "back_hair": ("hair", 16, 14, "뒷머리"),
     "body_inner": ("body", 16, 36, "목"),
     "jacket_torso": ("body", 14, 12, "옷"),
+    "ear_R": ("head", 4, 6, "귀 R"),
+    "ear_L": ("head", 4, 6, "귀 L"),
     "face_base": ("head", 14, 14, "얼굴"),
+    "nose": ("face", 4, 4, "코"),
     "mouth_cavity": ("face", 8, 6, "입 속"),
     "mouth_tongue": ("face", 6, 4, "혀"),
     "mouth_lip_open": ("face", 8, 6, "아랫입술"),
@@ -48,7 +51,7 @@ for side in "RL":
         PART_INFO[f"eye_{side}_{k}"] = ("face", cols, rows, f"{name} {side}")
 
 ORDER = (
-    ["back_hair_low", "back_hair", "body_inner", "jacket_torso", "face_base"]
+    ["back_hair_low", "back_hair", "body_inner", "jacket_torso", "ear_R", "ear_L", "face_base", "nose"]
     + [f"eye_{s}_{k}" for s in "RL" for k in EYE_INFO]
     + ["mouth_cavity", "mouth_tongue", "mouth_lip_open", "mouth_closed", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs"]
 )
@@ -130,8 +133,16 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     src.mkdir(parents=True)
     ox, oy = offset
 
+    # The engine's motion is in canvas pixels tuned for eyes about 40-120 px apart. With "eyeDistance" the rig
+    # is written at that scale while the part pictures keep their full resolution (bounds and texture differ).
+    apart = abs(cfg["eyes"]["L"]["iris"]["c"][0] - cfg["eyes"]["R"]["iris"]["c"][0])
+    k = cfg["eyeDistance"] / apart if cfg.get("eyeDistance") else 1.0
+
+    def scaled(v):
+        return round(v * k, 2) if k != 1.0 else int(v)
+
     def shift(p):
-        return [round(p[0] + ox, 1), round(p[1] + oy, 1)]
+        return [round((p[0] + ox) * k, 2), round((p[1] + oy) * k, 2)]
 
     rig_parts = []
     z = 0
@@ -146,7 +157,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
         y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, canvas[1])
         lib.save(pub / "parts" / f"{name}.png", l[y0:y1, x0:x1])
         group, cols, rows, _ = PART_INFO[name]
-        bounds = {"x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0)}
+        bounds = {"x": scaled(x0), "y": scaled(y0), "w": scaled(x1 - x0), "h": scaled(y1 - y0)}
         pivot = cfg["pivots"].get(name)
         pivot = shift(pivot) if pivot else [bounds["x"] + bounds["w"] / 2, bounds["y"] + bounds["h"] / 2]
         part = {"id": name, "name": name, "group": group, "zIndex": z, "pivot": pivot, "meshCols": cols, "meshRows": rows,
@@ -159,9 +170,12 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
         z += 1
 
     center = lambda e: shift(cfg["eyes"][e]["iris"]["c"])
-    rig = {"schema": 2, "modelName": cfg["name"], "version": "1.0.0", "canvasWidth": canvas[0], "canvasHeight": canvas[1],
+    rig = {"schema": 2, "modelName": cfg["name"], "version": "1.0.0", "canvasWidth": round(canvas[0] * k), "canvasHeight": round(canvas[1] * k),
            "headPivot": shift(cfg["headPivot"]), "neckPivot": shift(cfg["neckPivot"]), "eyeLCenter": center("L"),
            "eyeRCenter": center("R"), "mouthCenter": shift(cfg["mouth"]["center"]), "bust": False, "parts": rig_parts}
+    if "chin" in cfg:
+        eye_y = (cfg["eyes"]["L"]["iris"]["c"][1] + cfg["eyes"]["R"]["iris"]["c"][1]) / 2
+        rig["faceTurn"] = {"chinHeight": round(float(np.clip((cfg["chin"] - eye_y) / apart, 0.5, 1.5)), 2)}
     (pub / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # Avatar: a square head crop.
