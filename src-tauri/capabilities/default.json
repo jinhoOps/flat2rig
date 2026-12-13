@@ -1,1 +1,15 @@
-{"identifier":"main-capability","description":"Main editor window","windows":["main"],"permissions":["core:default","dialog:allow-open","updater:default","process:default"]}
+{
+  "identifier": "main-capability",
+  "description": "Main editor and transparent desktop pet windows",
+  "windows": ["main", "pet"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-ignore-cursor-events",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-close",
+    "dialog:allow-open",
+    "updater:default",
+    "process:default"
+  ]
+}

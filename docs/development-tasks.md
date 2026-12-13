@@ -1,6 +1,24 @@
 # flat2rig 구현 작업 지시서
 
-작성일: 2026-11-15 · 개정일: 2026-11-16 (`v0.2.0-3` 기반 반영 및 T8–T12 숨은 영역 확장·겹침·모션 검증 태스크 추가) · 2026-11-18 (T8 1차 구현 검수, T13–T16 추가, T8 이후 실행 순서 재정렬) · 2026-11-19 (**방향 전환**: 규칙 기반 숨은 영역 합성 보완 중단, PSD 중심 데이터·외부 편집 왕복·로컬 인페인팅 주 경로화 — 아래 "2026-11-19 방향 전환" 절이 T8 이후 실행 순서보다 우선). 제품 범위의 기준은 [product-plan.md](product-plan.md)다. 아래 작업은 시간표가 아니라 의존성에 따른 실행 순서다.
+작성일: 2026-11-15 · 개정일: 2026-11-16 · 2026-11-18 · 2026-11-19 · **2026-12-13 (`flat2rig v1.0` Clean-Room MIT 47파츠 스튜디오 로드맵 — 아래 "2026-12-13 새 실행 로드맵" 절이 최우선)**. 제품 범위의 기준은 [product-plan.md](product-plan.md)다.
+
+---
+
+## 2026-12-13 새 실행 로드맵 (Phase 0 ~ Phase 4 · 최우선)
+
+| Phase | 상태 | 핵심 목표 및 완료 기준 |
+| --- | --- | --- |
+| **Phase 0 · 정리·기반 전환** | 완료 | • [LICENSE](../LICENSE) **MIT** 유지 및 클린룸 구현 규칙 수립([AGENTS.md](../AGENTS.md) §8): 외부 AGPL 코드 및 CC BY-NC-ND 에셋 일절 미사용<br>• `Tauri v2 + Rust` 데스크톱 메인(Electron 배제) + `Vite` 브라우저 듀얼 지원 확정<br>• 구 단일 이미지 규칙 합성(T8~T15) 아카이브 처리, [product-plan.md](product-plan.md)·[development-tasks.md](development-tasks.md)·[README.md](../README.md) 통합 |
+| **Phase 1 · 코어 스튜디오 엔진 (`src/studio/`) 및 라이브 통합** | 완료 | • **클린룸 `src/studio/` 모듈**: 47파츠 계층(`partHierarchy.ts`), 4×4 큐빅 베지어 서피스/1D 베지어 패스 & `MultiPendulumChain`(`bezierWarp.ts`), 12체인 Physics3 엔진(`physics.ts`), 통합 `Body → Neck → Head` 순기구학 디포머(`deformer.ts`), 하드웨어 스텐실 & 애니메이션 효과 렌더러(`webglStudioRenderer.ts`)<br>• **앱 통합**: `GlMeshCompositor` WebGL2 스텐실 + 앞머리 그림자/투과 효과, `PlaybackSettings`/`src/io.ts` 왕복, `evaluateRigFrame` 12체인 물리 통합, `PlaybackPanel.tsx` 제어 |
+| **Phase 2 · 앱 내 47파츠 제작기 · QA · 스튜디오 팩** | 완료 | • 47파츠 확장 PSD 매핑 타겟(`psdLayers.ts`, `workflow.ts`, `PsdMappingPanel.tsx`) + 18파츠 호환 유지<br>• 28점 랜드마크 기반 자동 피벗(`deriveStudioPivotsFromProject`) + `RigProfile.studioPivots` `.flat2rig` 저장 + 뒷머리 커버리지/이음새 QA(`rigQa.ts`, `LayerPreparePanel.tsx`)<br>• 스튜디오 팩(`rig.json` v2 + `expressions/*.exp3.json` + `qa-report.json`) ZIP 내보내기(`manifestExport.ts`, `ExportModal.tsx`) |
+| **Phase 3 · 실시간 로컬 트래킹 · 립싱크** | 완료 | • Casiez et al. (2012) `OneEuroFilterBank`(`oneEuroFilter.ts`), RMS+스펙트럼 마이크 립싱크(`audioLipSync.ts`), 커서 추적·ARKit 52 블렌드셰이프 매핑·프라이버시 웹캠 추적(`faceTracker.ts`)<br>• `Viewport.tsx`·`PlaybackPanel.tsx` 실시간 트래킹(자동/커서/마이크/웹캠) 통합 |
+| **Phase 4 · Tauri v2 네이티브 펫 · Rust 브리지 · MCP** | 완료 | • `src-tauri/src/pet.rs`: Tauri v2 투명 클릭-스루 데스크톱 펫 창(`?mode=pet`), `capabilities/default.json` 권한 등록<br>• `src-tauri/src/bridge.rs`: 외부 크레이트 추가 없는 Rust stdlib 루프백 HTTP(`127.0.0.1:17420`) + VTS UDP(`21412`) 로컬 브리지(`?mode=obs`, `/obs`)<br>• `scripts/flat2rig-mcp.mjs`: 무의존성 Node ESM stdio MCP 서버 |
+| **Phase 5 · 랜딩 페이지 & GitHub Pages** | 완료 | • `landing.html` + `src/landing/`(실시간 `StudioPhysicsEngine` + `deformStudioPartMesh` 데모 캔버스 포함, `DESIGN.md` Daylight Acrylic 테마)<br>• `vite.config.ts`(`base: "./"` 멀티페이지) + `scripts/build-pages.mjs`(`dist-pages/`) + `.github/workflows/pages.yml` (`https://jinhoOps.github.io/flat2rig/`) |
+
+> 아래 기존 작업 이력(`T0~T16`, `2026-11-19 방향 전환`, `B1~B8`)은 과거 체크포인트와 검증 기준선 기록으로 보존합니다.
+
+---
+
 
 ## 개발자에게 전달할 지시
 

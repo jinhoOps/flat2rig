@@ -57,3 +57,15 @@ flat2rig는 일러스트 1장에서 눈·입 모양과 표정을 선택하고 �
   - 실행 중인 `tauri dev`나 Cargo 빌드 프로세스가 없을 때만 정리한다.
   - 선택 정리: `src-tauri/`에서 `cargo clean --release` 또는 `cargo clean --profile dev` (전체 정리는 `cargo clean`). `cargo-sweep`이 설치된 경우 `cargo sweep -t 14` 등으로 오래된 해시 캐시만 제거할 수 있다.
   - `target/`과 달리 `models/`(`manifest.json`, `.onnx`) 등 실제 런타임 에셋은 빌드 캐시가 아니므로 절대 삭제하지 않는다.
+
+## 8. 클린룸 MIT 원칙 및 스튜디오 엔진 아키텍처
+- **MIT 라이선스 및 클린룸 경계**:
+  - 루트 [LICENSE](LICENSE)는 **MIT**를 유지한다. AGPL/GPL 계열 외부 저장소의 소스 코드, 셰이더, 바이너리나 `CC BY-NC-ND` 캐릭터 아트·미디어 에셋을 복사·번들하지 않는다.
+  - 47파츠 스튜디오 엔진(`src/studio/`)은 표준 그래픽스·물리 수식(큐빅 베지어 FFD, 감쇠 다단 진자 ODE, WebGL2 하드웨어 스텐실 마스킹, `Body → Neck → Head` 순기구학)을 독자(Clean-Room) TypeScript로 구현한다.
+  - 추후 추가하는 서드파티 라이브러리·모델도 MIT / Apache-2.0 / BSD 등 허용적 라이선스만 채택한다.
+- **실행 런타임**:
+  - 주 데스크톱 앱은 **Tauri v2 + Rust**를 유지하고, **Vite 브라우저 모드**(`npm run dev` / `vite build`)를 함께 지원한다. Electron은 사용하지 않으며, 데스크톱 펫과 OBS/Agent/iPhone 브리지는 Rust 백엔드로 구현한다.
+- **엔진 경계 및 기존 일치성 보존**:
+  - `src/studio/`는 47파츠 계층·Physics3·WebGL2 스튜디오 렌더러의 모듈 경계이며, 기존 `src/engine.ts` ↔ `src-tauri/src/core/`의 Rust↔TS 변형 수식·좌표·파라미터 범위 일치는 그대로 보존한다.
+  - 캐릭터 종속 특수효과(특정 모델 ID 분기 등)를 코어 렌더러에 하드코딩하지 않고 일반 역할(`StudioPartRole`)과 설정 기반으로 동작시킨다.
+

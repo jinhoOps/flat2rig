@@ -31,6 +31,7 @@ import {
   type ShapeSubstituteAsset,
   type ShapeSubstituteLayer,
 } from "./types";
+import type { StudioRigPivots } from "./studio/types";
 import { bounds, effectiveMask } from "./engine";
 import { canvas, partCanvases, pngBytes } from "./images";
 import { pngDataUrl } from "./layerProject";
@@ -701,6 +702,62 @@ function hydrateAndValidateV3Fields(
     }
     motionScale[sk] = sv;
   }
+  const isNumPair = (v: unknown): v is [number, number] =>
+    Array.isArray(v) &&
+    v.length === 2 &&
+    typeof v[0] === "number" &&
+    Number.isFinite(v[0]) &&
+    typeof v[1] === "number" &&
+    Number.isFinite(v[1]);
+
+  let studioPivots: StudioRigPivots | undefined;
+  if (rp.studioPivots !== undefined) {
+    const sp = rp.studioPivots;
+    if (
+      !isPlainObject(sp) ||
+      !isNumPair(sp.headPivot) ||
+      !isNumPair(sp.neckPivot) ||
+      !isNumPair(sp.eyeLCenter) ||
+      !isNumPair(sp.eyeRCenter) ||
+      !isNumPair(sp.mouthCenter) ||
+      (sp.collarTopY !== undefined &&
+        (typeof sp.collarTopY !== "number" || !Number.isFinite(sp.collarTopY)))
+    ) {
+      throw new Error("잘못된 스튜디오 피벗 정보입니다.");
+    }
+    let bust: StudioRigPivots["bust"];
+    if (sp.bust !== undefined) {
+      if (sp.bust === null) {
+        bust = null;
+      } else if (
+        isPlainObject(sp.bust) &&
+        isNumPair(sp.bust.left) &&
+        isNumPair(sp.bust.right) &&
+        isNumPair(sp.bust.radius) &&
+        typeof sp.bust.amount === "number" &&
+        Number.isFinite(sp.bust.amount)
+      ) {
+        bust = {
+          left: [sp.bust.left[0], sp.bust.left[1]],
+          right: [sp.bust.right[0], sp.bust.right[1]],
+          radius: [sp.bust.radius[0], sp.bust.radius[1]],
+          amount: sp.bust.amount,
+        };
+      } else {
+        throw new Error("잘못된 스튜디오 피벗 바스트 정보입니다.");
+      }
+    }
+    studioPivots = {
+      headPivot: [sp.headPivot[0], sp.headPivot[1]],
+      neckPivot: [sp.neckPivot[0], sp.neckPivot[1]],
+      eyeLCenter: [sp.eyeLCenter[0], sp.eyeLCenter[1]],
+      eyeRCenter: [sp.eyeRCenter[0], sp.eyeRCenter[1]],
+      mouthCenter: [sp.mouthCenter[0], sp.mouthCenter[1]],
+      ...(typeof sp.collarTopY === "number" ? { collarTopY: sp.collarTopY } : {}),
+      ...(bust !== undefined ? { bust } : {}),
+    };
+  }
+
   const rigProfile: RigProfile = {
     proportionMode: rp.proportionMode,
     defaultShapeIds: {
@@ -716,6 +773,7 @@ function hydrateAndValidateV3Fields(
           clippingTargets: rp.clippingTargets as Record<string, string>,
         }
       : {}),
+    ...(studioPivots ? { studioPivots } : {}),
   };
 
   if (
@@ -740,6 +798,23 @@ function hydrateAndValidateV3Fields(
   ) {
     throw new Error("잘못된 재생 설정입니다.");
   }
+  if (
+    (pb.physicsEnabled !== undefined && typeof pb.physicsEnabled !== "boolean") ||
+    (pb.bangsShadow !== undefined && typeof pb.bangsShadow !== "boolean") ||
+    (pb.bangsThrough !== undefined && typeof pb.bangsThrough !== "boolean") ||
+    (pb.physicsIntensity !== undefined &&
+      (typeof pb.physicsIntensity !== "number" ||
+        !Number.isFinite(pb.physicsIntensity) ||
+        pb.physicsIntensity < 0 ||
+        pb.physicsIntensity > 2.5)) ||
+    (pb.physicsWind !== undefined &&
+      (typeof pb.physicsWind !== "number" ||
+        !Number.isFinite(pb.physicsWind) ||
+        pb.physicsWind < -2 ||
+        pb.physicsWind > 2))
+  ) {
+    throw new Error("잘못된 물리 · 효과 재생 설정입니다.");
+  }
   const shortcuts: Record<string, string> = {};
   for (const [key, expId] of Object.entries(pb.shortcuts)) {
     if (typeof expId !== "string" || !expById.has(expId)) {
@@ -755,6 +830,21 @@ function hydrateAndValidateV3Fields(
     autoIdle: pb.autoIdle,
     ...(typeof pb.autoMouthDemo === "boolean"
       ? { autoMouthDemo: pb.autoMouthDemo }
+      : {}),
+    ...(typeof pb.physicsEnabled === "boolean"
+      ? { physicsEnabled: pb.physicsEnabled }
+      : {}),
+    ...(typeof pb.physicsIntensity === "number"
+      ? { physicsIntensity: pb.physicsIntensity }
+      : {}),
+    ...(typeof pb.physicsWind === "number"
+      ? { physicsWind: pb.physicsWind }
+      : {}),
+    ...(typeof pb.bangsShadow === "boolean"
+      ? { bangsShadow: pb.bangsShadow }
+      : {}),
+    ...(typeof pb.bangsThrough === "boolean"
+      ? { bangsThrough: pb.bangsThrough }
       : {}),
     shortcuts,
   };

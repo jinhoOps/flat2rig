@@ -26,6 +26,7 @@ rustc-ice-*.txt
 # flat2rig
 node_modules/
 dist/
+dist-pages/
 target/
 *.tsbuildinfo
 *.log

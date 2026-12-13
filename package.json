@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc -b && vite build",
+    "build:pages": "node scripts/build-pages.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 1420",
     "test": "vitest run",
     "test:native": "node scripts/native-smoke.mjs",

@@ -28,6 +28,7 @@ import {
   type SubstituteLayerTexture,
 } from "./rig/render";
 import type { ProjectTextureSet } from "./rig/useProjectTextures";
+import { LocalTrackingController, type TrackingConfig } from "./studio/faceTracker";
 
 interface Props {
   project: Project;
@@ -63,6 +64,9 @@ interface Props {
    */
   navTool?: "hand" | "zoom" | null;
   onZoomStep?: (direction: 1 | -1) => void;
+  trackingConfig?: TrackingConfig;
+  onTrackingNote?: (note: string | null) => void;
+  externalOffsets?: Partial<Parameters>;
 }
 const landmarkLabels: Record<LandmarkId, string> = {
   eyeL: "L · 눈",
@@ -112,6 +116,8 @@ export default function Viewport(props: Props) {
     scale: number;
     overrideShapeIds: Partial<Record<ShapeRegion, string>> | undefined;
     overrideHandles: Partial<Record<ShapeRegion, Partial<ShapeHandleValues>>> | undefined;
+    trackingConfig: TrackingConfig | undefined;
+    externalOffsets: Partial<Parameters> | undefined;
     tint: HTMLCanvasElement | null;
     cursor: Point | null;
     drawOverlays: (
@@ -121,6 +127,44 @@ export default function Viewport(props: Props) {
     ) => void;
   } | null>(null);
   const physics = useRef<HairPhysicsState>(createPhysicsState());
+  const trackingRef = useRef<LocalTrackingController | null>(null);
+  const onTrackingNoteRef = useRef(props.onTrackingNote);
+  onTrackingNoteRef.current = props.onTrackingNote;
+  useEffect(() => () => trackingRef.current?.dispose(), []);
+  useEffect(() => {
+    const mode = props.trackingConfig?.mode ?? "auto";
+    const privacy = props.trackingConfig?.privacyMode ?? true;
+    const active = preview && playing && mode !== "auto";
+    let cancelled = false;
+    if (!active) {
+      void trackingRef.current?.startMode("auto", privacy);
+      onTrackingNoteRef.current?.(null);
+      return;
+    }
+    const ctrl = (trackingRef.current ??= new LocalTrackingController());
+    void ctrl.startMode(mode, privacy).then((res) => {
+      if (!cancelled) onTrackingNoteRef.current?.(res.note ?? null);
+    });
+    if (mode === "cursor" && typeof window !== "undefined") {
+      const onWinMove = (ev: PointerEvent) => {
+        const el = element.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = clamp(((ev.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
+        const ny = clamp(((ev.clientY - rect.top) / rect.height) * 2 - 1, -1, 1);
+        ctrl.setCursorNormalized(nx, ny);
+      };
+      window.addEventListener("pointermove", onWinMove, { passive: true });
+      return () => {
+        cancelled = true;
+        window.removeEventListener("pointermove", onWinMove);
+      };
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [preview, playing, props.trackingConfig?.mode, props.trackingConfig?.privacyMode]);
   const renderScratch = useRef<RenderScratch | undefined>(undefined);
   useEffect(
     () => () => {
@@ -392,6 +436,14 @@ export default function Viewport(props: Props) {
           const timeSec = (time - start) / 1000;
           liveTimeSecRef.current = timeSec;
           const trElapsed = time - exprTransition.current.startedAt;
+          const trackOffsets =
+            cur.trackingConfig && cur.trackingConfig.mode !== "auto"
+              ? trackingRef.current?.sampleOffsets(timeSec, cur.trackingConfig)
+              : undefined;
+          let userOffsets: Partial<Parameters> | undefined;
+          if (trackOffsets || cur.externalOffsets) {
+            userOffsets = { ...trackOffsets, ...cur.externalOffsets };
+          }
           const evaluated = evaluateRigFrame({
             project: cur.project,
             timeSec,
@@ -399,6 +451,7 @@ export default function Viewport(props: Props) {
             previousExpressionId: exprTransition.current.prevId,
             transitionElapsedMs: trElapsed,
             userParameters: cur.parameters,
+            userOffsets,
             overrideShapeIds: cur.overrideShapeIds,
             overrideHandles: cur.overrideHandles,
             physicsState: physics.current,
@@ -644,6 +697,8 @@ export default function Viewport(props: Props) {
     scale,
     overrideShapeIds: props.overrideShapeIds,
     overrideHandles: props.overrideHandles,
+    trackingConfig: props.trackingConfig,
+    externalOffsets: props.externalOffsets,
     tint,
     cursor,
     drawOverlays,

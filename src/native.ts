@@ -1023,3 +1023,93 @@ export async function decodeRgba(bytes: Uint8Array): Promise<RgbaImage> {
     bitmap.close();
   }
 }
+
+export interface PetWindowState {
+  open: boolean;
+  passthrough: boolean;
+  alwaysOnTop: boolean;
+  width: number;
+  height: number;
+}
+
+export interface BridgeSnapshot {
+  expression: string;
+  agentState: string;
+  parameters: Record<string, number>;
+  updatedAtMs: number;
+  iphonePackets: number;
+}
+
+export interface BridgeStatus {
+  running: boolean;
+  httpPort: number;
+  udpPort: number;
+  httpUrl: string;
+  obsUrl: string;
+  snapshot: BridgeSnapshot;
+}
+
+const DEFAULT_PET_STATE: PetWindowState = {
+  open: false,
+  passthrough: false,
+  alwaysOnTop: true,
+  width: 420,
+  height: 540,
+};
+
+const DEFAULT_BRIDGE_STATUS: BridgeStatus = {
+  running: false,
+  httpPort: 17420,
+  udpPort: 21412,
+  httpUrl: "http://127.0.0.1:17420",
+  obsUrl: "http://127.0.0.1:17420/obs",
+  snapshot: {
+    expression: "neutral",
+    agentState: "idle",
+    parameters: {},
+    updatedAtMs: 0,
+    iphonePackets: 0,
+  },
+};
+
+export async function openPetWindow(width?: number, height?: number): Promise<PetWindowState> {
+  if (!desktop) return DEFAULT_PET_STATE;
+  return invoke<PetWindowState>("open_pet_window", {
+    width: width ?? null,
+    height: height ?? null,
+  });
+}
+
+export async function closePetWindow(): Promise<PetWindowState> {
+  if (!desktop) return DEFAULT_PET_STATE;
+  return invoke<PetWindowState>("close_pet_window");
+}
+
+export async function setPetPassthrough(ignoreCursor: boolean): Promise<PetWindowState> {
+  if (!desktop) return DEFAULT_PET_STATE;
+  return invoke<PetWindowState>("set_pet_passthrough", { ignoreCursor });
+}
+
+export async function getPetWindowState(): Promise<PetWindowState> {
+  if (!desktop) return DEFAULT_PET_STATE;
+  return invoke<PetWindowState>("get_pet_window_state");
+}
+
+export async function startLocalBridge(httpPort?: number, udpPort?: number): Promise<BridgeStatus> {
+  if (!desktop) return DEFAULT_BRIDGE_STATUS;
+  return invoke<BridgeStatus>("start_local_bridge", {
+    httpPort: httpPort ?? null,
+    udpPort: udpPort ?? null,
+  });
+}
+
+export async function stopLocalBridge(): Promise<BridgeStatus> {
+  if (!desktop) return DEFAULT_BRIDGE_STATUS;
+  return invoke<BridgeStatus>("stop_local_bridge");
+}
+
+export async function getBridgeStatus(): Promise<BridgeStatus> {
+  if (!desktop) return DEFAULT_BRIDGE_STATUS;
+  return invoke<BridgeStatus>("get_bridge_status");
+}
+

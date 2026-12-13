@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 export default defineConfig({
+  base: "./",
   plugins: [react()],
   clearScreen: false,
   server: {
@@ -12,10 +13,12 @@ export default defineConfig({
   },
   // Old copies of the suite live under artifacts/; only the tracked tests count.
   test: { include: ["tests/**/*.test.{ts,tsx}"] },
-  optimizeDeps: { entries: ["index.html", "brand.html"] },
+  optimizeDeps: { entries: ["index.html", "brand.html", "landing.html"] },
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 900,
-    rollupOptions: { input: { main: "index.html", brand: "brand.html" } },
+    rollupOptions: {
+      input: { main: "index.html", brand: "brand.html", landing: "landing.html" },
+    },
   },
 });

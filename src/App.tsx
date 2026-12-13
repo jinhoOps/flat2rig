@@ -93,6 +93,8 @@ export default function App() {
     textureViewMode,
     playing,
     parameters,
+    trackingConfig,
+    setTrackingNote,
     meshes,
     projectTextures,
     start,
@@ -378,6 +380,8 @@ export default function App() {
                 playing={playing}
                 cleanStage={tab === "play"}
                 parameters={parameters}
+                trackingConfig={trackingConfig}
+                onTrackingNote={setTrackingNote}
                 meshes={meshes}
                 sharedTextures={projectTextures}
                 onStart={start}

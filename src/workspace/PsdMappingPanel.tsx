@@ -53,8 +53,36 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "hair_side_{S}": "옆머리 · 좌우 자동",
 };
 
+const STUDIO_TARGET_LABELS: Record<string, string> = {
+  eyeL_highlight_main: "주 하이라이트 L",
+  eyeR_highlight_main: "주 하이라이트 R",
+  eyeL_highlight_sub: "보조 하이라이트 L",
+  eyeR_highlight_sub: "보조 하이라이트 R",
+  eyeL_starry: "반짝이 눈동자 L",
+  eyeR_starry: "반짝이 눈동자 R",
+  eyeL_closed: "감은 눈 L",
+  eyeR_closed: "감은 눈 R",
+  eyeL_crease: "쌍꺼풀 L",
+  eyeR_crease: "쌍꺼풀 R",
+  mouth_tongue: "혀",
+  mouth_teeth: "치아",
+  mouth_closed: "닫힌 입",
+  mouth_pout: "오므린 입",
+  ear_L: "귀 L",
+  ear_R: "귀 R",
+  nose: "코",
+  blush: "볼 홍조",
+  neck_shadow: "목 그림자",
+  collar_back: "뒷칼라",
+  ahoge: "바보털",
+  skirt: "치마 · 스커트",
+  ribbon: "리본",
+  strap: "어깨끈 · 스트랩",
+};
+
 export function targetLabel(id: string): string {
   if (TEMPLATE_LABELS[id]) return TEMPLATE_LABELS[id];
+  if (STUDIO_TARGET_LABELS[id]) return STUDIO_TARGET_LABELS[id];
   const known = META.get(id);
   if (known) return known[1];
   return describeDynamicPart(id).name;

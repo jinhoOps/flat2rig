@@ -19,7 +19,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     ) : (
       <main className="brand-preview">
         <header>
-          <a href="/" aria-label="flat2rig 편집기 열기">
+          <a href="./" aria-label="flat2rig 편집기 열기">
             <BrandMark />
             <BrandWordmark />
           </a>
@@ -35,10 +35,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           사람 윤곽 · 삼각 메쉬 · 제어점
         </p>
         <div className="brand-assets">
-          <a href="/brand/mark.svg" download>
+          <a href="./brand/mark.svg" download>
             심볼 SVG
           </a>
-          <a href="/logo.svg" download>
+          <a href="./logo.svg" download>
             앱 아이콘 SVG
           </a>
         </div>

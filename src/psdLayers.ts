@@ -999,7 +999,7 @@ export function expandTarget(target: string): string[] {
   return target.includes("{S}") ? [target.replace("{S}", "L"), target.replace("{S}", "R")] : [target];
 }
 
-/** Part ids offered in the mapping UI: the 18 defaults, then extras. */
+/** Part ids offered in the mapping UI: the 18 defaults, extras, and extended 47-part studio roles. */
 export function mappingTargetOptions(extra: readonly string[] = []): string[] {
   const base = [
     ...DEFAULT_IDS,
@@ -1011,6 +1011,31 @@ export function mappingTargetOptions(extra: readonly string[] = []): string[] {
     "acc_glasses",
     "hands",
     "mouth_all",
+    // Extended 47-part studio roles
+    "eyeL_highlight_main",
+    "eyeR_highlight_main",
+    "eyeL_highlight_sub",
+    "eyeR_highlight_sub",
+    "eyeL_starry",
+    "eyeR_starry",
+    "eyeL_closed",
+    "eyeR_closed",
+    "eyeL_crease",
+    "eyeR_crease",
+    "mouth_tongue",
+    "mouth_teeth",
+    "mouth_closed",
+    "mouth_pout",
+    "ear_L",
+    "ear_R",
+    "nose",
+    "blush",
+    "neck_shadow",
+    "collar_back",
+    "ahoge",
+    "skirt",
+    "ribbon",
+    "strap",
   ];
   const seen = new Set<string>();
   const out: string[] = [];

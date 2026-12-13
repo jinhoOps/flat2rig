@@ -3,11 +3,11 @@ import type { Workspace } from "../useWorkspace";
 
 /** Export choices. */
 export default function ExportModal({ ws }: { ws: Workspace }) {
-  const { project, total, approved, exportCurrentFramePng, exportArtPsdForEdit, output, remaining } = ws;
+  const { project, total, approved, exportCurrentFramePng, exportStudioPack, exportArtPsdForEdit, output, remaining } = ws;
   return (
     <>
       <h2>내보내기</h2>
-      <p>현재 표정 이미지(PNG) 또는 후반 작업용 Cubism 자료를 내보냅니다.</p>
+      <p>현재 표정 이미지(PNG) 또는 스튜디오 팩 · 후반 작업용 Cubism 자료를 내보냅니다.</p>
       <div className="export-summary">
         <span>
           {project?.width} × {project?.height}px
@@ -22,6 +22,16 @@ export default function ExportModal({ ws }: { ws: Workspace }) {
         <span>
           <strong>현재 표정 PNG</strong>
           <small>오버레이 제외 · 투명 배경 · 현재 자세/모양 반영</small>
+        </span>
+        <Download size={18} />
+      </button>
+      <button className="export-choice" onClick={exportStudioPack}>
+        <span className="choice-icon">
+          <Box size={22} />
+        </span>
+        <span>
+          <strong>스튜디오 팩 (rig.json + .exp3.json)</strong>
+          <small>47파츠 스키마 v2 · 표정 프리셋 · QA 진단 리포트 포함 (MIT)</small>
         </span>
         <Download size={18} />
       </button>

@@ -1,6 +1,8 @@
 # flat2rig
 
-파츠별 레이어가 분리된 PSD(또는 외부 See-through 분해 결과)를 불러와 **원본 일러스트의 시각적 정체성을 유지하면서 보이지 않는 숨은 영역(`fillMask`)까지 정리하고, 앱 안에서 표정 선택·움직임 조정·실시간 재생·저장까지 완결**하는 로컬 데스크톱 2D 리깅 스튜디오(Tauri v2 + Rust + React/TypeScript)입니다. Live2D Cubism Editor 후반 작업용 PSD·리깅 초안·파라미터 참고 CSV 내보내기도 선택적인 고급 출력으로 지원합니다.
+일러스트·레이어 PSD·로컬 분해 결과(See-through / ComfyUI Ming-Image)를 불러와 **원본 일러스트의 시각적 정체성을 유지하면서 47파츠 WebGL2 스튜디오 엔진과 다단 물리(Physics3)로 표정·움직임을 제작·편집·실시간 재생·저장**하는 클린룸 MIT 오픈소스 로컬 2D 리깅 스튜디오(Tauri v2 + Rust + React/TypeScript + Vite 브라우저 듀얼 지원)입니다. Live2D Cubism Editor 후반 작업용 PSD·리깅 초안·파라미터 참고 CSV 내보내기도 선택적인 고급 출력으로 지원합니다.
+
+코어 엔진은 `src/studio/`의 **Zero-SDK WebGL2 47파츠 파이프라인**(4×4/1D 큐빅 베지어 변형, 통합 `Body → Neck → Head` 순기구학, 하드웨어 스텐실 마스킹, 앞머리 동적 그림자·투과 효과, 12체인 Physics3 다단 진자 물리, One-Euro 로컬 트래킹·마이크 립싱크)과 기존 `src-tauri/src/core/` 메쉬·이음새 결합 엔진을 결합합니다. Electron 없이 **Tauri v2 네이티브 데스크톱**(투명 클릭-스루 데스크톱 펫, 상시 Rust HTTP/VTS UDP 로컬 브리지, Node stdio MCP 서버 `scripts/flat2rig-mcp.mjs`)을 메인으로 유지하며, 브라우저 모드와 GitHub Pages 랜딩 페이지(`https://jinhoOps.github.io/flat2rig/`)도 함께 지원합니다. Live2D 모션·UI 구성은 [product-plan.md](docs/product-plan.md)의 클린룸 로드맵(Phase 0~5)을 따릅니다.
 
 Rust 백엔드는 메쉬·변형 엔진(`src-tauri/src/core/`), 이음새 결합 및 품질 게이트(`src-tauri/src/rig/`), `ort` CPU 기반 선택적 ONNX 추론(`YOLOv3`, `HRNetV2`, `U2NetP`, `MobileSAM`)과 CLI 파이프라인(`flat2rig-cli`)을 제공합니다. React·TypeScript 프론트엔드는 4단계 + 고급 작업 탭(`1 준비 → 2 표정 → 3 조정 → 4 재생`, `고급`), 브라우저 대체 연산 경로(`src/engine.ts`), WebGL/Canvas 2D 실시간 재생을 제공합니다.
 

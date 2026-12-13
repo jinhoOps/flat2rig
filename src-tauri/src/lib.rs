@@ -1,7 +1,9 @@
 pub mod analysis;
+pub mod bridge;
 pub mod core;
 pub mod inference;
 pub mod ming;
+pub mod pet;
 pub mod rig;
 pub mod seethrough;
 pub mod updater;
@@ -1000,6 +1002,8 @@ pub fn run() {
             let analysis_state = AnalysisState::new(app_data_dir).map_err(std::io::Error::other)?;
             app.manage(analysis_state);
             app.manage(updater::PendingUpdate::default());
+            app.manage(pet::PetState::default());
+            app.manage(bridge::BridgeManager::default());
             if std::env::var_os("FLAT2RIG_HEADLESS_SMOKE").is_some() {
                 if let Some(window) = app.get_webview_window("main") {
                     window.hide()?;
@@ -1029,6 +1033,13 @@ pub fn run() {
             seethrough::seethrough_decompose,
             ming::ming_check_server,
             ming::ming_decompose,
+            pet::open_pet_window,
+            pet::close_pet_window,
+            pet::set_pet_passthrough,
+            pet::get_pet_window_state,
+            bridge::start_local_bridge,
+            bridge::stop_local_bridge,
+            bridge::get_bridge_status,
             updater::get_app_version,
             updater::check_app_update,
             updater::install_app_update,

@@ -69,11 +69,11 @@ export function missingExpressionParts(
 
 /** Short group name for a part id in the PSD mapping list. */
 export function targetGroup(id: string): string {
-  if (/^hair/.test(id)) return "머리카락";
+  if (/^(hair|ahoge)/.test(id)) return "머리카락";
   if (/^(eye|brow)/.test(id)) return "눈 · 눈썹";
   if (/^mouth/.test(id)) return "입";
-  if (/^face/.test(id)) return "얼굴";
-  if (/^(body|neck|clothes|hands)/.test(id)) return "몸 · 의상";
+  if (/^(face|ear_|nose|blush)/.test(id)) return "얼굴";
+  if (/^(body|neck|collar_back|clothes|skirt|hands)/.test(id)) return "몸 · 의상";
   return "모자 · 소품 · 기타";
 }
 
