@@ -46,9 +46,9 @@ def side_locks(front, split, xx, hairline):
     return close_pinholes(right), close_pinholes(left)
 
 
-def curtain(front, split, half, xx, yy, hairline):
+def curtain(front, split, half, xx, yy, hairline, soft=55):
     out = front.copy()
-    out[..., 3] *= (1 - smoothstep(half - 55, half + 55, np.abs(xx - split))) * jagged(xx, yy, hairline, 60)
+    out[..., 3] *= (1 - smoothstep(half - soft, half + soft, np.abs(xx - split))) * jagged(xx, yy, hairline, 60)
     return out
 
 

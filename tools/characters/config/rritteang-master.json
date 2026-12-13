@@ -1,0 +1,12 @@
+{
+ "id": "f2r-rritteang-m",
+ "name": "Rritteang",
+ "nameKo": "리땡",
+ "builder": "chibi",
+ "accent": "#B7A4E8",
+ "pad": [0, 0, 0, 0],
+ "eyeDistance": 115,
+ "extend": {"sideFade": 1, "bottomFade": 0},
+ "collar": [[550, 1285], [1200, 1285], [1200, 1450], [1150, 1540], [890, 1590], [620, 1545], [550, 1440]],
+ "notches": [[540, 1290, 640, 1480], [1120, 1290, 1200, 1480]]
+}

@@ -19,6 +19,12 @@ from lib import smoothstep
 
 # engine id -> (group, mesh cols, mesh rows, PSD layer name)
 PART_INFO = {
+    "headdress_back": ("head", 12, 12, "후드 안쪽"),
+    "headdress_main": ("accessory", 12, 12, "후드"),
+    "glasses": ("accessory", 8, 4, "안경"),
+    "collar_front": ("accessory", 10, 6, "카라"),
+    "arm_R": ("body", 8, 10, "팔 R"),
+    "arm_L": ("body", 8, 10, "팔 L"),
     "back_hair_low": ("body", 14, 12, "뒷머리 아래"),
     "back_hair": ("hair", 16, 14, "뒷머리"),
     "body_inner": ("body", 16, 36, "목"),
@@ -51,9 +57,9 @@ for side in "RL":
         PART_INFO[f"eye_{side}_{k}"] = ("face", cols, rows, f"{name} {side}")
 
 ORDER = (
-    ["back_hair_low", "back_hair", "body_inner", "jacket_torso", "ear_R", "ear_L", "face_base", "nose"]
+    ["headdress_back", "back_hair_low", "back_hair", "body_inner", "jacket_torso", "arm_R", "arm_L", "collar_front", "ear_R", "ear_L", "face_base", "nose"]
     + [f"eye_{s}_{k}" for s in "RL" for k in EYE_INFO]
-    + ["mouth_cavity", "mouth_tongue", "mouth_lip_open", "mouth_closed", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs"]
+    + ["mouth_cavity", "mouth_tongue", "mouth_lip_open", "mouth_closed", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs", "glasses", "headdress_main"]
 )
 
 
