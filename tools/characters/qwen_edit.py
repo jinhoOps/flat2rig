@@ -21,11 +21,35 @@ VAE = "qwen_image_vae.safetensors"
 LORA = "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"
 
 
-def call(url, payload=None):
+def call(url, payload=None, timeout=30):
     data = None if payload is None else json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
+
+
+def wait(comfy, pid, limit):
+    """Poll until the prompt is in the history; fail loudly when the server dies, hangs or drops the job."""
+    t0, errors, missing = time.time(), 0, 0
+    while True:
+        try:
+            hist = call(f"{comfy}/history/{pid}", timeout=15)
+            if pid in hist:
+                return hist[pid]
+            queue = call(f"{comfy}/queue", timeout=15)
+            queued = any(item[1] == pid for key in ("queue_running", "queue_pending") for item in queue.get(key, []))
+            missing = 0 if queued else missing + 1
+            errors = 0
+        except (OSError, ValueError) as e:
+            errors += 1
+            print(f"server check failed ({errors}/4): {e}", flush=True)
+        if errors >= 4:
+            raise SystemExit("SERVER DEAD: ComfyUI stopped answering; see its log")
+        if missing >= 3:
+            raise SystemExit("JOB LOST: the server no longer knows the prompt (restarted?)")
+        if time.time() - t0 > limit:
+            raise SystemExit(f"TIMEOUT: no result after {limit}s")
+        time.sleep(3)
 
 
 def graph(images, prompt, w, h, seed, steps, cfg, lora, prefix):
@@ -54,7 +78,7 @@ def graph(images, prompt, w, h, seed, steps, cfg, lora, prefix):
     return g
 
 
-def run(job, base, comfy, comfy_dir):
+def run(job, base, comfy, comfy_dir, limit):
     out = base / job["out"]
     if out.exists():
         return
@@ -69,19 +93,16 @@ def run(job, base, comfy, comfy_dir):
     lora = job.get("lora", True)
     w, h = job["size"]
     steps, cfg = job.get("steps", 8 if lora else 30), job.get("cfg", 1.0 if lora else 4.0)
+    call(f"{comfy}/system_stats", timeout=15)
     t0 = time.time()
     pid = call(f"{comfy}/prompt", {"prompt": graph(names, prompt, w, h, job["seed"], steps, cfg, lora, tag), "client_id": tag})["prompt_id"]
-    while True:
-        hist = call(f"{comfy}/history/{pid}")
-        if pid in hist:
-            break
-        time.sleep(2)
+    result = wait(comfy, pid, limit)
     for name in names:
         (comfy_dir / "input" / name).unlink(missing_ok=True)
-    status = hist[pid].get("status", {})
+    status = result.get("status", {})
     if status.get("status_str") != "success":
         raise SystemExit(f"{job['out']}: {json.dumps(status)[:3000]}")
-    image = next(im for node in hist[pid]["outputs"].values() for im in node.get("images", []))
+    image = next(im for node in result["outputs"].values() for im in node.get("images", []))
     out.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(comfy_dir / "output" / image.get("subfolder", "") / image["filename"], out)
     meta = {**job, "prompt": prompt, "steps": steps, "cfg": cfg, "dit": DIT, "te": TE, "lora": LORA if lora else None,
@@ -95,10 +116,11 @@ def main():
     ap.add_argument("--jobs", required=True)
     ap.add_argument("--comfy", default="http://127.0.0.1:8188")
     ap.add_argument("--comfy-dir", required=True, help="ComfyUI --base-directory")
+    ap.add_argument("--timeout", type=int, default=600, help="seconds allowed per image")
     a = ap.parse_args()
     jobs = Path(a.jobs).resolve()
     for job in json.loads(jobs.read_text(encoding="utf-8")):
-        run(job, jobs.parent, a.comfy, Path(a.comfy_dir).resolve())
+        run(job, jobs.parent, a.comfy, Path(a.comfy_dir).resolve(), a.timeout)
 
 
 if __name__ == "__main__":
