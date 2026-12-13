@@ -211,6 +211,7 @@ export function useMenus(
           onSelect: () => setTheme((v) => (v === "dark" ? "light" : "dark")),
         },
         { label: "패널 도크", checked: dockOpen, onSelect: () => setDockOpen((v) => !v) },
+        { label: "라이브 엔진 (LangCore)…", onSelect: () => setModal("engine") },
       ],
     },
     {

@@ -24,6 +24,8 @@ pub struct PackFile {
 #[serde(rename_all = "camelCase")]
 pub struct PackSummary {
     pub id: String,
+    /// Display name from `pack.json` (Korean first), if it has one.
+    pub name: Option<String>,
     pub has_manifest: bool,
     pub has_rig: bool,
     pub part_count: usize,
@@ -168,6 +170,75 @@ fn remove_staging(dir: &Path, staging: &Path) {
     let _ = std::fs::remove_dir(dir.join(".flat2rig-tmp"));
 }
 
+fn display_name(manifest: &Path) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(manifest).ok()?).ok()?;
+    ["ko", "en", "zh-CN"]
+        .iter()
+        .find_map(|lang| value["i18n"][lang]["name"].as_str())
+        .map(|name| name.chars().take(60).collect())
+}
+
+/// Reads one pack out of a folder in the engine layout. Only the allowed pack paths are read, and
+/// links are skipped.
+fn read_pack(folder: &Path, id: &str) -> Result<Vec<PackFile>, String> {
+    let mut paths = vec![
+        format!("src/characters/{id}/pack.json"),
+        format!("public/characters/{id}/rig.json"),
+        format!("public/characters/{id}/avatar.png"),
+    ];
+    let parts = format!("public/characters/{id}/parts");
+    if let Ok(entries) = std::fs::read_dir(folder.join(&parts)) {
+        for entry in entries.flatten() {
+            if let Ok(name) = entry.file_name().into_string() {
+                if valid_part_name(&name) {
+                    paths.push(format!("{parts}/{name}"));
+                }
+            }
+        }
+    }
+    let mut files = Vec::new();
+    let mut total = 0u64;
+    for path in paths {
+        let Ok(meta) = std::fs::symlink_metadata(folder.join(&path)) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        total += meta.len();
+        if meta.len() > MAX_FILE_BYTES as u64
+            || total > MAX_PACK_BYTES as u64
+            || files.len() >= MAX_FILES
+        {
+            return Err(format!("팩이 너무 큽니다: {id}"));
+        }
+        let bytes = std::fs::read(folder.join(&path))
+            .map_err(|e| format!("팩 파일을 읽을 수 없습니다({path}): {e}"))?;
+        files.push(PackFile {
+            base64: STANDARD.encode(bytes),
+            path,
+        });
+    }
+    Ok(files)
+}
+
+pub(super) fn read_pack_folder(folder: &Path) -> Result<Vec<(String, Vec<PackFile>)>, String> {
+    let ids: Vec<String> = list(folder)
+        .into_iter()
+        .filter(|p| p.has_manifest && p.has_rig)
+        .map(|p| p.id)
+        .collect();
+    if ids.is_empty() {
+        return Err(
+            "가져올 팩이 없습니다. src/characters/f2r-이름과 public/characters/f2r-이름이 함께 들어 있는 폴더를 고르세요."
+                .into(),
+        );
+    }
+    ids.into_iter()
+        .map(|id| read_pack(folder, &id).map(|files| (id, files)))
+        .collect()
+}
+
 pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
     let ids: BTreeSet<String> = ROOTS
         .iter()
@@ -181,8 +252,10 @@ pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
     ids.into_iter()
         .map(|id| {
             let public = dir.join(ROOTS[1]).join(&id);
+            let manifest = dir.join(ROOTS[0]).join(&id).join("pack.json");
             PackSummary {
-                has_manifest: dir.join(ROOTS[0]).join(&id).join("pack.json").is_file(),
+                name: display_name(&manifest),
+                has_manifest: manifest.is_file(),
                 has_rig: public.join("rig.json").is_file(),
                 part_count: std::fs::read_dir(public.join("parts"))
                     .map(|d| {
@@ -288,6 +361,20 @@ impl EngineHost {
             }
         }
         self.status(Some(&dir.to_string_lossy()))
+    }
+
+    /// Installs every `f2r-` pack found in `folder` and returns their ids.
+    pub fn import_packs(
+        &self,
+        folder: &str,
+        install_dir: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let folder = super::validate_dir(folder)?;
+        let packs = read_pack_folder(&folder)?;
+        for (id, files) in &packs {
+            self.install_pack(id, files, install_dir)?;
+        }
+        Ok(packs.into_iter().map(|(id, _)| id).collect())
     }
 
     pub fn list_packs(&self, install_dir: Option<&str>) -> Result<Vec<PackSummary>, String> {

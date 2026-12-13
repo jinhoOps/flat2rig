@@ -16,6 +16,8 @@ import ModalHost from "./app/modals/ModalHost";
 import PanelDock from "./app/panels/PanelDock";
 import WelcomeScreen from "./app/panels/WelcomeScreen";
 import { useWorkspace } from "./app/useWorkspace";
+import LiveStage from "./engine-live/LiveStage";
+import { useStage } from "./engine-live/useStage";
 
 export default function App() {
   const ws = useWorkspace();
@@ -114,6 +116,8 @@ export default function App() {
     message,
     error,
   } = ws;
+  const stageOn = useStage(project?.createdAt);
+  const liveStage = stageOn && (!project || tab === "play");
 
   return (
     <div
@@ -361,7 +365,9 @@ export default function App() {
                 }}
               />
             )}
-            {project ? (
+            {liveStage ? (
+              <LiveStage project={project} onSetup={() => setModal("engine")} />
+            ) : project ? (
               <Viewport
                 project={project}
                 selected={selected}
@@ -416,7 +422,7 @@ export default function App() {
               <DoneToast key={doneNotice.id} notice={doneNotice} onClose={() => setDoneNotice(null)} />
             )}
           </div>
-          {!focusMode && project && isRigStage && total > 0 && (
+          {!focusMode && !liveStage && project && isRigStage && total > 0 && (
             <TransportBar
               playing={playing}
               busy={!!busy}

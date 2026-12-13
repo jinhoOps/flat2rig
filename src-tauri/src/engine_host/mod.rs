@@ -4,6 +4,7 @@
 //! character packs into it and relays its agent HTTP API.
 
 mod install;
+mod link;
 mod pack;
 mod process;
 mod relay;
@@ -507,6 +508,24 @@ pub async fn engine_list_packs(
     install_dir: Option<String>,
 ) -> Result<Vec<PackSummary>, String> {
     blocking(app, move |_, host| host.list_packs(install_dir.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn engine_import_packs(
+    app: tauri::AppHandle,
+    folder: String,
+    install_dir: Option<String>,
+) -> Result<Vec<String>, String> {
+    blocking(app, move |_, host| {
+        host.import_packs(&folder, install_dir.as_deref())
+    })
+    .await
+}
+
+/// Opens one of a few fixed pages in the default browser.
+#[tauri::command]
+pub async fn engine_open_link(app: tauri::AppHandle, target: String) -> Result<(), String> {
+    blocking(app, move |_, host| host.open_link(&target)).await
 }
 
 #[tauri::command]

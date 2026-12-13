@@ -137,6 +137,7 @@ export default function PanelDock({ ws }: { ws: Workspace }) {
                     onPreviewDrag={previewDrag}
                     onCommitDrag={commitDrag}
                     onExportPng={exportCurrentFramePng}
+                    onEngineSetup={() => setModal("engine")}
                     trackingConfig={trackingConfig}
                     trackingNote={trackingNote}
                     onChangeTracking={updateTrackingConfig}

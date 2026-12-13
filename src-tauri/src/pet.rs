@@ -40,7 +40,7 @@ pub fn clamp_pet_size(width: Option<u32>, height: Option<u32>) -> (u32, u32) {
 }
 
 #[tauri::command]
-pub fn open_pet_window(
+pub async fn open_pet_window(
     app: AppHandle,
     state: State<'_, PetState>,
     width: Option<u32>,
@@ -64,6 +64,7 @@ pub fn open_pet_window(
         .transparent(true)
         .decorations(false)
         .always_on_top(true)
+        .shadow(false)
         .skip_taskbar(true)
         .resizable(true)
         .build()

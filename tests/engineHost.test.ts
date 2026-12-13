@@ -28,6 +28,8 @@ describe("engine host wrappers", () => {
     await engine.engineInstallPack("f2r-a", files);
     await engine.engineRemovePack("f2r-a", "C:/engine");
     await engine.engineListPacks();
+    await engine.engineImportPacks("C:/packs");
+    await engine.engineOpenLink("source");
     await engine.engineAgentStatus();
     await engine.engineAgentState(body);
     await engine.engineAgentPerform(body);
@@ -42,6 +44,8 @@ describe("engine host wrappers", () => {
       ["engine_install_pack", { packId: "f2r-a", files, installDir: null }],
       ["engine_remove_pack", { packId: "f2r-a", installDir: "C:/engine" }],
       ["engine_list_packs", { installDir: null }],
+      ["engine_import_packs", { folder: "C:/packs", installDir: null }],
+      ["engine_open_link", { target: "source" }],
       ["engine_agent_status", undefined],
       ["engine_agent_state", { body }],
       ["engine_agent_perform", { body }],

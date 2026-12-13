@@ -606,12 +606,38 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
         host.list_packs(None).unwrap(),
         [PackSummary {
             id: "f2r-a".into(),
+            name: None,
             has_manifest: true,
             has_rig: true,
             part_count: 1
         }]
     );
     assert!(host.remove_pack("upstream", None).is_err());
+
+    // Import from a folder in the engine layout; anything outside the pack paths is ignored.
+    let source = tmp.path().join("packs");
+    write(
+        &source,
+        "src/characters/f2r-b/pack.json",
+        r#"{"i18n":{"ko":{"name":"수땡"}}}"#,
+    );
+    write(&source, "public/characters/f2r-b/rig.json", "{}");
+    write(
+        &source,
+        "public/characters/f2r-b/notes.txt",
+        "not part of a pack",
+    );
+    let imported = host.import_packs(&source.to_string_lossy(), None).unwrap();
+    assert_eq!(imported, ["f2r-b"]);
+    assert!(!dir.join("public/characters/f2r-b/notes.txt").exists());
+    assert_eq!(
+        host.list_packs(None).unwrap()[1].name.as_deref(),
+        Some("수땡")
+    );
+    assert!(host
+        .import_packs(&dir.join("config").to_string_lossy(), None)
+        .is_err());
+    host.remove_pack("f2r-b", None).unwrap();
     host.remove_pack("f2r-a", None).unwrap();
     assert!(host.list_packs(None).unwrap().is_empty());
     assert!(dir.join("src/characters/upstream/pack.json").is_file());
@@ -750,4 +776,16 @@ fn real_engine() {
     let status = host.uninstall(None).unwrap();
     assert_eq!(status.state, EngineState::NotInstalled);
     eprintln!("uninstall {:.1}s", t.elapsed().as_secs_f64());
+}
+
+#[test]
+fn only_fixed_links_can_be_opened() {
+    let host = EngineHost::new(PathBuf::new());
+    assert_eq!(host.link("source").unwrap(), SOURCE_URL);
+    assert!(host
+        .link("nodejs")
+        .unwrap()
+        .starts_with("https://nodejs.org/"));
+    assert!(host.link("studio").is_err(), "nothing is running");
+    assert!(host.link("https://example.com").is_err());
 }

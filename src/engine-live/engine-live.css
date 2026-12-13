@@ -1,0 +1,356 @@
+/* Engine setup dialog, live stage and desktop pet. Uses the DESIGN.md tokens. */
+
+/* ---- Setup dialog ---- */
+.engine-view {
+  display: grid;
+  gap: 10px;
+}
+.engine-facts {
+  margin: 0;
+  padding: 10px 12px 10px 26px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.engine-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+.engine-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.engine-row > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+button.engine-link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent-text, #2456d6);
+  text-decoration: underline;
+}
+.engine-state {
+  margin: 0;
+  font-weight: 600;
+}
+.engine-state.is-ok {
+  color: var(--ok);
+}
+.engine-state.is-warn {
+  color: var(--warn);
+}
+.engine-path {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  opacity: 0.75;
+}
+.engine-notice {
+  margin: 0;
+  color: var(--ok);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.engine-error {
+  border: 1px solid var(--error);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  text-align: left;
+}
+.engine-error p {
+  margin: 0;
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+.engine-error pre {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.engine-installing {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.engine-installing .cat-progress {
+  width: 100%;
+}
+.engine-section {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line-subtle);
+  padding-top: 10px;
+}
+.engine-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.engine-packs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+.engine-packs li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.engine-packs li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.engine-confirm {
+  border: 1px solid var(--error);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.engine-confirm p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+button.engine-danger {
+  color: #fff;
+  background: var(--error);
+}
+
+/* ---- Play panel ---- */
+button.engine-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  font-weight: 600;
+  color: var(--accent-text, #2456d6);
+  border: 1px solid var(--accent-border, rgba(36, 86, 214, 0.26));
+  background: var(--accent-tint, rgba(36, 86, 214, 0.08));
+}
+.inspector select[aria-label="캐릭터 선택"] {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.inspector section > .engine-row {
+  margin-top: 8px;
+}
+.inspector section > button.full {
+  margin-top: 8px;
+}
+
+/* ---- Live stage ---- */
+.engine-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.engine-stage-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.engine-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 4px;
+  overflow: hidden;
+  /* The same light checkerboard as the artwork canvas. */
+  background: repeating-conic-gradient(#eceef2 0% 25%, #fff 0% 50%) 0 0 / 24px 24px;
+}
+.engine-frame iframe,
+.engine-pointer,
+.engine-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.engine-pointer.is-follow {
+  cursor: crosshair;
+}
+.engine-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+  background: rgba(246, 247, 250, 0.94);
+  color: #161920;
+  overflow: auto;
+}
+.engine-cover .cat-progress {
+  width: min(360px, 100%);
+}
+.engine-card {
+  width: min(460px, 100%);
+  display: grid;
+  gap: 10px;
+  margin: auto 0;
+}
+.engine-card .engine-row {
+  justify-content: flex-end;
+}
+.engine-issues {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  text-align: left;
+}
+.engine-issues li.is-error {
+  color: var(--error);
+}
+.engine-stale {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--warn-border);
+  background: #fff;
+  color: var(--warn);
+  font-size: 13px;
+}
+.engine-warnings {
+  font-size: 13px;
+  max-height: 120px;
+  overflow: auto;
+}
+.engine-license {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.engine-license button.engine-close {
+  margin-left: auto;
+}
+.engine-side {
+  width: 260px;
+  overflow: auto;
+  padding: 8px 12px;
+}
+
+/* ---- Desktop pet ---- */
+.engine-pet {
+  position: fixed;
+  inset: 0;
+  color: #161920;
+  user-select: none;
+}
+.engine-pet iframe,
+.engine-pet-drag {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.engine-pet:not(.is-locked) .engine-pet-drag {
+  cursor: grab;
+}
+.engine-pet-card {
+  position: absolute;
+  inset: auto 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.95);
+  text-align: center;
+}
+.engine-pet-card p {
+  margin: 0;
+}
+.engine-pet-bar {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  opacity: 0.25;
+  transition: opacity 0.15s;
+}
+.engine-pet:hover .engine-pet-bar,
+.engine-pet:not([data-phase="on"]) .engine-pet-bar {
+  opacity: 1;
+}
+.engine-pet-bar button,
+.engine-pet-menu button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #161920;
+}
+.engine-pet-bar button {
+  padding: 5px;
+  display: inline-flex;
+}
+.engine-pet-menu {
+  position: fixed;
+  top: 44px;
+  right: 8px;
+  max-width: calc(100vw - 16px);
+  display: grid;
+  padding: 4px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+.engine-pet-menu button {
+  text-align: left;
+  padding: 7px 12px;
+  font-size: 13px;
+}

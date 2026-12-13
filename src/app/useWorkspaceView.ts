@@ -81,6 +81,7 @@ export function useWorkspaceView() {
     | "help"
     | "spriteGuide"
     | "updates"
+    | "engine"
     | null
   >(null);
   const [guideZoom, setGuideZoom] = useState<"fit" | 100 | 150 | 200>("fit");

@@ -35,6 +35,7 @@ export interface EnginePackFile {
 
 export interface EnginePackSummary {
   id: string;
+  name: string | null;
   hasManifest: boolean;
   hasRig: boolean;
   partCount: number;
@@ -98,6 +99,16 @@ export function engineRemovePack(packId: string, installDir?: string): Promise<E
 
 export function engineListPacks(installDir?: string): Promise<EnginePackSummary[]> {
   return call("engine_list_packs", { installDir: installDir ?? null });
+}
+
+/** Installs every `f2r-` pack in a folder with the engine layout; returns their ids. */
+export function engineImportPacks(folder: string, installDir?: string): Promise<string[]> {
+  return call("engine_import_packs", { folder, installDir: installDir ?? null });
+}
+
+/** Fixed pages only: nodejs.org, the LangCore source, or the running studio. */
+export function engineOpenLink(target: "nodejs" | "source" | "studio"): Promise<void> {
+  return call("engine_open_link", { target });
 }
 
 export function engineAgentStatus(): Promise<EngineAgentReply> {

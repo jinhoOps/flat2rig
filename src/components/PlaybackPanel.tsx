@@ -1,19 +1,16 @@
 import { useState } from "react";
+import LivePanel from "../engine-live/LivePanel";
+import { useLivePhase } from "../engine-live/useStage";
 import { Download } from "lucide-react";
 import type { Project } from "../types";
 import { selectExpressionPreset, updatePlayback } from "../rig/state";
 import { DEFAULT_TRACKING_CONFIG, type TrackingConfig, type TrackingMode } from "../studio/faceTracker";
 import {
-  closePetWindow,
   desktop,
   getBridgeStatus,
-  getPetWindowState,
-  openPetWindow,
-  setPetPassthrough,
   startLocalBridge,
   stopLocalBridge,
   type BridgeStatus,
-  type PetWindowState,
 } from "../native";
 
 interface Props {
@@ -24,6 +21,7 @@ interface Props {
   onPreviewDrag: (next: Project) => void;
   onCommitDrag: () => void;
   onExportPng: () => void;
+  onEngineSetup?: () => void;
   trackingConfig?: TrackingConfig;
   trackingNote?: string | null;
   onChangeTracking?: (patch: Partial<TrackingConfig>) => void;
@@ -44,43 +42,20 @@ export default function PlaybackPanel({
   onPreviewDrag,
   onCommitDrag,
   onExportPng,
+  onEngineSetup = () => {},
   trackingConfig,
   trackingNote,
   onChangeTracking,
 }: Props) {
   const pb = project.playback;
   const track = trackingConfig ?? DEFAULT_TRACKING_CONFIG;
-  const [petState, setPetState] = useState<PetWindowState | null>(null);
+  const livePhase = useLivePhase();
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus | null>(null);
   const [bridgeBusy, setBridgeBusy] = useState(false);
 
   const refreshNativeStatus = async () => {
     if (!desktop) return;
-    const [pet, br] = await Promise.all([getPetWindowState(), getBridgeStatus()]);
-    setPetState(pet);
-    setBridgeStatus(br);
-  };
-
-  const togglePet = async () => {
-    if (!desktop || bridgeBusy) return;
-    setBridgeBusy(true);
-    try {
-      const next = petState?.open ? await closePetWindow() : await openPetWindow();
-      setPetState(next);
-    } finally {
-      setBridgeBusy(false);
-    }
-  };
-
-  const togglePassthrough = async () => {
-    if (!desktop || bridgeBusy) return;
-    setBridgeBusy(true);
-    try {
-      const next = await setPetPassthrough(!(petState?.passthrough ?? false));
-      setPetState(next);
-    } finally {
-      setBridgeBusy(false);
-    }
+    setBridgeStatus(await getBridgeStatus());
   };
 
   const toggleBridge = async () => {
@@ -94,8 +69,13 @@ export default function PlaybackPanel({
     }
   };
 
+  const livePanel = <LivePanel project={project} busy={busy} onSetup={onEngineSetup} />;
+  // The settings below drive the simple preview, not the live engine.
+  if (livePhase === "live") return livePanel;
+
   return (
     <>
+      {livePanel}
       <section>
         <div className="section-title">
           <span>01</span>
@@ -401,21 +381,9 @@ export default function PlaybackPanel({
             }
           }}
         >
-          <summary>데스크톱 펫 · OBS / Agent 로컬 브리지</summary>
+          <summary>간단 미리보기의 OBS / Agent 브리지</summary>
           {desktop ? (
             <div style={{ display: "grid", gap: 8 }}>
-              <div className="two-buttons compact">
-                <button type="button" disabled={busy || bridgeBusy} onClick={() => void togglePet()}>
-                  {petState?.open ? "펫 창 닫기" : "데스크톱 펫 열기"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || bridgeBusy || !petState?.open}
-                  onClick={() => void togglePassthrough()}
-                >
-                  {petState?.passthrough ? "클릭 통과 해제" : "클릭 통과 켜기"}
-                </button>
-              </div>
               <button
                 type="button"
                 className="full"
@@ -432,7 +400,7 @@ export default function PlaybackPanel({
             </div>
           ) : (
             <p className="muted tiny">
-              투명 데스크톱 펫 창과 상시 로컬 HTTP/UDP 브리지는 Tauri 데스크톱 앱에서 실행됩니다.
+              로컬 HTTP/UDP 브리지는 데스크톱 앱에서 실행됩니다.
             </p>
           )}
         </details>

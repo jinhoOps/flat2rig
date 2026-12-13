@@ -1,0 +1,217 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { EngineStatus } from "../src/engineHost";
+import type { Project } from "../src/types";
+import {
+  controlParams,
+  explainError,
+  latestOnly,
+  nodeProblem,
+  packSources,
+  sameSources,
+  setupView,
+  stagePointer,
+  statusExpressions,
+  talkClip,
+} from "../src/engine-live/logic";
+import * as store from "../src/engine-live/store";
+
+const host = vi.hoisted(() => ({
+  engineStatus: vi.fn(),
+  engineInstall: vi.fn(),
+  engineCancel: vi.fn(async () => {}),
+  engineStart: vi.fn(),
+  engineStop: vi.fn(),
+  engineUninstall: vi.fn(),
+  engineInstallPack: vi.fn(),
+  engineListPacks: vi.fn(async (): Promise<unknown[]> => []),
+  engineImportPacks: vi.fn(),
+  engineAgentStatus: vi.fn(),
+  engineAgentState: vi.fn(async () => ({})),
+  engineAgentPerform: vi.fn(async () => ({})),
+}));
+vi.mock("../src/engineHost", () => host);
+vi.mock("../src/native", () => ({
+  base64: () => "AA==",
+  listenTaskProgress: () => () => {},
+}));
+const pack = vi.hoisted(() => ({ buildEnginePack: vi.fn() }));
+vi.mock("../src/engine-pack", () => pack);
+
+const tool = { found: true, version: "24.0.0", supported: true };
+const status = (patch: Partial<EngineStatus> = {}): EngineStatus => ({
+  state: "installed",
+  installDir: "C:/engine",
+  installedCommit: null,
+  pinnedCommit: "x",
+  managed: true,
+  node: tool,
+  npm: tool,
+  port: null,
+  baseUrl: null,
+  license: { code: "AGPL-3.0", characters: "", sourceUrl: "" },
+  ...patch,
+});
+const running = status({ state: "running", port: 17431, baseUrl: "http://127.0.0.1:17431" });
+const clients = (...ids: string[]) => ({
+  clients: ids.map((clientId) => ({ clientId, expressions: ["default", "happy"] })),
+});
+const project = { name: "p", parts: [], landmarks: {}, width: 1, height: 1 } as unknown as Project;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  store.resetEngineStore();
+});
+
+describe("setup screen state", () => {
+  it("maps the engine status to one screen", () => {
+    expect(setupView(null, false)).toBe("checking");
+    expect(setupView(null, true)).toBe("installing");
+    expect(setupView(status({ state: "not_installed" }), false)).toBe("install");
+    expect(setupView(status(), false)).toBe("ready");
+    expect(setupView(running, false)).toBe("running");
+    expect(setupView(status({ state: "incomplete" }), false)).toBe("broken");
+    expect(setupView(status({ state: "incomplete", managed: false }), false)).toBe("external-broken");
+    const old = { found: true, version: "20.1.0", supported: false };
+    expect(setupView(status({ state: "not_installed", node: old }), false)).toBe("node");
+    expect(nodeProblem(status({ node: old }))).toContain("20.1.0");
+    expect(nodeProblem(status({ node: { found: false, version: null, supported: false } }))).toContain(
+      "Node.js가 없습니다",
+    );
+  });
+
+  it("shows the short reason first and keeps the log for details", () => {
+    expect(explainError("npm ci가 실패했습니다.\nline 1\nline 2")).toEqual({
+      summary: "npm ci가 실패했습니다.",
+      detail: "line 1\nline 2",
+    });
+    const long = explainError(`엔진에 요청할 수 없습니다: ${"x".repeat(200)}`);
+    expect(long.summary).toBe("엔진에 요청할 수 없습니다");
+    expect(long.detail).toHaveLength(200);
+    expect(explainError(new Error("x".repeat(300))).summary.length).toBeLessThanOrEqual(140);
+  });
+});
+
+describe("controls", () => {
+  it("holds only what the user is driving", () => {
+    expect(controlParams("auto", { headX: 10 }, { x: 1, y: 1 })).toBeNull();
+    expect(controlParams("manual", {}, null)).toBeNull();
+    expect(controlParams("manual", { headX: 10, eyes: 0 }, null)).toEqual({
+      ParamAngleX: 10,
+      ParamEyeLOpen: 0,
+      ParamEyeROpen: 0,
+    });
+    expect(controlParams("mouse", {}, null)).toBeNull();
+    expect(controlParams("mouse", {}, { x: 1, y: -2 })).toMatchObject({
+      ParamAngleX: 30,
+      ParamAngleY: 30,
+      ParamEyeBallX: 1,
+      ParamEyeBallY: 1,
+    });
+    expect(stagePointer(150, 50, { left: 100, top: 0, width: 100, height: 100 })).toEqual({
+      x: 0,
+      y: 0,
+    });
+    expect(talkClip().keyframes.at(-1)?.params.ParamMouthOpenY).toBe(0);
+    expect(statusExpressions(clients("a", "b"))).toEqual(["default", "happy"]);
+  });
+
+  it("sends only the newest value while a request is in flight", async () => {
+    const sent: number[] = [];
+    let release = () => {};
+    const send = latestOnly(async (v: number) => {
+      sent.push(v);
+      await new Promise<void>((resolve) => (release = resolve));
+    }, 0);
+    send(1);
+    send(2);
+    send(3);
+    release();
+    await vi.waitFor(() => expect(sent).toEqual([1, 3]));
+    release();
+  });
+
+  it("knows when a project no longer matches its pack", () => {
+    const before = packSources(project);
+    expect(sameSources(before, packSources({ ...project, activeExpressionId: "b" }))).toBe(true);
+    expect(sameSources(before, packSources({ ...project, parts: [] }))).toBe(false);
+  });
+});
+
+describe("live pipeline", () => {
+  const built = { packId: "f2r-p", files: [{ path: "a", bytes: new Uint8Array() }], issues: [] };
+
+  it("sends the user to setup when the engine is not installed", async () => {
+    host.engineStatus.mockResolvedValue(status({ state: "not_installed" }));
+    expect(await store.goLive(project)).toBe("setup");
+    expect(pack.buildEnginePack).not.toHaveBeenCalled();
+    expect(store.getEngineState().live.phase).toBe("off");
+  });
+
+  it("stops at errors in the pack and keeps warnings", async () => {
+    host.engineStatus.mockResolvedValue(status());
+    pack.buildEnginePack.mockResolvedValue({
+      packId: "f2r-p",
+      files: [],
+      issues: [{ severity: "error", code: "no_face", message: "얼굴 파츠가 없습니다." }],
+    });
+    expect(await store.goLive(project)).toBe("failed");
+    expect(store.getEngineState().live).toMatchObject({ phase: "failed", step: "build" });
+    expect(store.getEngineState().live.issues).toHaveLength(1);
+    expect(host.engineInstallPack).not.toHaveBeenCalled();
+  });
+
+  it("installs the pack, opens the stage, selects the character and notices a dead engine", async () => {
+    host.engineStatus.mockResolvedValue(status());
+    host.engineStart.mockResolvedValue(running);
+    host.engineAgentStatus.mockRejectedValueOnce("엔진이 실행 중이 아닙니다.");
+    pack.buildEnginePack.mockResolvedValue(built);
+
+    expect(await store.goLive(project)).toBe("live");
+    expect(host.engineInstallPack).toHaveBeenCalledWith(
+      "f2r-p",
+      [{ path: "a", base64: "AA==" }],
+      undefined,
+    );
+    expect(store.getEngineState().live).toMatchObject({
+      phase: "working",
+      step: "stage",
+      stageKey: 1,
+      baseUrl: running.baseUrl,
+    });
+
+    host.engineAgentStatus.mockResolvedValueOnce(clients()).mockResolvedValue(clients("studio-1"));
+    await store.connectStage({ pollMs: 1 });
+    expect(host.engineAgentState).toHaveBeenNthCalledWith(1, { characterId: "f2r-p" });
+    expect(host.engineAgentState).toHaveBeenNthCalledWith(2, { expression: "default", params: null });
+    expect(store.getEngineState()).toMatchObject({
+      character: "f2r-p",
+      expressions: ["default", "happy"],
+      live: { phase: "live" },
+    });
+
+    host.engineAgentStatus.mockRejectedValue("엔진이 실행 중이 아닙니다.");
+    await store.checkAlive();
+    expect(store.getEngineState().live.phase).toBe("failed");
+    expect(store.getEngineState().live.error?.summary).toBe("엔진이 꺼졌습니다.");
+  });
+
+  it("gives up on a stage that never connects", async () => {
+    host.engineStatus.mockResolvedValue(running);
+    host.engineStart.mockResolvedValue(running);
+    host.engineAgentStatus.mockResolvedValue(clients());
+    await store.showCharacter("f2r-a");
+    await store.connectStage({ pollMs: 1, timeoutMs: 5 });
+    expect(store.getEngineState().live.phase).toBe("failed");
+  });
+
+  it("reports a cancelled install as a notice, not an error", async () => {
+    host.engineStatus.mockResolvedValue(status({ state: "not_installed" }));
+    host.engineInstall.mockRejectedValue("엔진 설치를 취소했습니다.");
+    await store.installEngine();
+    expect(store.getEngineState()).toMatchObject({
+      install: null,
+      error: null,
+      notice: "설치를 취소했습니다.",
+    });
+  });
+});

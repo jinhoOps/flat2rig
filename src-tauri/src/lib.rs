@@ -1058,7 +1058,9 @@ pub fn run() {
             engine_host::engine_agent_status,
             engine_host::engine_agent_state,
             engine_host::engine_agent_perform,
-            engine_host::engine_agent_interrupt
+            engine_host::engine_agent_interrupt,
+            engine_host::engine_import_packs,
+            engine_host::engine_open_link
         ])
         .run(tauri::generate_context!())
         .expect("failed to run flat2rig");

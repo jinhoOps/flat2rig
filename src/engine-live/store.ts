@@ -1,0 +1,483 @@
+/**
+ * One shared state for the engine screens (setup dialog, live stage, play panel, pet window).
+ * `engine_status` runs `node` and `npm`, so it is asked on demand only; a dead engine is noticed
+ * with the cheap agent relay instead.
+ */
+import { useSyncExternalStore } from "react";
+import * as host from "../engineHost";
+import { base64, listenTaskProgress } from "../native";
+import type { Project } from "../types";
+import type { EnginePackIssue } from "../engine-pack";
+import {
+  controlParams,
+  explainError,
+  isCancelled,
+  latestOnly,
+  packSources,
+  statusClientIds,
+  statusExpressions,
+  talkClip,
+  type EngineError,
+  type LiveStep,
+  type MotionMode,
+  type Pointer,
+  type SliderId,
+  type SliderValues,
+} from "./logic";
+
+export const DIR_KEY = "flat2rig.engineDir";
+export const CHARACTER_KEY = "flat2rig.engineCharacter";
+/** Bumped after the engine restarts, so the other window reloads its stage. */
+export const EPOCH_KEY = "flat2rig.engineEpoch";
+
+const read = (key: string) => {
+  try {
+    return window.localStorage.getItem(key) || undefined;
+  } catch {
+    return undefined;
+  }
+};
+const write = (key: string, value: string | undefined) => {
+  try {
+    if (value === undefined) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    /* per-viewer convenience only */
+  }
+};
+
+export interface InstallJob {
+  job: number;
+  step: string;
+  done: number;
+  total: number;
+  cancelling: boolean;
+}
+
+export interface LiveState {
+  phase: "off" | "working" | "live" | "failed";
+  step: LiveStep;
+  error: EngineError | null;
+  issues: EnginePackIssue[];
+  baseUrl: string | null;
+  /** Remounts the stage iframe. */
+  stageKey: number;
+  /** What the current project's pack was built from; null when showing a stored character. */
+  builtFrom: unknown[] | null;
+}
+
+export interface EngineState {
+  status: host.EngineStatus | null;
+  busy: "status" | "install" | "stop" | "uninstall" | "import" | null;
+  install: InstallJob | null;
+  error: EngineError | null;
+  notice: string | null;
+  packs: host.EnginePackSummary[];
+  character: string | undefined;
+  live: LiveState;
+  expressions: string[];
+  expression: string;
+  mode: MotionMode;
+  sliders: SliderValues;
+}
+
+const LIVE_OFF: LiveState = {
+  phase: "off",
+  step: "check",
+  error: null,
+  issues: [],
+  baseUrl: null,
+  stageKey: 0,
+  builtFrom: null,
+};
+
+const initial = (): EngineState => ({
+  status: null,
+  busy: null,
+  install: null,
+  error: null,
+  notice: null,
+  packs: [],
+  character: read(CHARACTER_KEY),
+  live: LIVE_OFF,
+  expressions: [],
+  expression: "default",
+  mode: "auto",
+  sliders: {},
+});
+
+let state = initial();
+const listeners = new Set<() => void>();
+const set = (patch: Partial<EngineState>) => {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
+};
+const setLive = (patch: Partial<LiveState>) => set({ live: { ...state.live, ...patch } });
+
+export const getEngineState = () => state;
+export function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+export const useEngine = () => useSyncExternalStore(subscribe, getEngineState, getEngineState);
+/** Tests only. */
+export function resetEngineStore() {
+  run++;
+  state = initial();
+}
+
+export const engineDir = () => read(DIR_KEY);
+const bumpEpoch = () => write(EPOCH_KEY, String(Date.now()));
+
+export async function refreshStatus(): Promise<host.EngineStatus | null> {
+  try {
+    const status = await host.engineStatus(engineDir());
+    set({ status });
+    if (status.state === "installed" || status.state === "running") await refreshPacks();
+    else set({ packs: [] });
+    return status;
+  } catch (error) {
+    set({ error: explainError(error) });
+    return null;
+  }
+}
+
+async function refreshPacks() {
+  try {
+    set({ packs: await host.engineListPacks(engineDir()) });
+  } catch {
+    set({ packs: [] });
+  }
+}
+
+export async function installEngine() {
+  if (state.install) return;
+  const job = Date.now();
+  set({ install: { job, step: "준비 중", done: 0, total: 6, cancelling: false }, error: null, notice: null });
+  const unlisten = listenTaskProgress((ev) => {
+    if (ev.job === job && state.install)
+      set({ install: { ...state.install, step: ev.step, done: ev.done, total: ev.total } });
+  });
+  try {
+    const status = await host.engineInstall({ acceptedLicense: true, jobId: job, installDir: engineDir() });
+    set({ status, notice: "설치를 마쳤습니다." });
+    await refreshPacks();
+  } catch (error) {
+    if (isCancelled(error)) set({ notice: "설치를 취소했습니다." });
+    else set({ error: explainError(error) });
+    set({ install: null });
+    await refreshStatus();
+  } finally {
+    unlisten();
+    set({ install: null });
+  }
+}
+
+export function cancelInstall() {
+  if (!state.install) return;
+  set({ install: { ...state.install, cancelling: true } });
+  void host.engineCancel(state.install.job);
+}
+
+/** Points the app at a folder the user installed themselves (`undefined` = the default one). */
+export async function chooseEngineDir(dir: string | undefined) {
+  if (dir === undefined) {
+    write(DIR_KEY, undefined);
+    set({ error: null, notice: null, status: null });
+    await refreshStatus();
+    return;
+  }
+  set({ busy: "status", error: null, notice: null });
+  try {
+    const status = await host.engineStatus(dir);
+    if (status.state === "not_installed") {
+      set({ error: { summary: "이 폴더에는 LangCore 엔진이 없습니다.", detail: dir } });
+    } else {
+      write(DIR_KEY, status.installDir);
+      set({ status, notice: "이 폴더의 엔진을 사용합니다." });
+      await refreshPacks();
+    }
+  } catch (error) {
+    set({ error: explainError(error) });
+  } finally {
+    set({ busy: null });
+  }
+}
+
+export async function stopEngine() {
+  set({ busy: "stop", error: null });
+  run++;
+  setLive({ ...LIVE_OFF });
+  try {
+    set({ status: await host.engineStop() });
+    bumpEpoch();
+  } catch (error) {
+    set({ error: explainError(error) });
+  } finally {
+    set({ busy: null });
+  }
+}
+
+export async function uninstallEngine() {
+  const dir = state.status?.installDir;
+  set({ busy: "uninstall", error: null, notice: null });
+  run++;
+  setLive({ ...LIVE_OFF });
+  try {
+    const status = await host.engineUninstall(dir);
+    write(DIR_KEY, undefined);
+    write(CHARACTER_KEY, undefined);
+    set({ status, packs: [], character: undefined, notice: "엔진을 삭제했습니다." });
+    bumpEpoch();
+  } catch (error) {
+    set({ error: explainError(error) });
+    await refreshStatus();
+  } finally {
+    set({ busy: null });
+  }
+}
+
+export async function importPackFolder(folder: string) {
+  set({ busy: "import", error: null, notice: null });
+  try {
+    const ids = await host.engineImportPacks(folder, engineDir());
+    await refreshStatus();
+    set({ notice: `캐릭터를 가져왔습니다: ${ids.join(", ")}` });
+    bumpEpoch();
+    if (state.live.phase !== "off") await showCharacter(ids[0]);
+    else selectCharacter(ids[0]);
+  } catch (error) {
+    set({ error: explainError(error) });
+  } finally {
+    set({ busy: null });
+  }
+}
+
+export function selectCharacter(id: string) {
+  write(CHARACTER_KEY, id);
+  set({ character: id });
+}
+
+// ---- Live stage ----
+
+/** Invalidates an older pipeline when a newer one starts or the stage closes. */
+let run = 0;
+/** Clients that were connected before the current stage iframe was mounted. */
+let oldClients: string[] = [];
+let connecting = 0;
+
+export function closeStage() {
+  run++;
+  set({ live: { ...LIVE_OFF, stageKey: state.live.stageKey }, sliders: {}, mode: "auto" });
+}
+
+async function connectedClients(): Promise<string[]> {
+  try {
+    return statusClientIds(await host.engineAgentStatus());
+  } catch {
+    return [];
+  }
+}
+
+async function openStage(mine: number) {
+  const status = await host.engineStart(engineDir());
+  if (mine !== run) return;
+  set({ status });
+  oldClients = await connectedClients();
+  bumpEpoch();
+  setLive({ step: "stage", baseUrl: status.baseUrl, stageKey: state.live.stageKey + 1 });
+  await refreshPacks();
+}
+
+/**
+ * Called once the stage iframe is mounted: waits for the engine page to connect, then selects the
+ * character. The first load pre-bundles dependencies and can take well over 30 s.
+ */
+export async function connectStage(options: { timeoutMs?: number; pollMs?: number } = {}) {
+  const mine = run;
+  // A remounted stage starts a new wait; the older one steps aside.
+  const attempt = ++connecting;
+  const { timeoutMs = 180_000, pollMs = 1000 } = options;
+  const deadline = Date.now() + timeoutMs;
+  while (mine === run && attempt === connecting) {
+    let reply: Record<string, unknown>;
+    try {
+      reply = await host.engineAgentStatus();
+    } catch (error) {
+      if (mine === run) fail(error);
+      return;
+    }
+    if (statusClientIds(reply).some((id) => !oldClients.includes(id))) {
+      try {
+        if (state.character) await host.engineAgentState({ characterId: state.character });
+        await host.engineAgentState({ expression: "default", params: null });
+        // The character's expression list arrives a moment after the switch.
+        await new Promise((resolve) => setTimeout(resolve, pollMs));
+        const after = await host.engineAgentStatus();
+        if (mine !== run || attempt !== connecting) return;
+        set({ expressions: statusExpressions(after), expression: "default", sliders: {}, mode: "auto" });
+        setLive({ phase: "live", error: null });
+      } catch (error) {
+        if (mine === run) fail(error);
+      }
+      return;
+    }
+    if (Date.now() > deadline) {
+      fail("무대가 엔진에 연결되지 않았습니다. 다시 시도해 주세요.");
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
+function fail(error: unknown) {
+  setLive({ phase: "failed", error: explainError(error) });
+}
+
+/** Notices an engine that was stopped from outside. */
+export async function checkAlive() {
+  if (state.live.phase !== "live") return;
+  const mine = run;
+  try {
+    await host.engineAgentStatus();
+  } catch (error) {
+    if (mine !== run) return;
+    setLive({
+      phase: "failed",
+      baseUrl: null,
+      error: { summary: "엔진이 꺼졌습니다.", detail: explainError(error).summary },
+    });
+    void refreshStatus();
+  }
+}
+
+export type GoLiveResult = "live" | "setup" | "failed" | "stale";
+
+async function ensureReady(mine: number): Promise<GoLiveResult | null> {
+  const status = await host.engineStatus(engineDir());
+  if (mine !== run) return "stale";
+  set({ status });
+  const ready = status.state === "running" || (status.state === "installed" && status.node.supported);
+  if (!ready) {
+    closeStage();
+    return "setup";
+  }
+  return null;
+}
+
+/** Build a pack from the project, install it, start the engine and open the stage. */
+export async function goLive(project: Project): Promise<GoLiveResult> {
+  const mine = ++run;
+  const sources = packSources(project);
+  set({ error: null, notice: null });
+  setLive({ phase: "working", step: "check", error: null, issues: [], builtFrom: null });
+  try {
+    const stopped = await ensureReady(mine);
+    if (stopped) return stopped;
+    setLive({ step: "build" });
+    const { buildEnginePack } = await import("../engine-pack");
+    const pack = await buildEnginePack(project);
+    if (mine !== run) return "stale";
+    setLive({ issues: pack.issues });
+    if (!pack.files.length) {
+      setLive({
+        phase: "failed",
+        baseUrl: null,
+        error: { summary: "아직 팩을 만들 수 없습니다. 아래 항목을 먼저 고쳐 주세요.", detail: "" },
+      });
+      return "failed";
+    }
+    setLive({ step: "write", baseUrl: null });
+    await host.engineInstallPack(
+      pack.packId,
+      pack.files.map((f) => ({ path: f.path, base64: base64(f.bytes) })),
+      engineDir(),
+    );
+    if (mine !== run) return "stale";
+    selectCharacter(pack.packId);
+    setLive({ step: "start", builtFrom: sources });
+    await openStage(mine);
+    return mine === run ? "live" : "stale";
+  } catch (error) {
+    if (mine !== run) return "stale";
+    fail(error);
+    return "failed";
+  }
+}
+
+/** Shows a character that is already in the engine folder. */
+export async function showCharacter(id: string): Promise<GoLiveResult> {
+  selectCharacter(id);
+  if (state.live.phase === "live") {
+    try {
+      await host.engineAgentState({ characterId: id });
+      await host.engineAgentState({ expression: "default", params: null });
+      set({ expression: "default", sliders: {} });
+      setLive({ builtFrom: null, issues: [] });
+      return "live";
+    } catch (error) {
+      fail(error);
+      return "failed";
+    }
+  }
+  const mine = ++run;
+  setLive({ phase: "working", step: "check", error: null, issues: [], builtFrom: null });
+  try {
+    const stopped = await ensureReady(mine);
+    if (stopped) return stopped;
+    setLive({ step: "start" });
+    await openStage(mine);
+    return mine === run ? "live" : "stale";
+  } catch (error) {
+    if (mine !== run) return "stale";
+    fail(error);
+    return "failed";
+  }
+}
+
+// ---- Controls ----
+
+const sendParams = latestOnly((params: Record<string, number> | null) =>
+  host.engineAgentState({ params }),
+);
+let lastSent = "null";
+
+function hold(params: Record<string, number> | null) {
+  const next = JSON.stringify(params);
+  if (next === lastSent) return;
+  lastSent = next;
+  sendParams(params);
+}
+
+export function setMode(mode: MotionMode) {
+  set({ mode, sliders: {} });
+  lastSent = "";
+  hold(controlParams(mode, {}, null));
+}
+
+export function setSlider(id: SliderId, value: number) {
+  const sliders = { ...state.sliders, [id]: value };
+  set({ sliders, mode: "manual" });
+  hold(controlParams("manual", sliders, null));
+}
+
+export function pointerMoved(pointer: Pointer) {
+  if (state.mode === "mouse" && state.live.phase === "live") hold(controlParams("mouse", {}, pointer));
+}
+
+export async function setExpression(expression: string) {
+  set({ expression });
+  try {
+    await host.engineAgentState({ expression });
+  } catch (error) {
+    fail(error);
+  }
+}
+
+export async function talk() {
+  try {
+    await host.engineAgentPerform(talkClip());
+  } catch (error) {
+    fail(error);
+  }
+}

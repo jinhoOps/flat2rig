@@ -10,6 +10,7 @@ import ModelsModal from "./ModelsModal";
 import ReplaceWorkspaceModal from "./ReplaceWorkspaceModal";
 import ReanalysisModal from "./ReanalysisModal";
 import ExportModal from "./ExportModal";
+import EngineModal from "../../engine-live/EngineModal";
 import type { Workspace } from "../useWorkspace";
 
 /** The open dialog. */
@@ -22,6 +23,7 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
     pendingReanalysis,
     pendingDrop,
     pendingArtReimport,
+    changeTab,
   } = ws;
   return (
     <div
@@ -38,7 +40,9 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
         role="dialog"
         aria-modal="true"
         aria-label={
-          modal === "export"
+          modal === "engine"
+            ? "라이브 엔진"
+            : modal === "export"
             ? "내보내기"
             : modal === "help"
               ? "사용 가이드"
@@ -71,7 +75,14 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
         >
           <X size={19} />
         </button>
-        {modal === "export" ? (
+        {modal === "engine" ? (
+          <EngineModal
+            onShowStage={() => {
+              setModal(null);
+              if (project) changeTab("play");
+            }}
+          />
+        ) : modal === "export" ? (
           <ExportModal ws={ws} />
         ) : modal === "reanalysis" && pendingReanalysis && project ? (
           <ReanalysisModal ws={ws} />
