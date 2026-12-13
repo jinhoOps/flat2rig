@@ -35,7 +35,7 @@ flat2rig (MIT, 이 저장소)                     LangCore (AGPL-3.0, 사용자 
 
 ### 바로잡을 것
 
-`src/studio/`는 "Clean-Room"이라고 표기했지만 사실과 다르다. 적분식은 새로 쓴 것이지만, `physics.ts`의 진자 체인 이름과 튜닝 상수 상당수(옆머리·뒷머리·눈 젤리 등)가 업스트림 `src/engine/physics.ts`와 같다. 해당 코드는 `eeffce6`으로 이미 공개됐다. E4에서 제거하고 "Clean-Room" 문구를 지운다.
+`src/studio/`는 "Clean-Room"이라고 표기했지만 사실과 다르다. 적분식은 새로 쓴 것이지만, `physics.ts`의 진자 체인 이름과 튜닝 상수 상당수(옆머리·뒷머리·눈 젤리 등)가 업스트림 `src/engine/physics.ts`와 같다. 해당 코드는 `eeffce6`으로 이미 공개됐다. E4에서 제거했고 "Clean-Room" 문구도 지웠다(Git 기록에는 남아 있다).
 
 ## 3. 확인한 사실 (2026-12-13, 커밋 `51470564a6ac89043e51c69b62cb7f3486311e92`)
 
