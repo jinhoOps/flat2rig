@@ -1,6 +1,6 @@
 //! Node detection, process trees that die with us, and the engine dev server's lifecycle.
 
-use super::{inspect, lock, EngineHost, EngineState, FIRST_PORT, PORT_ATTEMPTS};
+use super::{inspect, lock, same_dir, EngineHost, EngineState, FIRST_PORT, PORT_ATTEMPTS};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
@@ -323,7 +323,7 @@ impl EngineHost {
     /// Caller holds `ops`. Idempotent for the folder that is already running.
     pub(super) fn start_locked(&self, dir: &Path, timeout: Duration) -> Result<(), String> {
         if let Some((running, _, ready)) = self.running_info() {
-            if running != dir {
+            if !same_dir(&running, dir) {
                 return Err(format!(
                     "다른 폴더의 엔진이 실행 중입니다. 먼저 종료해 주세요: {}",
                     running.display()

@@ -2,7 +2,7 @@
 //! `public/characters/<id>/{rig.json,avatar.png,parts/*.png}`. Packs written while the engine
 //! runs are not served reliably, so every change restarts it.
 
-use super::{has_engine_package, lock, EngineHost, EngineStatus, START_TIMEOUT};
+use super::{has_engine_package, lock, same_dir, EngineHost, EngineStatus, START_TIMEOUT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -232,7 +232,9 @@ impl EngineHost {
         dir: &Path,
         change: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        let was_running = self.running_info().is_some_and(|(d, _, _)| d == dir);
+        let was_running = self
+            .running_info()
+            .is_some_and(|(d, _, _)| same_dir(&d, dir));
         if was_running {
             self.stop_locked();
         }

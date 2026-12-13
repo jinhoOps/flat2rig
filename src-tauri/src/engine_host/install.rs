@@ -4,7 +4,7 @@
 use super::process::{npm_command, require_node, ProcessTree};
 use super::{
     check_removable, has_engine_package, inspect, lock, pack, read_marker, remove_managed_dir,
-    write_marker, EngineHost, EngineState, EngineStatus, Protected, ENGINE_PACKAGE_NAME,
+    same_dir, write_marker, EngineHost, EngineState, EngineStatus, Protected, ENGINE_PACKAGE_NAME,
     MARKER_FILE, PINNED_COMMIT,
 };
 use std::fs::File;
@@ -415,7 +415,10 @@ impl EngineHost {
         let _ops = lock(&self.ops);
         if marker.is_some() {
             // Reinstall: keep our packs, and keep the old copy until the new one is in place.
-            if self.running_info().is_some_and(|(d, _, _)| d == dir) {
+            if self
+                .running_info()
+                .is_some_and(|(d, _, _)| same_dir(&d, dir))
+            {
                 self.stop_locked();
             }
             pack::carry_over(dir, &staging)?;

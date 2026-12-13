@@ -583,6 +583,10 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
     let other = tmp.path().join("other");
     fake_engine(&other, FAKE_VITE);
     assert!(host.start(Some(&other.to_string_lossy())).is_err());
+    if cfg!(windows) {
+        let shouted = arg.to_uppercase();
+        assert_eq!(host.start(Some(&shouted)).unwrap().port, Some(port));
+    }
 
     let grandchild = std::fs::read_to_string(dir.join("grandchild.pid")).unwrap();
     assert!(alive(&grandchild));

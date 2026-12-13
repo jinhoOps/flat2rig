@@ -148,6 +148,15 @@ fn validate_dir(raw: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// The same folder, even when spelled differently (letter case, short names).
+fn same_dir(a: &Path, b: &Path) -> bool {
+    a == b
+        || matches!(
+            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
 /// Folders that deleting an engine must never reach.
 struct Protected {
     /// Refused when the target is one of these or contains one.
@@ -291,7 +300,7 @@ impl EngineHost {
         let marker = read_marker(&dir);
         let port = self
             .running_info()
-            .filter(|(d, _, ready)| *ready && *d == dir)
+            .filter(|(d, _, ready)| *ready && same_dir(d, &dir))
             .map(|(_, port, _)| port);
         let (node, npm) = process::tool_versions();
         Ok(EngineStatus {
@@ -375,7 +384,10 @@ impl EngineHost {
             let _ops = lock(&self.ops);
             if dir.exists() {
                 let real = check_removable(&dir, &Protected::system(&self.app_data))?;
-                if self.running_info().is_some_and(|(d, _, _)| d == dir) {
+                if self
+                    .running_info()
+                    .is_some_and(|(d, _, _)| same_dir(&d, &dir))
+                {
                     self.stop_locked();
                 }
                 remove_managed_dir(&real)?;
