@@ -1,0 +1,8 @@
+Decompose this image into 5 layers with the following specifications:
+
+Number of layers: 5
+Layer 1: Loose Hair. Only the long light blue hair locks and thin loose strands that lie on top of the shoulders, chest and sweater.
+Layer 2: Topwear. The white ribbed knit off-shoulder sweater alone, painted complete and continuous with its vertical ribs and folds, with no hair on it.
+Layer 3: Skin. Bare neck, collarbones and shoulders painted complete and smooth, with no hair on them.
+Layer 4: Back Hair. The light blue hair mass behind the shoulders and arms.
+Layer 5: Background. Blurred warm indoor room.

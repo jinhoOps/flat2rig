@@ -1,0 +1,256 @@
+"""Build a LangCore character pack and the layer PNGs for the PSD from the drawing and cached model layers.
+
+Run through build.mjs, which prepares the inputs. Output:
+  <out>/packs/<id>/{src,public}/characters/<id>/...   the pack
+  <out>/work/<id>/layers/*.png + psd.json             full-canvas layers for the PSD
+"""
+
+import argparse
+import importlib
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+from scipy import ndimage
+
+import lib
+from lib import smoothstep
+
+# engine id -> (group, mesh cols, mesh rows, PSD layer name)
+PART_INFO = {
+    "back_hair": ("hair", 16, 14, "뒷머리"),
+    "body_inner": ("body", 16, 36, "목"),
+    "jacket_torso": ("body", 14, 12, "옷"),
+    "face_base": ("head", 14, 14, "얼굴"),
+    "mouth_cavity": ("face", 8, 6, "입 속"),
+    "mouth_tongue": ("face", 6, 4, "혀"),
+    "mouth_lip_open": ("face", 8, 6, "아랫입술"),
+    "mouth_closed": ("face", 8, 4, "입"),
+    "hair_side_R": ("hair", 10, 14, "옆머리 R"),
+    "hair_side_L": ("hair", 10, 14, "옆머리 L"),
+    "hair_bangs": ("hair", 14, 12, "앞머리"),
+    "brow_R": ("face", 8, 2, "눈썹 R"),
+    "brow_L": ("face", 8, 2, "눈썹 L"),
+}
+EYE_INFO = {
+    "sclera": (8, 4, "흰자"),
+    "iris": (6, 6, "눈동자"),
+    "highlight_main": (4, 4, "눈동자 하이라이트"),
+    "crease": (6, 2, "쌍꺼풀"),
+    "lashes_lower": (6, 2, "아래 속눈썹"),
+    "lashes_upper": (8, 4, "속눈썹"),
+    "closed": (8, 4, "눈 감음"),
+}
+for side in "RL":
+    for k, (cols, rows, name) in EYE_INFO.items():
+        PART_INFO[f"eye_{side}_{k}"] = ("face", cols, rows, f"{name} {side}")
+
+ORDER = (
+    ["back_hair", "body_inner", "jacket_torso", "face_base"]
+    + [f"eye_{s}_{k}" for s in "RL" for k in EYE_INFO]
+    + ["mouth_cavity", "mouth_tongue", "mouth_lip_open", "mouth_closed", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs"]
+)
+
+
+def dome_remap(l, ext, pad, canvas_shape):
+    """Continue hair that is cut by the top border up to the crown outline by stretching its top band radially.
+
+    Every strand keeps running along its own direction from the head centre, so nothing is mirrored.
+    """
+    left, top = pad[0], pad[1]
+    cx, cy = ext["center"]
+    band = ext["band"]
+    H, W = canvas_shape
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    x, y = xx - left - cx, yy - top - cy
+    r = np.hypot(x, y)
+    ang = np.arctan2(x, -y)  # 0 = straight up
+    outline = np.array(lib.spline(ext["crown"]), float)
+    oa = np.arctan2(outline[:, 0] - cx, cy - outline[:, 1])
+    order = np.argsort(oa)
+    r_dome = np.interp(ang, oa[order], np.hypot(outline[:, 0] - cx, outline[:, 1] - cy)[order])
+    inside = (ang >= oa.min()) & (ang <= oa.max())
+    r_cut = cy / np.maximum(np.cos(ang), 1e-3)
+    r_in = r_cut - band
+    zone = inside & (r > r_in)
+    q = r_in + np.clip((r - r_in) / np.maximum(r_dome - r_in, 1), 0, 1) * (band - 1.0)
+    sx = cx + np.sin(ang) * q
+    sy = cy - np.cos(ang) * q
+    premul = l.copy()
+    premul[..., :3] *= premul[..., 3:]
+    s = np.stack([ndimage.map_coordinates(premul[..., c], [sy - 0.5, sx - 0.5], order=1, mode="nearest") for c in range(4)], -1)
+    s[..., :3] = np.divide(s[..., :3], s[..., 3:], out=np.zeros_like(s[..., :3]), where=s[..., 3:] > 1e-4)
+    s = s.clip(0, 1).astype(np.float32)
+    cover = np.clip(r_dome - r, 0, 1)
+    s[..., 3] *= cover
+    rim = np.clip(1 - (r_dome - r) / 2.5, 0, 1)[..., None]
+    s[..., :3] *= 1 - rim * np.array([0.30, 0.28, 0.10], np.float32)
+    return zone, s
+
+
+def extend_canvas(l, pad, ext, dome):
+    """Place a drawing-sized layer on the padded canvas; soften the borders the drawing cuts through."""
+    left, top, right, bottom = pad
+    h, w = l.shape[:2]
+    big = np.zeros((h + top + bottom, w + left + right, 4), np.float32)
+    big[top : top + h, left : left + w] = l
+    if dome:
+        zone, s = dome_remap(l, ext, pad, big.shape[:2])
+        big[zone] = s[zone]
+    yy, xx = np.mgrid[0 : big.shape[0], 0 : big.shape[1]].astype(np.float32)
+    x, y = xx - left, yy - top
+    fade = smoothstep(0, ext["sideFade"], x) * smoothstep(0, ext["sideFade"], w - 1 - x)
+    fade *= smoothstep(0, ext["bottomFade"], h - 1 - y + 6 * np.sin(x / 37.0))
+    big[..., 3] *= fade
+    return big
+
+
+def soft_edge_once(parts, fg):
+    """On the soft silhouette edge only the front-most layer draws, so stacked layers do not thicken it."""
+    edge = (fg > 0) & (fg < 0.98)
+    covered = np.zeros(fg.shape, bool)
+    for name in reversed([n for n in ORDER if n in parts]):
+        if name.endswith("_closed") or name in ("mouth_cavity", "mouth_tongue", "mouth_lip_open"):
+            continue
+        l = parts[name]
+        solid = l[..., 3] > 0.5 * np.maximum(fg, 1e-3)
+        l[..., 3] = np.where(edge & covered, 0, l[..., 3])
+        covered |= solid
+
+
+def write_pack(out_dir, cfg, parts, canvas, offset):
+    pid = cfg["id"]
+    pub = out_dir / "packs" / pid / "public" / "characters" / pid
+    src = out_dir / "packs" / pid / "src" / "characters" / pid
+    shutil.rmtree(out_dir / "packs" / pid, ignore_errors=True)
+    (pub / "parts").mkdir(parents=True)
+    src.mkdir(parents=True)
+    ox, oy = offset
+
+    def shift(p):
+        return [round(p[0] + ox, 1), round(p[1] + oy, 1)]
+
+    rig_parts = []
+    z = 0
+    for name in ORDER:
+        if name not in parts:
+            continue
+        l = parts[name]
+        ys, xs = np.nonzero(l[..., 3] > 1.5 / 255)
+        if not len(xs):
+            continue
+        x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, canvas[0])
+        y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, canvas[1])
+        lib.save(pub / "parts" / f"{name}.png", l[y0:y1, x0:x1])
+        group, cols, rows, _ = PART_INFO[name]
+        bounds = {"x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0)}
+        pivot = cfg["pivots"].get(name)
+        pivot = shift(pivot) if pivot else [bounds["x"] + bounds["w"] / 2, bounds["y"] + bounds["h"] / 2]
+        part = {"id": name, "name": name, "group": group, "zIndex": z, "pivot": pivot, "meshCols": cols, "meshRows": rows,
+                "src": f"./characters/{pid}/parts/{name}.png", "bounds": bounds, "visible": True, "opacity": 1}
+        if name.endswith("_iris") or name.endswith("highlight_main"):
+            part["clipBy"] = f"eye_{name.split('_')[1]}_sclera"
+        if name == "mouth_tongue":
+            part["clipBy"] = "mouth_cavity"
+        rig_parts.append(part)
+        z += 1
+
+    center = lambda e: shift(cfg["eyes"][e]["iris"]["c"])
+    rig = {"schema": 2, "modelName": cfg["name"], "version": "1.0.0", "canvasWidth": canvas[0], "canvasHeight": canvas[1],
+           "headPivot": shift(cfg["headPivot"]), "neckPivot": shift(cfg["neckPivot"]), "eyeLCenter": center("L"),
+           "eyeRCenter": center("R"), "mouthCenter": shift(cfg["mouth"]["center"]), "bust": False, "parts": rig_parts}
+    (pub / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    # Avatar: a square head crop.
+    face = parts["face_base"]
+    ys, xs = np.nonzero(face[..., 3] > 0.5)
+    cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
+    r = int(max(xs.max() - xs.min(), ys.max() - ys.min()) * 0.65)
+    flat = lib.composite([parts[n] for n in ORDER if n in parts and not n.startswith("mouth_c") and n not in
+                          ("mouth_tongue", "mouth_lip_open") and not n.endswith("_closed")] + [parts["mouth_closed"]], canvas[::-1])
+    a = flat[max(cy - r, 0) : cy + r, max(cx - r, 0) : cx + r]
+    lib.Image.fromarray((a * 255).astype(np.uint8), "RGBA").resize((256, 256), lib.Image.LANCZOS).save(pub / "avatar.png")
+
+    names = {"name": cfg["name"], "studioTitle": f"{cfg['name']} Studio", "tagline": "flat2rig", "featureHint": "flat2rig",
+             "keywords": "flat2rig"}
+    pack = {"schema": 1, "id": pid, "order": 900, "accent": cfg["accent"], "assetBase": f"./characters/{pid}", "rig": "rig.json",
+            "avatar": {"candidates": ["avatar.png"], "badgeStyle": "portrait"},
+            "render": {"bangsShadow": {"alpha": cfg.get("bangsShadow", 0.1), "offsetY": 7}, "lashBend": cfg.get("lashBend", False), "mouthLine": True},
+            "license": "All Rights Reserved",
+            "i18n": {"zh-CN": names, "en": names, "ko": {**names, "name": cfg.get("nameKo", cfg["name"])}}}
+    (src / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
+    return rig
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--drawing", required=True, help="the original drawing")
+    ap.add_argument("--matte", help="transparent cutout of the same drawing (when the drawing is opaque)")
+    ap.add_argument("--fused", required=True, help="directory of fused full-image layers (psd.mjs extract)")
+    ap.add_argument("--crop", action="append", default=[], help="name=RUN_DIR of a tighter Ming pass")
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    original = lib.load(args.drawing)
+    H, W = original.shape[:2]
+    size = (W, H)
+    if args.matte:
+        matte = lib.load(args.matte, size)
+        original[..., 3] = matte[..., 3]
+        original[..., :3] = np.where(matte[..., 3:] < 0.999, matte[..., :3], original[..., :3])
+    fg = original[..., 3]
+    shape = (H, W)
+    fused = lib.load_fused(args.fused, size)
+    crops = dict(c.split("=", 1) for c in args.crop)
+
+    builder = importlib.import_module("char_" + cfg["builder"]).build
+    parts = builder(cfg, original, fg, fused, crops, shape)
+
+    # Every part stays inside the drawing's own silhouette (hidden content included).
+    for name, l in parts.items():
+        if not name.startswith("mouth_") or name == "mouth_closed":
+            l[..., 3] = np.minimum(l[..., 3], lib.dilate(fg, 1))
+
+    soft_edge_once(parts, fg)
+
+    pad = cfg["pad"]
+    canvas = (W + pad[0] + pad[2], H + pad[1] + pad[3])
+    full = {}
+    hair_layers = ("back_hair", "hair_side_R", "hair_side_L", "hair_bangs")
+    for name, l in parts.items():
+        full[name] = extend_canvas(l, pad, cfg["extend"], dome=name in hair_layers and "crown" in cfg["extend"])
+
+    out = Path(args.out)
+    cfg.setdefault("pivots", {})
+    rig = write_pack(out, cfg, full, canvas, (pad[0], pad[1]))
+
+    layers_dir = out / "work" / cfg["id"] / "layers"
+    shutil.rmtree(layers_dir, ignore_errors=True)
+    listing = []
+    for part in rig["parts"]:
+        name = part["id"]
+        lib.save(layers_dir / f"{name}.png", full[name])
+        hidden = name.endswith("_closed") and not name.startswith("mouth") or name in ("mouth_cavity", "mouth_tongue", "mouth_lip_open")
+        listing.append({"name": PART_INFO[name][3], "png": f"layers/{name}.png", "hidden": hidden})
+    (out / "work" / cfg["id"] / "psd.json").write_text(
+        json.dumps({"width": canvas[0], "height": canvas[1], "layers": listing}, ensure_ascii=False), encoding="utf-8")
+
+    # Rest check: the visible layers must reproduce the drawing.
+    rest = lib.composite([full[p["id"]] for p, l in zip(rig["parts"], listing) if not l["hidden"]], canvas[::-1])
+    m = cfg["extend"]
+    box = (slice(0, H - m["bottomFade"] - 8), slice(m["sideFade"], W - m["sideFade"]))
+    crop = rest[pad[1] : pad[1] + H, pad[0] : pad[0] + W][box]
+    ref = original[box]
+    diff = np.abs(crop[..., :3] * crop[..., 3:] - ref[..., :3] * ref[..., 3:]).max(-1)
+    lib.save(out / "work" / cfg["id"] / "rest.png", rest)
+    err = lib.layer(np.dstack([np.clip(diff * 6, 0, 1)] * 3), np.ones_like(diff))
+    lib.save(out / "work" / cfg["id"] / "rest_diff.png", err)
+    print(f"{cfg['id']}: {len(rig['parts'])} parts, canvas {canvas}, rest diff mean {diff.mean() * 255:.2f}, "
+          f">24/255: {(diff > 24 / 255).sum()} px")
+
+
+if __name__ == "__main__":
+    main()
