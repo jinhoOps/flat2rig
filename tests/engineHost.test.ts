@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as engine from "../src/engineHost";
+
+const tauri = vi.hoisted(() => ({
+  desktop: true,
+  invoke: vi.fn(async (_command: string, _args?: unknown) => ({})),
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: tauri.invoke,
+  isTauri: () => tauri.desktop,
+}));
+
+beforeEach(() => {
+  tauri.desktop = true;
+  tauri.invoke.mockClear();
+});
+
+describe("engine host wrappers", () => {
+  it("sends each command with camelCase arguments", async () => {
+    const files = [{ path: "src/characters/f2r-a/pack.json", base64: "e30=" }];
+    const body = { params: { ParamAngleX: 25 } };
+    await engine.engineStatus();
+    await engine.engineInstall({ acceptedLicense: true, jobId: 3 });
+    await engine.engineCancel(3);
+    await engine.engineStart("C:/engine");
+    await engine.engineStop();
+    await engine.engineUninstall();
+    await engine.engineInstallPack("f2r-a", files);
+    await engine.engineRemovePack("f2r-a", "C:/engine");
+    await engine.engineListPacks();
+    await engine.engineAgentStatus();
+    await engine.engineAgentState(body);
+    await engine.engineAgentPerform(body);
+    await engine.engineAgentInterrupt();
+    expect(tauri.invoke.mock.calls).toEqual([
+      ["engine_status", { installDir: null }],
+      ["engine_install", { installDir: null, acceptedLicense: true, jobId: 3 }],
+      ["engine_cancel", { jobId: 3 }],
+      ["engine_start", { installDir: "C:/engine" }],
+      ["engine_stop", undefined],
+      ["engine_uninstall", { installDir: null }],
+      ["engine_install_pack", { packId: "f2r-a", files, installDir: null }],
+      ["engine_remove_pack", { packId: "f2r-a", installDir: "C:/engine" }],
+      ["engine_list_packs", { installDir: null }],
+      ["engine_agent_status", undefined],
+      ["engine_agent_state", { body }],
+      ["engine_agent_perform", { body }],
+      ["engine_agent_interrupt", { body: {} }],
+    ]);
+  });
+
+  it("refuses outside the desktop app", async () => {
+    tauri.desktop = false;
+    await expect(engine.engineStatus()).rejects.toThrow(engine.ENGINE_DESKTOP_ONLY);
+    expect(tauri.invoke).not.toHaveBeenCalled();
+  });
+});

@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod bridge;
 pub mod core;
+pub mod engine_host;
 pub mod inference;
 pub mod ming;
 pub mod pet;
@@ -1014,6 +1015,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(engine_host::plugin())
         .invoke_handler(tauri::generate_handler![
             generate_parts,
             propose_parts,
@@ -1043,7 +1045,20 @@ pub fn run() {
             updater::get_app_version,
             updater::check_app_update,
             updater::install_app_update,
-            updater::relaunch_app
+            updater::relaunch_app,
+            engine_host::engine_status,
+            engine_host::engine_install,
+            engine_host::engine_cancel,
+            engine_host::engine_start,
+            engine_host::engine_stop,
+            engine_host::engine_uninstall,
+            engine_host::engine_install_pack,
+            engine_host::engine_remove_pack,
+            engine_host::engine_list_packs,
+            engine_host::engine_agent_status,
+            engine_host::engine_agent_state,
+            engine_host::engine_agent_perform,
+            engine_host::engine_agent_interrupt
         ])
         .run(tauri::generate_context!())
         .expect("failed to run flat2rig");

@@ -1,0 +1,119 @@
+/**
+ * LangCore Live2D Studio (AGPL-3.0, installed by the user, never shipped with flat2rig): typed
+ * wrappers for `src-tauri/src/engine_host`. Install progress arrives as `task-progress` events
+ * with the given job id (`listenTaskProgress` in `native.ts`).
+ */
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
+export type EngineState = "not_installed" | "incomplete" | "installed" | "running";
+
+export interface EngineTool {
+  found: boolean;
+  version: string | null;
+  supported: boolean;
+}
+
+export interface EngineStatus {
+  state: EngineState;
+  installDir: string;
+  installedCommit: string | null;
+  pinnedCommit: string;
+  /** Installed by flat2rig; only then can it be uninstalled. */
+  managed: boolean;
+  node: EngineTool;
+  npm: EngineTool;
+  port: number | null;
+  baseUrl: string | null;
+  license: { code: string; characters: string; sourceUrl: string };
+}
+
+export interface EnginePackFile {
+  /** `src/characters/<id>/pack.json` or `public/characters/<id>/{rig.json,avatar.png,parts/*.png}`. */
+  path: string;
+  base64: string;
+}
+
+export interface EnginePackSummary {
+  id: string;
+  hasManifest: boolean;
+  hasRig: boolean;
+  partCount: number;
+}
+
+/** JSON the engine's agent API answers with. */
+export type EngineAgentReply = Record<string, unknown>;
+
+export const ENGINE_DESKTOP_ONLY = "LangCore 엔진은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.";
+
+function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isTauri()) return Promise.reject(new Error(ENGINE_DESKTOP_ONLY));
+  return invoke<T>(command, args);
+}
+
+export function engineStatus(installDir?: string): Promise<EngineStatus> {
+  return call("engine_status", { installDir: installDir ?? null });
+}
+
+/** `acceptedLicense` must come from an explicit user consent; the Rust side refuses otherwise. */
+export function engineInstall(options: {
+  acceptedLicense: boolean;
+  jobId: number;
+  installDir?: string;
+}): Promise<EngineStatus> {
+  return call("engine_install", {
+    installDir: options.installDir ?? null,
+    acceptedLicense: options.acceptedLicense,
+    jobId: options.jobId,
+  });
+}
+
+export function engineCancel(jobId: number): Promise<void> {
+  return call("engine_cancel", { jobId });
+}
+
+export function engineStart(installDir?: string): Promise<EngineStatus> {
+  return call("engine_start", { installDir: installDir ?? null });
+}
+
+export function engineStop(): Promise<EngineStatus> {
+  return call("engine_stop");
+}
+
+export function engineUninstall(installDir?: string): Promise<EngineStatus> {
+  return call("engine_uninstall", { installDir: installDir ?? null });
+}
+
+/** Writes an `f2r-` pack, replacing an older version, and restarts a running engine. */
+export function engineInstallPack(
+  packId: string,
+  files: EnginePackFile[],
+  installDir?: string,
+): Promise<EngineStatus> {
+  return call("engine_install_pack", { packId, files, installDir: installDir ?? null });
+}
+
+export function engineRemovePack(packId: string, installDir?: string): Promise<EngineStatus> {
+  return call("engine_remove_pack", { packId, installDir: installDir ?? null });
+}
+
+export function engineListPacks(installDir?: string): Promise<EnginePackSummary[]> {
+  return call("engine_list_packs", { installDir: installDir ?? null });
+}
+
+export function engineAgentStatus(): Promise<EngineAgentReply> {
+  return call("engine_agent_status");
+}
+
+export function engineAgentState(body: Record<string, unknown>): Promise<EngineAgentReply> {
+  return call("engine_agent_state", { body });
+}
+
+export function engineAgentPerform(body: Record<string, unknown>): Promise<EngineAgentReply> {
+  return call("engine_agent_perform", { body });
+}
+
+export function engineAgentInterrupt(
+  body: Record<string, unknown> = {},
+): Promise<EngineAgentReply> {
+  return call("engine_agent_interrupt", { body });
+}
