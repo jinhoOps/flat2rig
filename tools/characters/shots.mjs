@@ -1,5 +1,5 @@
 // Capture posed screenshots of packs in a running LangCore stage (black-box: URL + HTTP API only).
-//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--record seconds]
+//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--record 1] [--motion seconds]
 import fs from "node:fs";
 import path from "node:path";
 import { startEngine } from "./engine-server.mjs";
@@ -63,7 +63,22 @@ for (let i = 0; i < 120 && !loaded.has(`/characters/${args.char}/rig.json`); i++
 if (!loaded.has(`/characters/${args.char}/rig.json`)) throw new Error(`${args.char} did not load`);
 await page.waitForTimeout(5000);
 
-for (const [name, params] of Object.entries(poses)) {
+// --motion <seconds>: sweep the head, body, eyes and mouth at 30 Hz instead of taking stills (use with --record).
+if (args.motion) {
+  const total = Number(args.motion);
+  const start = Date.now();
+  let t = 0;
+  while (t < total) {
+    const wave = (period, phase = 0) => Math.sin(((t + phase) / period) * 2 * Math.PI);
+    const blink = t % 3.2 < 0.16 ? 0 : 1;
+    await post({ params: { ...NEUTRAL, ParamAngleX: 24 * wave(6), ParamAngleY: 14 * wave(4.3, 1), ParamAngleZ: 24 * wave(8, 2),
+      ParamBodyAngleX: 6 * wave(7), ParamBodyAngleZ: 5 * wave(8, 2), ParamEyeLOpen: blink, ParamEyeROpen: blink,
+      ParamMouthOpenY: t % 8 > 4 ? Math.abs(wave(0.7)) * 0.8 : 0 } });
+    await page.waitForTimeout(33);
+    t = (Date.now() - start) / 1000;
+  }
+}
+for (const [name, params] of Object.entries(args.motion ? {} : poses)) {
   await post({ params: { ...NEUTRAL, ...params } });
   await page.waitForTimeout(1600);
   await page.screenshot({ path: path.join(out, `${name}.png`), omitBackground: true });

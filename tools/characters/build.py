@@ -19,6 +19,7 @@ from lib import smoothstep
 
 # engine id -> (group, mesh cols, mesh rows, PSD layer name)
 PART_INFO = {
+    "back_hair_low": ("body", 14, 12, "뒷머리 아래"),
     "back_hair": ("hair", 16, 14, "뒷머리"),
     "body_inner": ("body", 16, 36, "목"),
     "jacket_torso": ("body", 14, 12, "옷"),
@@ -47,7 +48,7 @@ for side in "RL":
         PART_INFO[f"eye_{side}_{k}"] = ("face", cols, rows, f"{name} {side}")
 
 ORDER = (
-    ["back_hair", "body_inner", "jacket_torso", "face_base"]
+    ["back_hair_low", "back_hair", "body_inner", "jacket_torso", "face_base"]
     + [f"eye_{s}_{k}" for s in "RL" for k in EYE_INFO]
     + ["mouth_cavity", "mouth_tongue", "mouth_lip_open", "mouth_closed", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs"]
 )
@@ -101,7 +102,8 @@ def extend_canvas(l, pad, ext, dome):
     yy, xx = np.mgrid[0 : big.shape[0], 0 : big.shape[1]].astype(np.float32)
     x, y = xx - left, yy - top
     fade = smoothstep(0, ext["sideFade"], x) * smoothstep(0, ext["sideFade"], w - 1 - x)
-    fade *= smoothstep(0, ext["bottomFade"], h - 1 - y + 6 * np.sin(x / 37.0))
+    if ext["bottomFade"]:
+        fade *= smoothstep(0, ext["bottomFade"], h - 1 - y + 6 * np.sin(x / 37.0))
     big[..., 3] *= fade
     return big
 
@@ -188,7 +190,7 @@ def main():
     ap.add_argument("--config", required=True)
     ap.add_argument("--drawing", required=True, help="the original drawing")
     ap.add_argument("--matte", help="transparent cutout of the same drawing (when the drawing is opaque)")
-    ap.add_argument("--fused", required=True, help="directory of fused full-image layers (psd.mjs extract)")
+    ap.add_argument("--fused", help="directory of fused full-image layers (psd.mjs extract)")
     ap.add_argument("--crop", action="append", default=[], help="name=RUN_DIR of a tighter Ming pass")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -203,7 +205,7 @@ def main():
         original[..., :3] = np.where(matte[..., 3:] < 0.999, matte[..., :3], original[..., :3])
     fg = original[..., 3]
     shape = (H, W)
-    fused = lib.load_fused(args.fused, size)
+    fused = lib.load_fused(args.fused, size) if args.fused else {}
     crops = dict(c.split("=", 1) for c in args.crop)
 
     builder = importlib.import_module("char_" + cfg["builder"]).build

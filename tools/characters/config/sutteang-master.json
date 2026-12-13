@@ -1,0 +1,9 @@
+{
+  "id": "f2r-sutteang-m",
+  "name": "Sutteang",
+  "nameKo": "수땡",
+  "builder": "master",
+  "accent": "#8FA8E8",
+  "pad": [0, 0, 0, 0],
+  "extend": { "sideFade": 1, "bottomFade": 0 }
+}

@@ -15,32 +15,41 @@ def curve_distance(shape, pts):
     return ndimage.distance_transform_edt(~m)
 
 
-def build_eye(side, cfg, original, face, hair_mask):
-    """Returns (parts, inpaint_mask). `face` is the skin under the eye before inpainting."""
+def build_eye(side, cfg, original, face, hair_mask, clean=None):
+    """Returns (parts, inpaint_mask). `face` is the skin under the eye before inpainting.
+
+    With `clean` (a drawn picture of the same face without the open eye) the skin comes from it, and every
+    pixel of the eye zone that differs from that skin belongs to an eye layer.
+    """
     shape = original.shape[:2]
     rgb = original[..., :3]
     upper, lower = cfg["upper"], cfg["lower"]
+    k = max((upper[-1][0] - upper[0][0]) / 100.0, 1.0)  # reach of lids and lashes grows with the eye
     opening = lib.poly_mask(shape, upper + lower[::-1][1:-1], smooth=True)
     zone = lib.poly_mask(shape, cfg["zone"]) > 0.5
     free = ~hair_mask
     du, dl = curve_distance(shape, upper), curve_distance(shape, lower)
-    crease_stroke = lib.stroke_mask(shape, cfg["crease"], [3, 9, 9, 3]) > 0.1
+    crease_stroke = lib.stroke_mask(shape, cfg["crease"], [3 * k, 9 * k, 9 * k, 3 * k]) > 0.1
 
     # A first smooth skin estimate, only to find the strongly drawn lash pixels.
     guess_area = zone & (lib.dilate(opening, 6) > 0.1)
     guess = lib.harmonic(face[..., :3], zone, (face[..., 3] > 0.9) & ~hair_mask)
     strong = (np.abs(rgb - guess).max(-1) > 0.16) & zone & free
-    lash_core = strong & ((du < 24) | (dl < 9)) & (opening < 0.6)
-    crease_core = crease_stroke & (np.abs(rgb - guess).max(-1) > 0.05) & zone & free & ~lash_core & (du > 6)
+    lash_core = strong & ((du < 24 * k) | (dl < 9 * k)) & (opening < 0.6)
+    crease_core = crease_stroke & (np.abs(rgb - guess).max(-1) > 0.05) & zone & free & ~lash_core & (du > 6 * k)
 
     inpaint = lib.dilate((lash_core | (opening > 0.05) | crease_core | guess_area).astype(np.float32), 2) > 0.5
     inpaint &= zone | (lib.dilate(zone.astype(np.float32), 2) > 0.5)
-    skin = lib.harmonic(face[..., :3], inpaint, (face[..., 3] > 0.9) & ~inpaint & ~hair_mask)
+    if clean is None:
+        skin = lib.harmonic(face[..., :3], inpaint, (face[..., 3] > 0.9) & ~inpaint & ~hair_mask)
+    else:
+        inpaint = lib.dilate((zone & free).astype(np.float32), 2) > 0.5
+        skin = clean
 
     # Sclera: the opening, pushed a few pixels up under the upper lashes (it is the iris stencil).
     up = np.zeros_like(opening)
     up[:-5] = opening[5:]
-    sclera_a = np.maximum(opening, up * (du < 7))
+    sclera_a = np.maximum(opening, up * (du < 7 * k))
     ir = cfg["iris"]
     iris_full = lib.ellipse_mask(shape, ir["c"], ir["rx"], ir["ry"], ir["angle"])
     iris_grown = lib.ellipse_mask(shape, ir["c"], ir["rx"] + 2.5, ir["ry"] + 2.5, ir["angle"]) > 0.3
@@ -75,9 +84,16 @@ def build_eye(side, cfg, original, face, hair_mask):
     d = np.abs(rgb - under[..., :3]).max(-1)
     keep = free & zone & (d > 0.03)
     upper_area = (du <= dl) | (du < 4)
-    crease_area = keep & crease_stroke & (du > 6) & ~lash_core
-    lashes_u = keep & upper_area & ~crease_area & (du < 30) & ((du < 14) | (d > 0.1))
-    lashes_l = keep & ~upper_area & (dl < 12) & ((opening < 0.6) | (d > 0.25))
+    crease_area = keep & crease_stroke & (du > 6 * k) & ~lash_core
+    lashes_u = keep & upper_area & ~crease_area & (du < 30 * k) & ((du < 14 * k) | (d > 0.1))
+    lashes_l = keep & ~upper_area & (dl < 12 * k) & ((opening < 0.6) | (d > 0.25))
+    if clean is not None:
+        # nothing of the open eye may stay behind when it closes
+        # only strongly drawn pixels move with the lids; faint shading around them would tear when half shut
+        drawn = free & zone & (d > 0.12)
+        lashes_u = drawn & upper_area & (du < 46 * k) & ~crease_area
+        lashes_l = drawn & ~upper_area & (dl < 16 * k)
+        crease_area = keep & crease_stroke & (du > 6 * k) & ~lashes_u
 
     def part(mask):
         l = rest.copy()

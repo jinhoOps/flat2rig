@@ -1,0 +1,14 @@
+Decompose this image into 11 layers with the following specifications:
+
+Number of layers: 11
+Layer 1: Front Hair. Light blue center-parted front hair and long wavy strands falling over the shoulders and sweater.
+Layer 2: Eyelashes. Thick dark navy upper eyelashes and fine lower lashes of both eyes.
+Layer 3: Irides. Sparkling violet-blue irises with white highlights in both eyes.
+Layer 4: Eyewhite. White sclera of both eyes.
+Layer 5: Eyebrows. Two thin light blue eyebrows above the eyes.
+Layer 6: Mouth. Small slightly parted pink lips centered on the lower face.
+Layer 7: Head (Source Base). Pale lavender-pink face skin with pink cheek blush, ears and thin outline.
+Layer 8: Neck. Pale skin neck, collarbones and bare shoulders above the sweater.
+Layer 9: Topwear. Loose lavender white ribbed knit off-shoulder sweater with both arms.
+Layer 10: Back Hair. Long wavy light blue hair mass behind the head and shoulders.
+Layer 11: Background. Plain flat grey.

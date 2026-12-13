@@ -1,6 +1,7 @@
 """Second pass on the face at higher resolution, blended back into the master.
 
     face_refine.py crop  master.png crop.png --box x0,y0,x1,y1 --size 1104
+    face_refine.py register master.png part.png out.png --box x0,y0,x1,y1   (whole redrawn part onto the master canvas)
     face_refine.py blend master.png edited.png out.png --box x0,y0,x1,y1 (--ellipse cx,cy,rx,ry | --poly x,y;x,y;...) [--match] [--search]
 
 Only the ellipses (master pixels) are taken from the edit, feathered; a small scale/shift search registers the edit first.
@@ -18,9 +19,9 @@ def nums(s):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["crop", "blend"])
+    ap.add_argument("mode", choices=["crop", "blend", "register"])
     ap.add_argument("files", nargs="+")
-    ap.add_argument("--box", type=nums, required=True)
+    ap.add_argument("--box", type=nums, help="crop/blend: the region the edit was made from; register: the region both pictures share")
     ap.add_argument("--size", type=int, default=1104)
     ap.add_argument("--ellipse", type=nums, action="append", default=[])
     ap.add_argument("--poly", action="append", default=[], help="x,y;x,y;... region to take from the edit")
@@ -29,7 +30,39 @@ def main():
     ap.add_argument("--match", action="store_true", help="colour-match the patch to the master around the seam")
     a = ap.parse_args()
     master = Image.open(a.files[0]).convert("RGB")
-    box = [int(v) for v in a.box]
+    box = [int(v) for v in a.box] if a.box else [0, 0, *master.size]
+    if a.mode == "register":
+        # Put a whole redrawn part onto the master canvas, matching on the pixels inside --box only.
+        edit = Image.open(a.files[1]).convert("RGB").resize(master.size, Image.LANCZOS)
+        k = 4
+        sw, sh = master.width // k, master.height // k
+        inner = tuple(v // k for v in box)
+        ref = np.asarray(master.convert("L").resize((sw, sh), Image.BOX), np.float32)[inner[1]:inner[3], inner[0]:inner[2]]
+        small = edit.convert("L").resize((sw, sh), Image.BOX)
+
+        def move(im, p, unit):
+            s, dx, dy = p
+            W, H = im.size
+            return im.transform((W, H), Image.AFFINE, (1 / s, 0, W / 2 - (W / 2 + dx / unit) / s, 0, 1 / s, H / 2 - (H / 2 + dy / unit) / s), Image.BICUBIC)
+
+        def err(p):
+            g = np.asarray(move(small, p, k), np.float32)[inner[1]:inner[3], inner[0]:inner[2]]
+            return float(np.minimum(np.abs(g - ref), 60).mean())
+
+        best = min([(s, float(dx), float(dy)) for s in (1 + 0.02 * i for i in range(-6, 7)) for dx in range(-48, 49, 8) for dy in range(-64, 65, 8)], key=err)
+        score = err(best)
+        for ds, step in ((0.008, 4), (0.003, 2), (0.001, 1)):
+            improved = True
+            while improved:
+                improved = False
+                for delta in ((ds, 0, 0), (-ds, 0, 0), (0, step, 0), (0, -step, 0), (0, 0, step), (0, 0, -step)):
+                    cand = tuple(x + y for x, y in zip(best, delta))
+                    e = err(cand)
+                    if e < score - 1e-3:
+                        best, score, improved = cand, e, True
+        move(edit, best, 1).save(a.files[2])
+        print(f"registered scale {best[0]:.4f} shift {best[1]:.1f},{best[2]:.1f} residual {score:.1f}")
+        return
     w, h = box[2] - box[0], box[3] - box[1]
     if a.mode == "crop":
         master.crop(box).resize((a.size, round(a.size * h / w)), Image.LANCZOS).save(a.files[1])
