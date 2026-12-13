@@ -14,6 +14,7 @@ import numpy as np
 from scipy import ndimage
 
 import lib
+import recut
 from eyes import build_eye
 from lib import smoothstep, soften_hidden
 from mouth import build_mouth
@@ -216,6 +217,18 @@ def build(cfg, original, fg, fused, crops, shape):
         fix = covered & (under[..., 3] > 0.5) & drawn_bare
         under[..., :3][fix] = np.clip(bare[fix] + (np.median(tone, axis=0) if len(tone) else 0), 0, 1)
 
+    # Strands the pass gave to the face but that lie outside its closed contour are front hair.
+    contour, jaw_y = recut.face_contour(layer_of("face", features), eye_mid, eye_gap, mc[1], shape)
+    rgb = original[..., :3]
+    stray = (owner == idx("face")) & ~contour & ~features & (rgb[..., 2] > rgb[..., 0] + 0.005) & (yy < chin)
+    hair |= stray
+    # The wide volume beside the crown goes with the side locks and ends in strand tips over the same rear hair,
+    # so the rear crown can stay plain.
+    hair |= (owner == idx("back_hair")) & (recut.jagged(xx, yy, eye_mid[1] - eye_gap * 0.5, 120) > 0.5) \
+        & ~ndimage.binary_dilation(contour, iterations=6) & ~features
+    hair_all = hair.copy()
+    knit_raw = knit.copy()
+
     # A pixel the pass calls front hair but that looks exactly like the sweater or neck paint is not hair:
     # left in the hair layers it would swing across the body as a ghost patch.
     for under, name in ((knit, "topwear"), (neck, "neck")):
@@ -224,22 +237,20 @@ def build(cfg, original, fg, fused, crops, shape):
         under[same] = original[same]
         hair &= ~same
 
-    # Front hair: roots as bangs, two long side groups split at the parting.
+    knit = recut.no_specks(recut.clean_skin(knit, hair_all, chin, shape), hair_all)
+
+    # Front hair: each side lock is one piece from the parting to its tips.
     front = original.copy()
     front[..., 3] = original[..., 3] * ndimage.gaussian_filter(hair.astype(np.float32), 0.7).clip(0, 1)
     front[hair] = original[hair]
     # Over the body only what differs from the bare redraw is hair.
-    over_body = (knit[..., 3] > 0.5) & (yy > chin + 20)
+    over_body = (knit_raw[..., 3] > 0.5) & (yy > chin + 20)
     differs = smoothstep(0.035, 0.10, np.abs(original[..., :3] - bare).max(-1))
     front[..., 3] = np.where(over_body, front[..., 3] * differs, front[..., 3])
     split = eye_mid[0]
     crown = eye_mid[1] - eye_gap * 0.55
-    right_of = smoothstep(-6, 6, xx - split)
-    bangs = front.copy()
-    bangs[..., 3] *= 1 - smoothstep(crown + 70, crown + 150, yy)
-    side_r, side_l = front.copy(), front.copy()
-    side_r[..., 3] *= smoothstep(crown - 130, crown - 60, yy) * (1 - right_of)
-    side_l[..., 3] *= smoothstep(crown - 130, crown - 60, yy) * right_of
+    side_r, side_l = recut.side_locks(front, split, xx, crown)
+    bangs = recut.curtain(front, split, eye_gap * 0.45, xx, yy, crown - 70)
 
     # Rear hair: seen pixels are the master's; what is hidden takes the strands of the rear-hair redraw.
     rear = layer_of("back_hair")
@@ -258,38 +269,16 @@ def build(cfg, original, fg, fused, crops, shape):
     tip = (1 - np.abs((u % 1.0) * 2 - 1)) ** 1.8  # one pointed lock per period
     end = H * 0.795 + tip * (105 + 45 * np.sin(np.floor(u) * 2.3)) + 24 * np.sin(xx / 97.0)
     rear[..., 3] *= np.where(seen_back, 1, 1 - smoothstep(-3, 3, yy - end))
+    rear = recut.plain_crown(rear, front, side_tone, eye_mid[1] - eye_gap * 0.45, shape)
     # Below the shoulders the lengths rest on the body, so a rolling head does not swing them as one sheet.
+    # The two halves overlap widely and both end in strand tips.
     split_y = chin + (chin - eye_mid[1]) * 0.75
     low_rear = rear.copy()
-    low_rear[..., 3] *= smoothstep(split_y - 220, split_y - 140, yy)
-    rear[..., 3] *= 1 - smoothstep(split_y - 60, split_y + 120, yy)
+    low_rear[..., 3] *= 1 - recut.jagged(xx, yy, split_y - 230, 80)
+    rear[..., 3] *= recut.jagged(xx, yy, split_y + 40, 90)
 
-    dome = rear.copy()
-    dome[..., 3] *= 1 - smoothstep(crown - 20, crown + 90, yy)
-    bare_face = ndimage.binary_dilation((owner == idx("face")) | features, iterations=1)
-    dome[..., 3] *= 1 - ndimage.gaussian_filter(bare_face.astype(np.float32), 0.8)  # never over the forehead
-    bangs = lib.over(bangs, dome)
-    # The back hair moves against the face on a turn, so the face carries its own crown or a hole opens between them.
-    cap = rear.copy()
-    inside = ndimage.binary_erosion(front[..., 3] > 0.5, iterations=8)
-    cap[..., 3] *= (1 - smoothstep(crown + 190, crown + 290, yy)) * ndimage.gaussian_filter(inside.astype(np.float32), 2)
-    face = lib.over(face, cap)
-
-    # Ears go behind the cheek when the head turns: cut off what stands out past the line of the face.
-    solid = ndimage.binary_fill_holes(face[..., 3] > 0.5)
-    rows = np.arange(H)
-    top, low = int(eye_mid[1] - eye_gap * 0.45), int(mc[1] + eye_gap * 0.05)
-    for side, sign in (("R", -1), ("L", 1)):
-        edge = lambda y: (np.nonzero(solid[y] & ((xx[y] - eye_mid[0]) * sign > 0))[0].max() if sign > 0
-                          else np.nonzero(solid[y] & ((xx[y] - eye_mid[0]) * sign > 0))[0].min())
-        line = np.interp(rows, [top, low], [edge(top), edge(low)])
-        outside = solid & ((xx - line[:, None]) * sign > 0) & (yy > top) & (yy < low)
-        if outside.sum() < 200:
-            continue
-        ear = face.copy()
-        ear[..., 3] *= ndimage.binary_dilation(outside, iterations=14) & (yy > top - 10) & (yy < low + 10)
-        parts[f"ear_{side}"] = ear
-        face[..., 3] *= 1 - ndimage.gaussian_filter(outside.astype(np.float32), 0.8)
+    face, ears = recut.face_and_ears(face, contour, jaw_y, eye_mid, eye_gap, mc[1], line, ndimage.binary_erosion(hair, iterations=6), shape)
+    parts.update(ears)
 
     parts.update({
         "back_hair_low": low_rear,
@@ -303,8 +292,9 @@ def build(cfg, original, fg, fused, crops, shape):
     })
     top = cfg["eyes"]["R"]["iris"]["c"][1]
     cfg["pivots"] = {
-        "hair_side_R": [split - eye_gap * 0.4, crown - eye_gap * 0.2], "hair_side_L": [split + eye_gap * 0.4, crown - eye_gap * 0.2],
-        "hair_bangs": [split, crown - eye_gap * 0.5], "back_hair": [split, top - eye_gap],
+        # One pivot for the three front pieces, so the shared parting moves as one.
+        "hair_side_R": [split, crown - eye_gap * 0.4], "hair_side_L": [split, crown - eye_gap * 0.4],
+        "hair_bangs": [split, crown - eye_gap * 0.4], "back_hair": [split, top - eye_gap],
         "body_inner": cfg["neckPivot"], "face_base": cfg["headPivot"],
     }
     return parts
