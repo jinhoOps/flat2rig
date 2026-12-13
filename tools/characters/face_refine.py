@@ -1,7 +1,7 @@
 """Second pass on the face at higher resolution, blended back into the master.
 
     face_refine.py crop  master.png crop.png --box x0,y0,x1,y1 --size 1104
-    face_refine.py blend master.png edited.png out.png --box x0,y0,x1,y1 --ellipse cx,cy,rx,ry [--ellipse ...]
+    face_refine.py blend master.png edited.png out.png --box x0,y0,x1,y1 (--ellipse cx,cy,rx,ry | --poly x,y;x,y;...) [--match] [--search]
 
 Only the ellipses (master pixels) are taken from the edit, feathered; a small scale/shift search registers the edit first.
 """
@@ -23,7 +23,10 @@ def main():
     ap.add_argument("--box", type=nums, required=True)
     ap.add_argument("--size", type=int, default=1104)
     ap.add_argument("--ellipse", type=nums, action="append", default=[])
+    ap.add_argument("--poly", action="append", default=[], help="x,y;x,y;... region to take from the edit")
     ap.add_argument("--feather", type=float, default=7)
+    ap.add_argument("--search", action="store_true", help="wide scale/shift search first, for edits the model moved")
+    ap.add_argument("--match", action="store_true", help="colour-match the patch to the master around the seam")
     a = ap.parse_args()
     master = Image.open(a.files[0]).convert("RGB")
     box = [int(v) for v in a.box]
@@ -37,6 +40,8 @@ def main():
     d = ImageDraw.Draw(mask)
     for cx, cy, rx, ry in a.ellipse:
         d.ellipse([cx - rx - box[0], cy - ry - box[1], cx + rx - box[0], cy + ry - box[1]], fill=255)
+    for poly in a.poly:
+        d.polygon([(x - box[0], y - box[1]) for x, y in (map(float, pt.split(",")) for pt in poly.split(";"))], fill=255)
     outside = np.asarray(mask.filter(ImageFilter.GaussianBlur(a.feather * 2)), np.float32) < 2
     ref = np.asarray(base.convert("L"), np.float32)
 
@@ -51,6 +56,20 @@ def main():
         return float(np.minimum(diff, 60).mean())
 
     best = (1.0, 0.0, 0.0)
+    if a.search:
+        # Coarse grid at quarter size for edits the model zoomed or moved; refined below.
+        sw, sh = w // 4, h // 4
+        small_ref = np.asarray(base.convert("L").resize((sw, sh), Image.BOX), np.float32)
+        keep = np.asarray(Image.fromarray(outside.astype(np.uint8) * 255).resize((sw, sh), Image.NEAREST)) > 0
+        small = edit.convert("L").resize((sw, sh), Image.BOX)
+
+        def coarse(p):
+            s, dx, dy = p
+            g = small.transform((sw, sh), Image.AFFINE, (1 / s, 0, sw / 2 - (sw / 2 + dx / 4) / s, 0, 1 / s, sh / 2 - (sh / 2 + dy / 4) / s), Image.BILINEAR)
+            return float(np.minimum(np.abs(np.asarray(g, np.float32) - small_ref), 60)[keep].mean())
+
+        grid = [(float(s), float(dx), float(dy)) for s in np.arange(0.8, 1.26, 0.025) for dx in range(-96, 97, 12) for dy in range(-144, 145, 12)]
+        best = min(grid, key=coarse)
     score = error(best)
     for ds, step in ((0.01, 4), (0.004, 1.5), (0.0015, 0.5)):
         improved = True
@@ -61,8 +80,15 @@ def main():
                 e = error(cand)
                 if e < score - 1e-3:
                     best, score, improved = cand, e, True
+    patch = warped(*best)
+    if a.match:
+        # Remove the tone step at the seam: shift the patch by the mean difference in a ring around the ellipses.
+        ring = np.asarray(mask.filter(ImageFilter.GaussianBlur(a.feather * 2)), np.float32)
+        ring = (ring > 4) & (ring < 90)
+        e, b = np.asarray(patch, np.float32), np.asarray(base, np.float32)
+        patch = Image.fromarray((e + np.median((b - e)[ring], axis=0)).round().clip(0, 255).astype(np.uint8))
     out = master.copy()
-    out.paste(Image.composite(warped(*best), base, mask.filter(ImageFilter.GaussianBlur(a.feather))), box[:2])
+    out.paste(Image.composite(patch, base, mask.filter(ImageFilter.GaussianBlur(a.feather))), box[:2])
     out.save(a.files[2])
     print(f"registered scale {best[0]:.4f} shift {best[1]:.1f},{best[2]:.1f} residual {score:.1f}")
 

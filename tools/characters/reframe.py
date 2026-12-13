@@ -19,8 +19,6 @@ def main():
     a = ap.parse_args()
     im = Image.open(a.src).convert("RGB")
     W, H = im.size
-    if a.rotate:
-        im = im.rotate(a.rotate, Image.BICUBIC, fillcolor=im.getpixel((6, 6)))
     w, h = W / a.scale, H / a.scale
     cx = a.center if a.center is not None else W / 2
     x0, y0 = cx - w / 2, a.top
@@ -28,6 +26,9 @@ def main():
     pad = int(max(W, H) / 2)
     canvas = Image.new("RGB", (W + 2 * pad, H + 2 * pad), bg)
     canvas.paste(im, (pad, pad))
+    if a.rotate:
+        # on the padded canvas, so hair near a border is not clipped by the turn
+        canvas = canvas.rotate(a.rotate, Image.BICUBIC, fillcolor=bg)
     canvas.crop((round(x0 + pad), round(y0 + pad), round(x0 + w + pad), round(y0 + h + pad))).resize((W, H), Image.LANCZOS).save(a.dst)
 
 
