@@ -5,7 +5,7 @@ import { Lock, Maximize2, Move, X } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import * as host from "../engineHost";
 import { closePetWindow, openPetWindow, setPetPassthrough } from "../native";
-import { explainError, stageUrl, statusClientIds, type EngineError } from "./logic";
+import { explainError, isEngineGone, stageUrl, statusClientIds, type EngineError } from "./logic";
 import { CHARACTER_KEY, engineDir, EPOCH_KEY } from "./store";
 import { PET_LOCK_KEY, PET_SIZES } from "./pet";
 import ErrorNote from "./ErrorNote";
@@ -31,9 +31,10 @@ const stored = (key: string) => {
 async function selectWhenConnected(alive: () => boolean) {
   const before = new Set<string>();
   for (let i = 0; i < 180 && alive(); i++) {
-    const ids = statusClientIds(await host.engineAgentStatus());
-    if (i === 0) ids.forEach((id) => before.add(id));
-    else if (ids.some((id) => !before.has(id)) || (i > 30 && ids.length)) break;
+    // A slow answer while the engine bundles is not a reason to give up.
+    const ids = await host.engineAgentStatus().then(statusClientIds, () => null);
+    if (ids && i === 0) ids.forEach((id) => before.add(id));
+    else if (ids && (ids.some((id) => !before.has(id)) || (i > 30 && ids.length))) break;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   const character = stored(CHARACTER_KEY);
@@ -102,8 +103,8 @@ export default function PetStage() {
         .then(() => {
           if (phase.id === "off") void check();
         })
-        .catch(() => {
-          if (phase.id === "on") setPhase({ id: "off", installed: true });
+        .catch((error) => {
+          if (phase.id === "on" && isEngineGone(error)) setPhase({ id: "off", installed: true });
         });
     }, HEARTBEAT_MS);
     return () => window.clearInterval(timer);

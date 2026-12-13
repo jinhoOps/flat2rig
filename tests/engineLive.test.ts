@@ -195,6 +195,22 @@ describe("live pipeline", () => {
     expect(store.getEngineState().live.error?.summary).toBe("엔진이 꺼졌습니다.");
   });
 
+  it("waits through requests that time out while the engine bundles", async () => {
+    host.engineStatus.mockResolvedValue(running);
+    host.engineStart.mockResolvedValue(running);
+    host.engineAgentStatus.mockResolvedValue(clients());
+    await store.showCharacter("f2r-a");
+    host.engineAgentStatus
+      .mockRejectedValueOnce("엔진에 요청할 수 없습니다: timeout: global")
+      .mockResolvedValue(clients("studio-9"));
+    await store.connectStage({ pollMs: 1 });
+    expect(store.getEngineState().live.phase).toBe("live");
+
+    host.engineAgentStatus.mockRejectedValueOnce("timeout").mockResolvedValue(clients("studio-9"));
+    await store.checkAlive();
+    expect(store.getEngineState().live.phase).toBe("live");
+  });
+
   it("gives up on a stage that never connects", async () => {
     host.engineStatus.mockResolvedValue(running);
     host.engineStart.mockResolvedValue(running);

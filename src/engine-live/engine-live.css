@@ -273,6 +273,15 @@ button.engine-cta {
   padding: 8px 12px;
 }
 
+/* The longest mode name does not fit a third of the narrow panel. */
+.ws-app .seg.engine-modes {
+  grid-auto-columns: auto;
+}
+.ws-app .seg.engine-modes > button {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
 /* ---- Desktop pet ---- */
 .engine-pet {
   position: fixed;

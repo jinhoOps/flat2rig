@@ -69,6 +69,9 @@ export function stepProgress(step: LiveStep): { fraction: number; label: string 
 }
 
 /** Everything of a project that ends up in its pack; unchanged references mean an unchanged pack. */
+/** The relay's answer for a process that has exited, as opposed to one that is slow. */
+export const isEngineGone = (error: unknown) => String(error).includes("실행 중이 아닙니다");
+
 export function packSources(project: Project): unknown[] {
   return [
     project.name,

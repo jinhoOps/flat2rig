@@ -38,10 +38,10 @@ export default function TransportBar(props: TransportBarProps) {
         data-action="toggle-play"
         disabled={busy}
         onClick={props.onTogglePlay}
-        title={playing ? "일시정지 (Space)" : "라이브 재생 시작 (Space)"}
+        title={playing ? "일시정지 (Space)" : "미리보기 재생 (Space)"}
       >
         {playing ? <Pause size={18} /> : <Play size={18} />}
-        {playing ? "일시정지" : "라이브 재생 시작"}
+        {playing ? "일시정지" : "미리보기 재생"}
       </button>
       <button
         type="button"

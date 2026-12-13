@@ -12,6 +12,7 @@ import {
   controlParams,
   explainError,
   isCancelled,
+  isEngineGone,
   latestOnly,
   packSources,
   statusClientIds,
@@ -299,16 +300,13 @@ export async function connectStage(options: { timeoutMs?: number; pollMs?: numbe
   const attempt = ++connecting;
   const { timeoutMs = 180_000, pollMs = 1000 } = options;
   const deadline = Date.now() + timeoutMs;
+  // The engine's server stalls while it bundles on the first load, so requests can time out:
+  // only a stopped engine or the deadline ends the wait.
+  let failure: unknown = "무대가 엔진에 연결되지 않았습니다. 다시 시도해 주세요.";
   while (mine === run && attempt === connecting) {
-    let reply: Record<string, unknown>;
     try {
-      reply = await host.engineAgentStatus();
-    } catch (error) {
-      if (mine === run) fail(error);
-      return;
-    }
-    if (statusClientIds(reply).some((id) => !oldClients.includes(id))) {
-      try {
+      const reply = await host.engineAgentStatus();
+      if (statusClientIds(reply).some((id) => !oldClients.includes(id))) {
         if (state.character) await host.engineAgentState({ characterId: state.character });
         await host.engineAgentState({ expression: "default", params: null });
         // The character's expression list arrives a moment after the switch.
@@ -317,15 +315,14 @@ export async function connectStage(options: { timeoutMs?: number; pollMs?: numbe
         if (mine !== run || attempt !== connecting) return;
         set({ expressions: statusExpressions(after), expression: "default", sliders: {}, mode: "auto" });
         setLive({ phase: "live", error: null });
-      } catch (error) {
-        if (mine === run) fail(error);
+        return;
       }
-      return;
+    } catch (error) {
+      if (mine !== run || attempt !== connecting) return;
+      if (isEngineGone(error)) return fail(error);
+      failure = error;
     }
-    if (Date.now() > deadline) {
-      fail("무대가 엔진에 연결되지 않았습니다. 다시 시도해 주세요.");
-      return;
-    }
+    if (Date.now() > deadline) return fail(failure);
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
 }
@@ -334,14 +331,18 @@ function fail(error: unknown) {
   setLive({ phase: "failed", error: explainError(error) });
 }
 
-/** Notices an engine that was stopped from outside. */
+let missed = 0;
+
+/** Notices an engine that was stopped from outside. A single slow answer is not one. */
 export async function checkAlive() {
   if (state.live.phase !== "live") return;
   const mine = run;
   try {
     await host.engineAgentStatus();
+    missed = 0;
   } catch (error) {
-    if (mine !== run) return;
+    if (mine !== run || (!isEngineGone(error) && ++missed < 3)) return;
+    missed = 0;
     setLive({
       phase: "failed",
       baseUrl: null,

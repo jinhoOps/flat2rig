@@ -187,6 +187,22 @@ describe("rig and textures", () => {
     expect(derivePivots(p, 0.5).headPivot).toEqual([5, 10]);
   });
 
+  it("moves a detected mouth and chin that sit on a cheek back to the midline", () => {
+    const p = project([]);
+    p.landmarks = {
+      ...p.landmarks,
+      eyeL: { x: 70, y: 30 },
+      eyeR: { x: 30, y: 30 },
+      mouth: { x: 62, y: 44 },
+      chin: { x: 75, y: 55 },
+    };
+    p.landmarkProvenance = { eyeL: "model", eyeR: "model", mouth: "model", chin: "model", crown: "estimated" };
+    expect(derivePivots(p, 1)).toMatchObject({ mouthCenter: [50, 44], headPivot: [50, 55] });
+
+    p.landmarkProvenance = { ...p.landmarkProvenance, mouth: "manual", chin: "manual" };
+    expect(derivePivots(p, 1)).toMatchObject({ mouthCenter: [62, 44], headPivot: [75, 55] });
+  });
+
   it("builds schema 2 parts in the given order", () => {
     const pivots = derivePivots(project([]), 1);
     const bounds = { x: 10, y: 10, w: 200, h: 40 };

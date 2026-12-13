@@ -90,7 +90,7 @@ export default function LiveControls() {
         <div className="section-title">
           <h2>움직임</h2>
         </div>
-        <div className="seg" role="group" aria-label="움직임 방식">
+        <div className="seg engine-modes" role="group" aria-label="움직임 방식">
           {MODES.map((m) => (
             <button
               key={m.id}

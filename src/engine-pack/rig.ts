@@ -51,9 +51,35 @@ const NECK_DROP = 0.14;
 
 const round = (v: number) => Math.round(v * 10) / 10;
 
+/** How far off the eyes' midline a detection may sit, in eye distances, before it counts as a miss. */
+const MOUTH_OFF_MIDLINE = 0.12;
+const CHIN_OFF_MIDLINE = 0.15;
+
+/**
+ * Mouth and chin with detector misses moved back onto the face's midline (the perpendicular through
+ * the middle of the eyes), keeping their height. Hands or a small mouth can pull both onto a cheek.
+ * Points the user placed are left alone.
+ */
+function faceCentre(project: PivotSource): { mouth: Point; chin: Point } {
+  const { eyeL, eyeR, mouth, chin } = project.landmarks;
+  const span = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y);
+  if (!span) return { mouth, chin };
+  const mid = { x: (eyeL.x + eyeR.x) / 2, y: (eyeL.y + eyeR.y) / 2 };
+  const across = { x: (eyeL.x - eyeR.x) / span, y: (eyeL.y - eyeR.y) / span };
+  const settle = (p: Point, id: "mouth" | "chin", limit: number): Point => {
+    if (project.landmarkProvenance?.[id] === "manual") return p;
+    const off = (p.x - mid.x) * across.x + (p.y - mid.y) * across.y;
+    if (Math.abs(off) <= limit * span) return p;
+    return { x: p.x - across.x * off, y: p.y - across.y * off };
+  };
+  return { mouth: settle(mouth, "mouth", MOUTH_OFF_MIDLINE), chin: settle(chin, "chin", CHIN_OFF_MIDLINE) };
+}
+
+type PivotSource = Pick<Project, "landmarks" | "rigProfile" | "landmarkProvenance">;
+
 /** From landmarks (chin = head pivot), or `rigProfile.studioPivots` when the project carries them. */
-export function derivePivots(project: Pick<Project, "landmarks" | "rigProfile">, scale: number): RigPivots {
-  const lm = project.landmarks;
+export function derivePivots(project: PivotSource, scale: number): RigPivots {
+  const lm = { ...project.landmarks, ...faceCentre(project) };
   const at = (p: Point): Vec => [round(p.x * scale), round(p.y * scale)];
   const headH = Math.hypot(lm.chin.x - lm.crown.x, lm.chin.y - lm.crown.y) || 1;
   const down = { x: (lm.chin.x - lm.crown.x) / headH, y: (lm.chin.y - lm.crown.y) / headH };

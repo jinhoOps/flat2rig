@@ -181,12 +181,12 @@ async function runBenchmarkCase(label, psdPath) {
     "[...document.querySelectorAll('[role=tab]')].find(b => b.textContent?.includes('재생'))?.click()",
   );
   await waitFor(
-    "!!document.querySelector('.canvas-frame.clean') && document.body.innerText.includes('라이브 재생 시작')",
+    "!!document.querySelector('.canvas-frame.clean') && document.body.innerText.includes('미리보기 재생')",
   );
 
   // Start live playback
   await evaluate(
-    "[...document.querySelectorAll('button')].find(b => b.textContent?.includes('라이브 재생 시작'))?.click()",
+    "[...document.querySelectorAll('button')].find(b => b.textContent?.includes('미리보기 재생'))?.click()",
   );
   await waitFor("document.body.innerText.includes('일시정지')");
   await delay(500); // warm-up
