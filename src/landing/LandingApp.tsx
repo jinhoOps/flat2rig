@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { BrandMark, BrandWordmark } from "../brand/Brand";
 import BrandLoop from "../brand/BrandLoop";
-import InteractiveRigHero from "./InteractiveRigHero";
 
 const GITHUB_URL = "https://github.com/jinhoOps/flat2rig";
 const RELEASES_URL = "https://github.com/jinhoOps/flat2rig/releases";
@@ -128,7 +127,6 @@ export default function LandingApp() {
                 </a>
               </div>
             </div>
-            <InteractiveRigHero />
           </div>
         </section>
 
