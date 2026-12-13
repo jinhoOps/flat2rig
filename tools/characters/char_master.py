@@ -237,7 +237,7 @@ def build(cfg, original, fg, fused, crops, shape):
         under[same] = original[same]
         hair &= ~same
 
-    knit = recut.no_specks(recut.clean_skin(knit, hair_all, chin, shape), hair_all)
+    knit = recut.no_specks(recut.clean_skin(knit, original, hair_all, chin, eye_gap, shape), hair_all)
 
     # Front hair: each side lock is one piece from the parting to its tips.
     front = original.copy()
@@ -249,8 +249,7 @@ def build(cfg, original, fg, fused, crops, shape):
     front[..., 3] = np.where(over_body, front[..., 3] * differs, front[..., 3])
     split = eye_mid[0]
     crown = eye_mid[1] - eye_gap * 0.55
-    side_r, side_l = recut.side_locks(front, split, xx, crown)
-    bangs = recut.curtain(front, split, eye_gap * 0.45, xx, yy, crown - 70)
+    bangs, side_r, side_l = recut.front_pieces(front, split, xx, yy, eye_mid[1], eye_gap, cfg.get("singleFront"))
 
     # Rear hair: seen pixels are the master's; what is hidden takes the strands of the rear-hair redraw.
     rear = layer_of("back_hair")
@@ -278,6 +277,10 @@ def build(cfg, original, fg, fused, crops, shape):
     rear[..., 3] *= recut.jagged(xx, yy, split_y + 40, 90)
 
     face, ears = recut.face_and_ears(face, contour, jaw_y, eye_mid, eye_gap, mc[1], line, ndimage.binary_erosion(hair, iterations=6), shape)
+    if "ear_L" in ears:  # a lock hid part of the right ear: the whole left one, mirrored, completes it
+        cols = np.clip(np.round(2 * split - np.arange(shape[1])).astype(int), 0, shape[1] - 1)
+        mirrored = ears["ear_L"][:, cols]
+        ears["ear_R"] = lib.over(ears["ear_R"], mirrored) if "ear_R" in ears else mirrored
     parts.update(ears)
 
     parts.update({
@@ -286,14 +289,14 @@ def build(cfg, original, fg, fused, crops, shape):
         "body_inner": neck,
         "jacket_torso": knit,
         "face_base": face,
-        "hair_side_R": side_r,
-        "hair_side_L": side_l,
         "hair_bangs": bangs,
     })
+    if side_r is not None:
+        parts.update({"hair_side_R": side_r, "hair_side_L": side_l})
     top = cfg["eyes"]["R"]["iris"]["c"][1]
     cfg["pivots"] = {
-        # One pivot for the three front pieces, so the shared parting moves as one.
-        "hair_side_R": [split, crown - eye_gap * 0.4], "hair_side_L": [split, crown - eye_gap * 0.4],
+        "hair_side_R": [split - eye_gap * 0.6, eye_mid[1] - eye_gap * 0.2],
+        "hair_side_L": [split + eye_gap * 0.6, eye_mid[1] - eye_gap * 0.2],
         "hair_bangs": [split, crown - eye_gap * 0.4], "back_hair": [split, top - eye_gap],
         "body_inner": cfg["neckPivot"], "face_base": cfg["headPivot"],
     }

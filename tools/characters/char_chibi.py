@@ -36,6 +36,15 @@ def build(cfg, original, fg, fused, crops, shape):
     rgb = original[..., :3]
     lum = rgb @ LUMA
 
+    original = original.copy()
+    rgb = original[..., :3]
+    wedge = np.zeros(shape, bool)
+    for x0, y0, x1, y1 in cfg.get("notches", []):
+        wedge |= (xx >= x0) & (xx <= x1) & (yy >= y0) & (yy <= y1) & (lum < 0.2) & (fg > 0.9)
+    wedge = ndimage.binary_dilation(wedge, iterations=3) & (lum < 0.28)
+    rgb[wedge] = lib.nearest_fill(rgb, (lum > 0.26) & (lum < 0.4) & (fg > 0.9))[wedge]
+    lum = rgb @ LUMA
+
     owner = np.full(shape, -1)
     for i in range(len(WHOLE) - 1, -1, -1):
         owner[whole[WHOLE[i]][..., 3] > 0.45] = i
@@ -137,6 +146,19 @@ def build(cfg, original, fg, fused, crops, shape):
     seen_ink = np.isin(owner, [idx("eyelash"), idx("irides"), idx("eyewhite")])
     ink_rgb = ink[..., :3].copy()
     ink_rgb[seen_ink] = plain[..., :3][seen_ink]
+    # Inside the iris the master's own colours hold wherever no lock or frame lies over it.
+    open_eye = ~np.isin(owner, [idx("front_hair"), idx("eyewear"), idx("clips")])
+    for iris in irises:
+        inside = ndimage.binary_fill_holes(iris) & open_eye
+        ink_rgb[inside] = rgb[inside]
+    # The lash arc is solid in the master even where the pass's eye layer frays along its top.
+    lid_band = np.zeros(shape, bool)
+    for side in "RL":
+        cx, cy = eyes[side]["iris"]["c"]
+        lid_band |= (np.abs(xx - cx) < gap * 0.42) & (yy < cy - gap * 0.2) & (yy > cy - gap * 0.6)
+    arc = (plain[..., :3] @ LUMA < 0.6) & ndimage.binary_dilation(ink[..., 3] > 0.3, iterations=6) & lid_band & ~hair
+    ink_rgb[arc] = plain[..., :3][arc]
+    ink[..., 3] = np.maximum(ink[..., 3], arc.astype(np.float32))
     ink_lum = ink_rgb @ LUMA
     for side, iris in zip("RL", irises):
         cx, cy = eyes[side]["iris"]["c"]
@@ -149,8 +171,8 @@ def build(cfg, original, fg, fused, crops, shape):
         white_rgb = lib.nearest_fill(whole["eyewhite"][..., :3], ndimage.binary_erosion(white_all & (dist > r + 6), iterations=3))
         sclera = lib.layer(white_rgb, ndimage.gaussian_filter(opening.astype(np.float32), 0.8))
         iris_layer = lib.layer(ink_rgb, disc * (ink[..., 3] > 0.02))
-        shine = lib.layer(ink_rgb, ((dist < r - 8) & (ink_lum > 0.93)).astype(np.float32))
-        dark = box & (ink[..., 3] > 0.3) & (ink_lum < 0.45) & (dist > r - 2)
+        shine = lib.layer(ink_rgb, ((dist < r - 8) & (ink_lum > 0.9) & (yy < cy - r * 0.1)).astype(np.float32))
+        dark = box & (ink[..., 3] > 0.3) & ((ink_lum < 0.45) | arc) & (dist > r - 2)
         upper = dark & (yy < cy + r * 0.25)
         lower = dark & (yy > cy + r * 0.75)
         lash_u = lib.layer(ink_rgb, ndimage.gaussian_filter(upper.astype(np.float32), 0.6).clip(0, 1) * (ink[..., 3] > 0.02))
@@ -188,6 +210,12 @@ def build(cfg, original, fg, fused, crops, shape):
     mouth, under, mzone = build_mouth(cfg["mouth"], original, skin_rgb, hair)
     skin_rgb[mzone] = under[mzone]
     parts.update(mouth)
+    reddish = (plain[..., 0] - plain[..., 2]) - (painted[..., 0] - painted[..., 2])
+    for iris in irises:
+        cy, cx = [v.mean() for v in np.nonzero(iris)]
+        r = max(np.ptp(np.nonzero(iris)[1]), np.ptp(np.nonzero(iris)[0])) / 2
+        lid_line = (reddish > 0.06) & (yy < cy - r * 1.3) & (yy > cy - r * 2.1) & (np.abs(xx - cx) < r * 1.3) & ~hair
+        skin_rgb[lid_line] = plain[..., :3][lid_line]
     face = lib.layer(skin_rgb, face[..., 3])
 
     chin = float(np.percentile(np.nonzero(contour)[0], 99.8))
@@ -221,18 +249,63 @@ def build(cfg, original, fg, fused, crops, shape):
         bad = collar_mask & (xx >= x0) & (xx <= x1) & (yy >= y0) & (yy <= y1) & (lum < 0.45)
         bad = ndimage.binary_dilation(bad, iterations=3) & collar_mask
         collar[..., :3][bad] = t_rgb[bad]
-    arms = paint("arms", ["front_hair"])
-    for side, sign in (("R", -1), ("L", 1)):
-        arm = arms.copy()
-        arm[..., 3] *= ((xx - split) * sign > 0) & ~collar_area
-        parts[f"arm_{side}"] = arm
+    def no_smears(layer, name):
+        """Black bits of the hair behind that the master's pixels carry at the shoulders."""
+        clean = whole[name]
+        smear = (layer[..., 3] > 0.3) & (layer[..., :3] @ LUMA < 0.3) & (np.abs(layer[..., :3] - clean[..., :3]).max(-1) > 0.15)
+        smear = ndimage.binary_dilation(smear, iterations=2) & (layer[..., 3] > 0.05)
+        layer[..., :3][smear] = clean[..., :3][smear]
+        layer[..., 3][smear] = np.minimum(layer[..., 3][smear], clean[..., 3][smear])
 
-    # Front hair: each side lock is one piece; the bangs are only the curtain over the forehead.
+    no_smears(body, "topwear")
+    no_smears(collar, "topwear")
+    seen_sleeve = owner == idx("arms")
+    body[seen_sleeve] = original[seen_sleeve]
+    body[..., 3] = np.maximum(body[..., 3], seen_sleeve * original[..., 3])
+    body[..., 3] *= ~(collar_area & (owner != idx("topwear")) & (t_a < 0.3))
+
+    # Front hair: one piece down to the eye line, the lower locks under it.
     front = paint("front_hair", ["headwear", "eyewear", "clips"])
-    side_r, side_l = recut.side_locks(front, split, xx, eye_y - gap * 0.8)
-    bangs = recut.curtain(front, split, gap * 0.55, xx, yy, eye_y - gap * 0.05, soft=6)
+    # On the forehead the pass leaves checker noise between the strands. There the master itself is matted against
+    # the face's skin instead, so the bangs hold exactly what differs from the skin.
+    eye_parts = np.zeros(shape, bool)
+    for k, v in parts.items():
+        if k.startswith("eye_") and not k.endswith("closed"):
+            eye_parts |= v[..., 3] > 0.2
+    face_in = ndimage.binary_erosion(contour, iterations=6) & (np.abs(xx - split) < gap * 1.0) & (owner != idx("clips"))
+    near_eyes = ndimage.binary_dilation(eye_parts, iterations=4)
+    forehead = face_in & (yy < eye_y + gap * 0.05) & (yy > eye_y - gap * 1.1) & ~near_eyes
+    matte = np.clip((np.abs(plain[..., :3] - skin_rgb).max(-1) - 0.035) / 0.09, 0, 1)
+    weight = ndimage.gaussian_filter(ndimage.binary_erosion(forehead, iterations=3).astype(np.float32), 2.0) * forehead
+    front[..., :3] = np.where(forehead[..., None], plain[..., :3], front[..., :3])
+    front[..., 3] = front[..., 3] * (1 - weight) + matte * weight
+    # Over the eyes the pass's strands stay, but in the master's own colours, and only where the master shows hair:
+    # neither the whites nor the dark lash line may travel with the bangs.
+    over_eye = face_in & (yy < eye_y + gap * 0.45) & (yy > eye_y - gap * 0.75) & near_eyes
+    tone_l = plain[..., :3] @ LUMA
+    hairness = (1 - smoothstep(0.7, 0.82, tone_l)) * smoothstep(0.2, 0.28, tone_l)
+    front[..., :3][over_eye] = plain[..., :3][over_eye]
+    front[..., 3] = np.where(over_eye, front[..., 3] * hairness, front[..., 3])
+    # Lower down, beside and between the eyes, only skin-coloured pixels and loose specks leave.
+    skin_like = np.abs(front[..., :3] - skin_rgb).max(-1) < 0.05
+    fringe = (yy > eye_y - gap * 0.75) & (yy < eye_y + gap * 0.45) & (np.abs(xx - split) < gap * 1.15)
+    front[..., 3] *= 1 - ndimage.gaussian_filter((skin_like & fringe).astype(np.float32), 0.8)
+    labels, n = ndimage.label(front[..., 3] > 0.2)
+    sizes = ndimage.sum_labels(labels > 0, labels, np.arange(1, n + 1))
+    front[..., 3] *= ~(fringe & np.isin(labels, np.nonzero(sizes < 250)[0] + 1))
+    bangs, side_r, side_l = recut.front_pieces(front, split, xx, yy, eye_y, gap, cfg.get("singleFront"))
+    # Over the face the gaps between strands are real: the pinhole filling would smear hair colour into them.
+    open_skin = ndimage.binary_erosion(contour, iterations=6) & (np.abs(xx - split) < gap * 1.15) \
+        & (yy > eye_y - gap * 1.1) & (yy < eye_y + gap * 0.45)
+    bangs[open_skin] = front[open_skin]
     clips = paint("clips")
-    side_l = lib.over(clips, side_l)
+    bangs = lib.over(clips, bangs)
+    # The lock that hooks under the chin ends beside the cheek instead.
+    from_mid = np.abs(xx - split)
+    hook = (from_mid < gap * 0.95) & (yy > eye_y + gap * 0.3 + np.maximum(from_mid - gap * 0.7, 0) * 1.6)
+    for piece in (bangs, side_r, side_l):
+        if piece is not None:
+            piece[..., 3] *= 1 - ndimage.gaussian_filter(hook.astype(np.float32), 0.8)
 
     rear = paint("back_hair", [n for n in WHOLE if n != "back_hair"])
     split_y = chin + gap * 0.45
@@ -244,26 +317,54 @@ def build(cfg, original, fg, fused, crops, shape):
     glasses[..., 3] = original[..., 3] * ndimage.gaussian_filter(
         ndimage.binary_dilation(owner == idx("eyewear"), iterations=1).astype(np.float32), 0.6).clip(0, 1)
 
-    # Hood: its whole painting lies behind everything; only what is drawn over the hair goes in front.
-    hood_full = whole["headwear"].copy()
-    hood_full[..., 3] *= fg > 0.02
-    mine = owner == idx("headwear")
-    hood_full[mine] = original[mine]
-    ring = mine & (ndimage.distance_transform_edt(fg > 0.5) < gap * 0.3)
+    # Hood: behind everything only the lining inside its outer outline; in front only the fluffy rim and bow.
+    cover = whole["headwear"][..., 3]
+    silhouette = ndimage.binary_fill_holes(cover > 0.5) & (fg > 0.02)
+    paint_rgb = whole["headwear"][..., :3]
+    lining_tone = np.median(paint_rgb[(np.abs(xx - split) < gap * 0.2) & (np.abs(yy - eye_y) < gap * 0.3) & (cover > 0.9)], axis=0)
+    opening = biggest(silhouette & (np.abs(paint_rgb - lining_tone).max(-1) < 0.07), 1)[0]
+    opening = ndimage.binary_dilation(ndimage.binary_fill_holes(opening), iterations=3)
+    edge_dist = ndimage.distance_transform_edt(silhouette)
+    back_rgb = np.where((edge_dist < 10)[..., None], paint_rgb, lining_tone)
+    hood_back = lib.layer(back_rgb.astype(np.float32), ndimage.gaussian_filter(silhouette.astype(np.float32), 0.7))
+    rim = (owner == idx("headwear")) & ~opening & (yy < eye_y + gap * 0.1) & ((lum > 0.6) | (edge_dist < 16))
+    rim = ndimage.binary_opening(rim, iterations=2)
+    labels, n = ndimage.label(rim)
+    sizes = ndimage.sum_labels(rim, labels, np.arange(1, n + 1))
+    rim = np.isin(labels, np.nonzero(sizes > sizes.max() * 0.05)[0] + 1)
+    # High on the head everything light is hood or bow, even where its lavender matches the lining.
+    rim |= (cover > 0.5) & (fg > 0.02) & (yy < eye_y - gap * 0.62) & (lum > 0.6) & (owner != idx("clips")) \
+        & (np.abs(xx - split) > gap * 0.55)
+    # The cat face and the bow's knot are dark drawings inside the fluff.
+    rim = ndimage.binary_fill_holes(ndimage.binary_closing(np.pad(rim, 40), iterations=25))[40:-40, 40:-40] \
+        & silhouette & ~opening
+    rim |= ndimage.binary_dilation(rim, iterations=3) & (owner == idx("headwear")) & ~opening & (yy < eye_y)
+    # The dark line round the fluff's inner edge belongs to the hood.
+    rim |= ndimage.binary_dilation(rim, iterations=7) & (lum < 0.5) & (yy < eye_y - gap * 0.3) \
+        & (np.abs(original[..., :3] - whole["headwear"][..., :3]).max(-1) < 0.2)
     hood_front = original.copy()
-    hood_front[..., 3] = original[..., 3] * ndimage.gaussian_filter((mine & ((yy < eye_y) | ring)).astype(np.float32), 0.7).clip(0, 1)
+    hood_front[..., 3] = original[..., 3] * ndimage.gaussian_filter(rim.astype(np.float32), 0.7).clip(0, 1)
+
+    # Above the hood's lower rim no hair is wider than the hood, or it shows beside it on a turn.
+    within = ndimage.gaussian_filter(ndimage.binary_erosion(silhouette, iterations=40).astype(np.float32), 1.0)
+    above = recut.jagged(xx, yy, eye_y - gap * 0.45, gap * 0.3)
+    for piece in (bangs, side_r, side_l, rear, low_rear):
+        if piece is not None:
+            piece[..., 3] *= 1 - above * (1 - within)
 
     parts.update(ears)
     parts.update({
-        "headdress_back": hood_full, "back_hair_low": low_rear, "back_hair": rear, "body_inner": neck,
-        "jacket_torso": body, "collar_front": collar, "face_base": face, "hair_side_R": side_r,
-        "hair_side_L": side_l, "hair_bangs": bangs, "glasses": glasses, "headdress_main": hood_front,
+        "headdress_back": hood_back, "back_hair_low": low_rear, "back_hair": rear, "body_inner": neck,
+        "jacket_torso": body, "collar_front": collar, "face_base": face, "hair_bangs": bangs, "glasses": glasses, "headdress_main": hood_front,
     })
+    if side_r is not None:
+        parts.update({"hair_side_R": side_r, "hair_side_L": side_l})
     root = [split, eye_y - gap * 1.1]
     cfg["pivots"] = {
-        "hair_side_R": root, "hair_side_L": root, "hair_bangs": root, "back_hair": [split, eye_y - gap * 0.6],
+        "hair_side_R": [split - gap * 0.6, eye_y - gap * 0.2],
+        "hair_side_L": [split + gap * 0.6, eye_y - gap * 0.2], "hair_bangs": root, "back_hair": [split, eye_y - gap * 0.6],
         "body_inner": cfg["neckPivot"], "face_base": cfg["headPivot"], "glasses": [split, eye_y],
         "headdress_main": cfg["headPivot"], "headdress_back": cfg["headPivot"],
-        "arm_R": [split - gap * 0.55, chin + gap * 0.45], "arm_L": [split + gap * 0.55, chin + gap * 0.45],
+       
     }
     return parts

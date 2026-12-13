@@ -37,19 +37,20 @@ def close_pinholes(layer, size=9):
     return out
 
 
-def side_locks(front, split, xx, hairline):
-    """Each side is one piece from the parting to the tips; the two overlap at the parting. The bangs part is
-    only the curtain over the forehead, a second copy on top that ends in strand tips."""
-    right, left = front.copy(), front.copy()
-    right[..., 3] *= 1 - smoothstep(-20, 20, xx - split - 70)
-    left[..., 3] *= smoothstep(-20, 20, xx - split + 70)
-    return close_pinholes(right), close_pinholes(left)
-
-
-def curtain(front, split, half, xx, yy, hairline, soft=55):
-    out = front.copy()
-    out[..., 3] *= (1 - smoothstep(half - soft, half + soft, np.abs(xx - split))) * jagged(xx, yy, hairline, 60)
-    return out
+def front_pieces(front, split, xx, yy, eye_y, gap, single):
+    """The whole front hair is one piece (hair_bangs) from the crown to below the eye line, so the parting is
+    drawn once and the engine's fixed root zone stays high. Only the lower locks are separate, and they start
+    well under it. With `single` there are no separate locks at all."""
+    bangs = close_pinholes(front)
+    if single:
+        return bangs, None, None
+    bangs[..., 3] *= jagged(xx, yy, eye_y + gap * 0.15, gap * 0.35)
+    lower = close_pinholes(front)
+    lower[..., 3] *= smoothstep(-2, 2, yy - (eye_y - gap * 0.2))
+    right, left = lower.copy(), lower.copy()
+    right[..., 3] *= xx < split
+    left[..., 3] *= xx >= split
+    return bangs, right, left
 
 
 def plain_crown(rear, front, tone, eye_y, shape):
@@ -151,9 +152,9 @@ def face_and_ears(face, contour, jaw_y, eye_mid, gap, mouth_y, line, covered, sh
     return out, ears
 
 
-def clean_skin(layer, hair, chin, shape):
-    """Repaint the bare skin of a body layer as one smooth gradient, keeping its outline and the lines that
-    were never near a lock (the collarbones)."""
+def clean_skin(layer, original, hair, chin, gap, shape):
+    """Repaint the bare skin of a body layer as one smooth gradient with one clean-edged chin shadow, keeping
+    its outline and the lines that were never near a lock (the collarbones)."""
     H, W = shape
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     rgb, a = layer[..., :3], layer[..., 3]
@@ -167,8 +168,8 @@ def clean_skin(layer, hair, chin, shape):
     sizes = ndimage.sum_labels(skin, labels, np.arange(1, n + 1))
     skin = labels == sizes.argmax() + 1
     near = ndimage.binary_dilation(hair, iterations=26)
-    inner = ndimage.binary_erosion(skin, iterations=9)
-    good = inner & ~near & (lum > 0.72)
+    inner = ndimage.binary_erosion(skin, iterations=7)
+    good = inner & ~near & (lum > 0.78)
     if good.sum() < 500:
         return layer
     u, v = (xx - W / 2) / W, (yy - chin) / H
@@ -176,21 +177,45 @@ def clean_skin(layer, hair, chin, shape):
     A = np.stack([b[good] for b in basis], 1)
     coef = np.linalg.lstsq(A, rgb[good], rcond=None)[0]
     fit = np.clip(sum(b[..., None] * coef[i] for i, b in enumerate(basis)), 0, 1)
+
+    # The shadow the chin casts, as the master draws it; where a lock hid it, its outline is closed smoothly.
+    drawn = original[..., :3]
+    cast = skin & ~ndimage.binary_dilation(hair, iterations=3) & (yy < chin + gap * 0.75) \
+        & (fit @ LUMA - drawn @ LUMA > 0.07) & (drawn[..., 2] > drawn[..., 1] + 0.05)
+    cast = ndimage.binary_opening(cast, iterations=3)
+    shade = np.zeros(shape, np.float32)
+    if cast.sum() > 500:
+        tone = np.median(drawn[cast], axis=0)
+        closed = ndimage.binary_fill_holes(ndimage.binary_closing(np.pad(cast, 60), iterations=45))[60:-60, 60:-60]
+        labels, n = ndimage.label(closed)
+        sizes = ndimage.sum_labels(closed, labels, np.arange(1, n + 1))
+        closed = labels == sizes.argmax() + 1
+        shape_smooth = ndimage.gaussian_filter(closed.astype(np.float32), 9) > 0.5
+        shade = ndimage.gaussian_filter(shape_smooth.astype(np.float32), 1.2)
+        fit = fit * (1 - shade[..., None]) + tone * shade[..., None]
+
     low = ndimage.gaussian_filter(lum, 9)
-    lines = ndimage.binary_dilation(inner & ~near & (low - lum > 0.07), iterations=2) & ~near
-    paint = ndimage.gaussian_filter((inner & ~lines).astype(np.float32), 2.0) * skin
+    lines = ndimage.binary_dilation(inner & ~near & (low - lum > 0.07), iterations=2) & ~near \
+        & ~ndimage.binary_dilation(shade > 0.01, iterations=14)
+    body = (inner & ~lines) | (skin & (lum > 0.9))
+    paint = ndimage.gaussian_filter(body.astype(np.float32), 2.0) * skin
     out = layer.copy()
     out[..., :3] = rgb * (1 - paint[..., None]) + fit * paint[..., None]
     return out
 
 
 def no_specks(layer, hair):
-    """Blue hair specks left on the sweater: replace them with the knit around them."""
+    """Blue hair specks and dark dots left on the sweater and shoulders: replace them with what is around."""
     rgb = layer[..., :3]
-    near = ndimage.binary_dilation(hair, iterations=14) & (layer[..., 3] > 0.6)
-    calm = np.stack([ndimage.median_filter(rgb[..., i], 13) for i in range(3)], -1)
-    blue = (rgb[..., 2] - rgb[..., 0]) - (calm[..., 2] - calm[..., 0]) > 0.05
-    speck = ndimage.binary_dilation(near & blue, iterations=2) & near
+    near = ndimage.binary_dilation(hair, iterations=30) & (layer[..., 3] > 0.6)
+    calm = np.stack([ndimage.median_filter(rgb[..., i], 21) for i in range(3)], -1)
+    blue = (rgb[..., 2] - rgb[..., 0]) - (calm[..., 2] - calm[..., 0]) > 0.035
+    dark = calm @ LUMA - rgb @ LUMA > 0.1
+    labels, n = ndimage.label(near & dark)
+    if n:
+        sizes = ndimage.sum_labels(near & dark, labels, np.arange(1, n + 1))
+        dark = np.isin(labels, np.nonzero(sizes < 260)[0] + 1)
+    speck = ndimage.binary_dilation(near & (blue | dark), iterations=2) & near
     out = layer.copy()
     out[..., :3][speck] = calm[speck]
     return out
