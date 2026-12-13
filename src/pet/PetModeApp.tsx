@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Lock, Move, Unlock, X } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
-import BrandLoop from "../brand/BrandLoop";
+import Character from "../brand/Character";
 import {
   closePetWindow,
   desktop,
@@ -142,7 +142,7 @@ export default function PetModeApp({ mode }: { mode: "pet" | "obs" }) {
           cursor: mode === "pet" && !passthrough ? "grab" : "default",
         }}
       >
-        <BrandLoop controls={false} />
+        <div style={{ width: "min(300px, 90vw)" }}><Character /></div>
         {snapshot && (
           <div
             style={{

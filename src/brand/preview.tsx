@@ -1,6 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
-import BrandLoop from "./BrandLoop";
+import Character from "./Character";
 import { BrandMark, BrandWordmark } from "./Brand";
 import "../design.css";
 import "./preview.css";
@@ -29,17 +29,17 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           className="brand-preview-feature"
           aria-label="로고 모션 미리보기"
         >
-          <BrandLoop />
+          <Character />
         </section>
         <p className="brand-preview-caption">
-          사람 윤곽 · 삼각 메쉬 · 제어점
+          로고 캐릭터 · 커서를 따라 보고, 누르면 폴짝 뜁니다
         </p>
         <div className="brand-assets">
           <a href="./brand/mark.svg" download>
             심볼 SVG
           </a>
           <a href="./logo.svg" download>
-            앱 아이콘 SVG
+            로고 SVG
           </a>
         </div>
       </main>

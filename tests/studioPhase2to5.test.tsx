@@ -276,8 +276,8 @@ describe("Phase 5: Daylight Acrylic landing page smoke check", () => {
   it("renders LandingApp cleanly without runtime errors or external copyrighted character links", () => {
     const html = renderToStaticMarkup(<LandingApp />);
     expect(html).toContain("flat");
-    expect(html).toContain("StudioPhysicsEngine");
-    expect(html).toContain("MIT License");
+    expect(html).toContain("logo-icon.svg");
+    expect(html).toContain("MIT");
     expect(html).toContain("./studio.html");
     expect(html).not.toContain("langcore-live2d-studio.togetherconsider");
   });

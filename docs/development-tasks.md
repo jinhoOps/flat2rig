@@ -13,7 +13,7 @@
 | **Phase 2 · 앱 내 47파츠 제작기 · QA · 스튜디오 팩** | 완료 | • 47파츠 확장 PSD 매핑 타겟(`psdLayers.ts`, `workflow.ts`, `PsdMappingPanel.tsx`) + 18파츠 호환 유지<br>• 28점 랜드마크 기반 자동 피벗(`deriveStudioPivotsFromProject`) + `RigProfile.studioPivots` `.flat2rig` 저장 + 뒷머리 커버리지/이음새 QA(`rigQa.ts`, `LayerPreparePanel.tsx`)<br>• 스튜디오 팩(`rig.json` v2 + `expressions/*.exp3.json` + `qa-report.json`) ZIP 내보내기(`manifestExport.ts`, `ExportModal.tsx`) |
 | **Phase 3 · 실시간 로컬 트래킹 · 립싱크** | 완료 | • Casiez et al. (2012) `OneEuroFilterBank`(`oneEuroFilter.ts`), RMS+스펙트럼 마이크 립싱크(`audioLipSync.ts`), 커서 추적·ARKit 52 블렌드셰이프 매핑·프라이버시 웹캠 추적(`faceTracker.ts`)<br>• `Viewport.tsx`·`PlaybackPanel.tsx` 실시간 트래킹(자동/커서/마이크/웹캠) 통합 |
 | **Phase 4 · Tauri v2 네이티브 펫 · Rust 브리지 · MCP** | 완료 | • `src-tauri/src/pet.rs`: Tauri v2 투명 클릭-스루 데스크톱 펫 창(`?mode=pet`), `capabilities/default.json` 권한 등록<br>• `src-tauri/src/bridge.rs`: 외부 크레이트 추가 없는 Rust stdlib 루프백 HTTP(`127.0.0.1:17420`) + VTS UDP(`21412`) 로컬 브리지(`?mode=obs`, `/obs`)<br>• `scripts/flat2rig-mcp.mjs`: 무의존성 Node ESM stdio MCP 서버 |
-| **Phase 5 · 랜딩 페이지 & GitHub Pages** | 완료 | • `landing.html` + `src/landing/`(실시간 `StudioPhysicsEngine` + `deformStudioPartMesh` 데모 캔버스 포함, `DESIGN.md` Daylight Acrylic 테마)<br>• `vite.config.ts`(`base: "./"` 멀티페이지) + `scripts/build-pages.mjs`(`dist-pages/`) + `.github/workflows/pages.yml` (`https://jinhoOps.github.io/flat2rig/`) |
+| **Phase 5 · 랜딩 페이지 & GitHub Pages** | 완료 | • `landing.html` + `src/landing/`(로고 캐릭터 인터랙티브 데모 `src/brand/Character.tsx` 포함, `DESIGN.md` Daylight Acrylic 테마)<br>• `vite.config.ts`(`base: "./"` 멀티페이지) + `scripts/build-pages.mjs`(`dist-pages/`) + `.github/workflows/pages.yml` (`https://jinhoOps.github.io/flat2rig/`) |
 
 > 아래 기존 작업 이력(`T0~T16`, `2026-11-19 방향 전환`, `B1~B8`)은 과거 체크포인트와 검증 기준선 기록으로 보존합니다.
 

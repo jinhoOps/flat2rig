@@ -1,4 +1,4 @@
-import BrandLoop from "../../brand/BrandLoop";
+import Character from "../../brand/Character";
 import { ChevronRight, CircleHelp, FolderOpen, ImagePlus, Layers } from "lucide-react";
 import type { Workspace } from "../useWorkspace";
 
@@ -8,7 +8,7 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
   return (
     <div className="welcome" role="region" aria-label="일러스트 드롭 영역">
       <div className="welcome-drop-zone">
-        <BrandLoop />
+        <Character />
         <h1>캐릭터 PSD를 움직이게</h1>
         <p>
           파츠별 레이어 PSD를 열면 눈 · 입 · 표정을 자동으로 준비합니다.

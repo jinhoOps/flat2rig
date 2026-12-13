@@ -754,8 +754,8 @@ button.layer-group-header:hover:not(:disabled) {
     var(--rim-crystal),
     0 12px 36px rgba(15, 23, 42, 0.05);
 }
-.welcome-drop-zone > .brand-loop {
-  max-width: 358px;
+.welcome-drop-zone > .brand-character {
+  max-width: 230px;
   margin-bottom: 4px;
 }
 .welcome-art {
