@@ -208,8 +208,9 @@ button.engine-cta {
   gap: 12px;
   padding: 16px;
   box-sizing: border-box;
-  background: rgba(246, 247, 250, 0.94);
-  color: #161920;
+  /* The panel colour of the current theme, so the progress and error text stays readable. */
+  background: var(--surface);
+  color: var(--ink-primary);
   overflow: auto;
 }
 .engine-cover .cat-progress {
@@ -248,7 +249,7 @@ button.engine-cta {
   padding: 6px 10px 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--warn-border);
-  background: #fff;
+  background: var(--surface);
   color: var(--warn);
   font-size: 13px;
 }
@@ -268,7 +269,7 @@ button.engine-cta {
   margin-left: auto;
 }
 .engine-side {
-  width: 260px;
+  width: 290px;
   overflow: auto;
   padding: 8px 12px;
 }

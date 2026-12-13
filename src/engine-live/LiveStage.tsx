@@ -83,7 +83,8 @@ export default function LiveStage({
             <div className="engine-cover">
               <div className="engine-card">
                 {live.error && <ErrorNote error={live.error} />}
-                {live.issues.length > 0 && (
+                {/* Warnings about a pack that was built fine have no place next to an engine error. */}
+                {live.issues.some((i) => i.severity === "error") && (
                   <ul className="engine-issues">
                     {live.issues.map((issue, i) => (
                       <li key={i} className={`is-${issue.severity}`}>
