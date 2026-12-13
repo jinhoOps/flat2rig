@@ -1,17 +1,10 @@
-import { useState } from "react";
+import {
+  Download,
+} from "lucide-react";
 import LivePanel from "../engine-live/LivePanel";
 import { useLivePhase } from "../engine-live/useStage";
-import { Download } from "lucide-react";
 import type { Project } from "../types";
 import { selectExpressionPreset, updatePlayback } from "../rig/state";
-import { DEFAULT_TRACKING_CONFIG, type TrackingConfig, type TrackingMode } from "../studio/faceTracker";
-import {
-  desktop,
-  getBridgeStatus,
-  startLocalBridge,
-  stopLocalBridge,
-  type BridgeStatus,
-} from "../native";
 
 interface Props {
   project: Project;
@@ -22,17 +15,7 @@ interface Props {
   onCommitDrag: () => void;
   onExportPng: () => void;
   onEngineSetup?: () => void;
-  trackingConfig?: TrackingConfig;
-  trackingNote?: string | null;
-  onChangeTracking?: (patch: Partial<TrackingConfig>) => void;
 }
-
-const TRACKING_MODES: readonly { id: TrackingMode; label: string }[] = [
-  { id: "auto", label: "자동" },
-  { id: "cursor", label: "커서" },
-  { id: "mic", label: "마이크" },
-  { id: "webcam", label: "웹캠" },
-];
 
 export default function PlaybackPanel({
   project,
@@ -43,32 +26,9 @@ export default function PlaybackPanel({
   onCommitDrag,
   onExportPng,
   onEngineSetup = () => {},
-  trackingConfig,
-  trackingNote,
-  onChangeTracking,
 }: Props) {
   const pb = project.playback;
-  const track = trackingConfig ?? DEFAULT_TRACKING_CONFIG;
   const livePhase = useLivePhase();
-  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus | null>(null);
-  const [bridgeBusy, setBridgeBusy] = useState(false);
-
-  const refreshNativeStatus = async () => {
-    if (!desktop) return;
-    setBridgeStatus(await getBridgeStatus());
-  };
-
-  const toggleBridge = async () => {
-    if (!desktop || bridgeBusy) return;
-    setBridgeBusy(true);
-    try {
-      const next = bridgeStatus?.running ? await stopLocalBridge() : await startLocalBridge();
-      setBridgeStatus(next);
-    } finally {
-      setBridgeBusy(false);
-    }
-  };
-
   const livePanel = <LivePanel project={project} busy={busy} onSetup={onEngineSetup} />;
   // The settings below drive the simple preview, not the live engine.
   if (livePhase === "live") return livePanel;
@@ -165,19 +125,6 @@ export default function PlaybackPanel({
             />
             테스트용 자동 입 개폐 (데모)
           </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={pb.physicsEnabled !== false}
-              disabled={busy}
-              onChange={(e) =>
-                onCommit(
-                  updatePlayback(project, { physicsEnabled: e.target.checked }),
-                )
-              }
-            />
-            다단 물리 시뮬레이션 (Physics3)
-          </label>
         </div>
 
         <div className="param-row" style={{ marginTop: 10 }}>
@@ -205,159 +152,11 @@ export default function PlaybackPanel({
             onBlur={onCommitDrag}
           />
         </div>
-
-        <details className="ux-more" style={{ marginTop: 10 }}>
-          <summary>스튜디오 물리 · 애니메이션 효과</summary>
-          <div className="param-row">
-            <div className="param-head">
-              <label htmlFor="physics-intensity">물리 반응 강도</label>
-              <span className="param-val">{(pb.physicsIntensity ?? 1).toFixed(2)}×</span>
-            </div>
-            <input
-              id="physics-intensity"
-              aria-label="물리 반응 강도"
-              type="range"
-              min="0"
-              max="2"
-              step="0.05"
-              disabled={busy || pb.physicsEnabled === false}
-              value={pb.physicsIntensity ?? 1}
-              onPointerDown={onBeginDrag}
-              onChange={(e) => {
-                onBeginDrag();
-                onPreviewDrag(
-                  updatePlayback(project, { physicsIntensity: +e.target.value }),
-                );
-              }}
-              onPointerUp={onCommitDrag}
-              onBlur={onCommitDrag}
-            />
-          </div>
-          <div className="param-row">
-            <div className="param-head">
-              <label htmlFor="physics-wind">바람 세기 (좌우)</label>
-              <span className="param-val">{(pb.physicsWind ?? 0).toFixed(2)}</span>
-            </div>
-            <input
-              id="physics-wind"
-              aria-label="바람 세기 (좌우)"
-              type="range"
-              min="-1"
-              max="1"
-              step="0.05"
-              disabled={busy || pb.physicsEnabled === false}
-              value={pb.physicsWind ?? 0}
-              onPointerDown={onBeginDrag}
-              onChange={(e) => {
-                onBeginDrag();
-                onPreviewDrag(
-                  updatePlayback(project, { physicsWind: +e.target.value }),
-                );
-              }}
-              onPointerUp={onCommitDrag}
-              onBlur={onCommitDrag}
-            />
-          </div>
-          <div className="check-options">
-            <label>
-              <input
-                type="checkbox"
-                checked={pb.bangsShadow === true}
-                disabled={busy}
-                onChange={(e) =>
-                  onCommit(
-                    updatePlayback(project, { bangsShadow: e.target.checked }),
-                  )
-                }
-              />
-              앞머리 그림자 투영 (WebGL2)
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={pb.bangsThrough === true}
-                disabled={busy}
-                onChange={(e) =>
-                  onCommit(
-                    updatePlayback(project, { bangsThrough: e.target.checked }),
-                  )
-                }
-              />
-              앞머리 투과 눈썹 · 속눈썹
-            </label>
-          </div>
-        </details>
       </section>
 
       <section>
         <div className="section-title">
           <span>03</span>
-          <h2>실시간 입력 · 트래킹</h2>
-        </div>
-        <div className="seg" role="group" aria-label="실시간 입력 모드">
-          {TRACKING_MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={track.mode === m.id ? "active" : ""}
-              disabled={busy || !onChangeTracking}
-              onClick={() => onChangeTracking?.({ mode: m.id })}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        {track.mode === "mic" && (
-          <div className="param-row" style={{ marginTop: 10 }}>
-            <div className="param-head">
-              <label htmlFor="mic-gain">마이크 감도</label>
-              <span className="param-val">{track.micGain.toFixed(1)}×</span>
-            </div>
-            <input
-              id="mic-gain"
-              aria-label="마이크 감도"
-              type="range"
-              min="0.5"
-              max="3.0"
-              step="0.1"
-              disabled={busy || !onChangeTracking}
-              value={track.micGain}
-              onChange={(e) => onChangeTracking?.({ micGain: +e.target.value })}
-            />
-          </div>
-        )}
-        {track.mode === "webcam" && (
-          <div className="check-options" style={{ marginTop: 8 }}>
-            <label>
-              <input
-                type="checkbox"
-                checked={track.privacyMode}
-                disabled={busy || !onChangeTracking}
-                onChange={(e) => onChangeTracking?.({ privacyMode: e.target.checked })}
-              />
-              프라이버시 모드 (카메라 숨김)
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={track.mirror}
-                disabled={busy || !onChangeTracking}
-                onChange={(e) => onChangeTracking?.({ mirror: e.target.checked })}
-              />
-              좌우 반전 (거울)
-            </label>
-          </div>
-        )}
-        {trackingNote && (
-          <p className="muted tiny" style={{ marginTop: 8 }}>
-            {trackingNote}
-          </p>
-        )}
-      </section>
-
-      <section>
-        <div className="section-title">
-          <span>04</span>
           <h2>지금 모습 저장</h2>
         </div>
         <button
@@ -371,39 +170,6 @@ export default function PlaybackPanel({
         <p className="muted tiny" style={{ marginTop: 8 }}>
           핸들·메쉬·안내선 없이 현재 표정·포즈 상태를 투명 RGBA PNG로 저장합니다.
         </p>
-
-        <details
-          className="ux-more"
-          style={{ marginTop: 12 }}
-          onToggle={(e) => {
-            if ((e.currentTarget as HTMLDetailsElement).open) {
-              void refreshNativeStatus();
-            }
-          }}
-        >
-          <summary>간단 미리보기의 OBS / Agent 브리지</summary>
-          {desktop ? (
-            <div style={{ display: "grid", gap: 8 }}>
-              <button
-                type="button"
-                className="full"
-                disabled={busy || bridgeBusy}
-                onClick={() => void toggleBridge()}
-              >
-                {bridgeStatus?.running ? "로컬 OBS · Agent 브리지 중지" : "로컬 OBS · Agent 브리지 시작"}
-              </button>
-              {bridgeStatus?.running && (
-                <p className="muted tiny">
-                  HTTP: <code>{bridgeStatus.httpUrl}</code> · OBS: <code>{bridgeStatus.obsUrl}</code> · VTS UDP :{bridgeStatus.udpPort}
-                </p>
-              )}
-            </div>
-          ) : (
-            <p className="muted tiny">
-              로컬 HTTP/UDP 브리지는 데스크톱 앱에서 실행됩니다.
-            </p>
-          )}
-        </details>
       </section>
     </>
   );

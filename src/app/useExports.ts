@@ -18,7 +18,6 @@ import {
 } from "../rig/render";
 import { loadImage, pixels } from "../images";
 import { saveFile } from "../native";
-import { exportStudioPackZip } from "../studio/manifestExport";
 import type { TaskRunner } from "./useTaskRunner";
 import type { ProjectStore } from "./useProjectStore";
 import type { WorkspaceView } from "./useWorkspaceView";
@@ -169,24 +168,6 @@ export function useExports(runner: TaskRunner, store: ProjectStore, view: Worksp
       setError(String(e));
     }
   };
-  const exportStudioPack = () => {
-    const cur = projectRef.current;
-    if (!cur || !cur.parts.length) return;
-    setModal(null);
-    void task("스튜디오 팩 생성 중", async (signal) => {
-      const bytes = await exportStudioPackZip(cur);
-      signal.throwIfAborted();
-      const saved = await saveFile(`${safeName(cur.name)}_studio_pack.zip`, bytes);
-      if (saved) {
-        setDelivered(true);
-        notify("47파츠 스튜디오 팩(rig.json · .exp3.json · QA 리포트)을 내보냈습니다.");
-        celebrate(
-          "스튜디오 팩을 내보냈습니다",
-          `표정 ${cur.expressions.length}종 (.exp3.json) · rig.json v2 · qa-report.json`,
-        );
-      }
-    });
-  };
   return {
     csv,
     setCsv,
@@ -197,7 +178,6 @@ export function useExports(runner: TaskRunner, store: ProjectStore, view: Worksp
     exportCurrentFramePng,
     save,
     output,
-    exportStudioPack,
     exportArtPsdForEdit,
     inspectArtPsdReimport,
     confirmArtPsdReimport,

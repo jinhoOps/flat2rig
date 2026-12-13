@@ -438,3 +438,34 @@ describe("Project schema v4 & PhotoCraft art.psd roundtrip", () => {
     expect(reloaded.parts.length).toBe(project.parts.length);
   }, 120000);
 });
+
+describe("projects saved with the removed studio engine", () => {
+  it("open with the extra fields dropped", async () => {
+    const project = makeTestProject();
+    const old = {
+      ...project,
+      rigProfile: {
+        ...project.rigProfile,
+        // Deliberately incomplete: a field nothing reads any more must not fail the load.
+        studioPivots: { headPivot: [8, 12], bust: "?" },
+      },
+      playback: {
+        ...project.playback,
+        physicsEnabled: false,
+        physicsIntensity: 99,
+        physicsWind: -1,
+        bangsShadow: true,
+        bangsThrough: true,
+      },
+    } as unknown as Project;
+
+    for (const version of [3, 4] as const) {
+      const loaded = loadProject(await saveProject(old, { version }));
+      expect(loaded.parts.map((p) => p.id)).toEqual(project.parts.map((p) => p.id));
+      expect(loaded.rigProfile).not.toHaveProperty("studioPivots");
+      for (const key of ["physicsEnabled", "physicsIntensity", "physicsWind", "bangsShadow", "bangsThrough"])
+        expect(loaded.playback).not.toHaveProperty(key);
+      expect(loaded.playback.autoBlink).toBe(project.playback.autoBlink);
+    }
+  });
+});

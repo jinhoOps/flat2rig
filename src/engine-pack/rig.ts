@@ -75,28 +75,21 @@ function faceCentre(project: PivotSource): { mouth: Point; chin: Point } {
   return { mouth: settle(mouth, "mouth", MOUTH_OFF_MIDLINE), chin: settle(chin, "chin", CHIN_OFF_MIDLINE) };
 }
 
-type PivotSource = Pick<Project, "landmarks" | "rigProfile" | "landmarkProvenance">;
+type PivotSource = Pick<Project, "landmarks" | "landmarkProvenance">;
 
-/** From landmarks (chin = head pivot), or `rigProfile.studioPivots` when the project carries them. */
+/** From landmarks: the chin is the head pivot. */
 export function derivePivots(project: PivotSource, scale: number): RigPivots {
   const lm = { ...project.landmarks, ...faceCentre(project) };
   const at = (p: Point): Vec => [round(p.x * scale), round(p.y * scale)];
   const headH = Math.hypot(lm.chin.x - lm.crown.x, lm.chin.y - lm.crown.y) || 1;
   const down = { x: (lm.chin.x - lm.crown.x) / headH, y: (lm.chin.y - lm.crown.y) / headH };
-  const derived: RigPivots = {
+  return {
     headPivot: at(lm.chin),
     neckPivot: at({ x: lm.chin.x + down.x * headH * NECK_DROP, y: lm.chin.y + down.y * headH * NECK_DROP }),
     eyeLCenter: at(lm.eyeL),
     eyeRCenter: at(lm.eyeR),
     mouthCenter: at(lm.mouth),
   };
-  const saved = project.rigProfile.studioPivots;
-  if (!saved) return derived;
-  for (const key of Object.keys(derived) as (keyof RigPivots)[]) {
-    const v = saved[key];
-    if (v && v.every(Number.isFinite)) derived[key] = [round(v[0] * scale), round(v[1] * scale)];
-  }
-  return derived;
 }
 
 /** The point a part turns or sways around, from its engine id. */

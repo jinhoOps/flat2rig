@@ -999,7 +999,7 @@ export function expandTarget(target: string): string[] {
   return target.includes("{S}") ? [target.replace("{S}", "L"), target.replace("{S}", "R")] : [target];
 }
 
-/** Part ids offered in the mapping UI: the 18 defaults, extras, and extended 47-part studio roles. */
+/** Part ids offered in the mapping UI: the 18 defaults, then extras. */
 export function mappingTargetOptions(extra: readonly string[] = []): string[] {
   const base = [
     ...DEFAULT_IDS,
@@ -1011,7 +1011,7 @@ export function mappingTargetOptions(extra: readonly string[] = []): string[] {
     "acc_glasses",
     "hands",
     "mouth_all",
-    // Extended 47-part studio roles
+    // Finer layers the live engine can use (closed eyes, mouth pieces, small details)
     "eyeL_highlight_main",
     "eyeR_highlight_main",
     "eyeL_highlight_sub",

@@ -1,5 +1,4 @@
 pub mod analysis;
-pub mod bridge;
 pub mod core;
 pub mod engine_host;
 pub mod inference;
@@ -998,13 +997,13 @@ async fn read_pasted_path(path: String) -> Result<PastedPathFile, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .on_window_event(pet::close_with_main)
         .setup(|app| {
             let app_data_dir = app.path().app_local_data_dir().ok();
             let analysis_state = AnalysisState::new(app_data_dir).map_err(std::io::Error::other)?;
             app.manage(analysis_state);
             app.manage(updater::PendingUpdate::default());
             app.manage(pet::PetState::default());
-            app.manage(bridge::BridgeManager::default());
             if std::env::var_os("FLAT2RIG_HEADLESS_SMOKE").is_some() {
                 if let Some(window) = app.get_webview_window("main") {
                     window.hide()?;
@@ -1039,9 +1038,6 @@ pub fn run() {
             pet::close_pet_window,
             pet::set_pet_passthrough,
             pet::get_pet_window_state,
-            bridge::start_local_bridge,
-            bridge::stop_local_bridge,
-            bridge::get_bridge_status,
             updater::get_app_version,
             updater::check_app_update,
             updater::install_app_update,

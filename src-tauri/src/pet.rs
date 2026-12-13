@@ -39,6 +39,16 @@ pub fn clamp_pet_size(width: Option<u32>, height: Option<u32>) -> (u32, u32) {
     (w, h)
 }
 
+/// The pet belongs to the editor: its settings and the unlock for click-through live there, so
+/// closing the editor closes the pet too and the app can exit (which stops the engine).
+pub fn close_with_main(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+        if let Some(pet) = window.app_handle().get_webview_window(PET_WINDOW_LABEL) {
+            let _ = pet.destroy();
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn open_pet_window(
     app: AppHandle,

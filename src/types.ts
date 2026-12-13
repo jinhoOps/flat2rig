@@ -1,5 +1,4 @@
 import type { SkinningCache } from "./rig/skinning";
-import type { StudioRigPivots } from "./studio/types";
 
 export type Point = { x: number; y: number };
 export type LandmarkId = "eyeL" | "eyeR" | "mouth" | "chin" | "crown";
@@ -398,7 +397,6 @@ export interface RigProfile {
     body: number;
   };
   clippingTargets?: Record<string, string>;
-  studioPivots?: StudioRigPivots;
 }
 
 export interface PlaybackSettings {
@@ -408,11 +406,6 @@ export interface PlaybackSettings {
   autoBreath: boolean;
   autoIdle: boolean;
   autoMouthDemo?: boolean;
-  physicsEnabled?: boolean;
-  physicsIntensity?: number;
-  physicsWind?: number;
-  bangsShadow?: boolean;
-  bangsThrough?: boolean;
   shortcuts: Record<string, string>;
 }
 

@@ -174,17 +174,12 @@ describe("id mapping", () => {
 });
 
 describe("rig and textures", () => {
-  it("derives pivots from landmarks, lets studioPivots override them, and scales both", () => {
+  it("derives pivots from landmarks and scales them", () => {
     const p = project([]);
     const pivots = derivePivots(p, 0.5);
     expect(pivots.headPivot).toEqual([25, 24]);
     expect(pivots.neckPivot[1]).toBeGreaterThan(pivots.headPivot[1]);
     expect(pivots.eyeLCenter[0]).toBeGreaterThan(pivots.eyeRCenter[0]);
-    p.rigProfile = {
-      ...p.rigProfile,
-      studioPivots: { headPivot: [10, 20], neckPivot: [10, 30], eyeLCenter: [1, 1], eyeRCenter: [2, 2], mouthCenter: [3, 3] },
-    };
-    expect(derivePivots(p, 0.5).headPivot).toEqual([5, 10]);
   });
 
   it("moves a detected mouth and chin that sit on a cheek back to the midline", () => {

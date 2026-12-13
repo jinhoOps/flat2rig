@@ -53,7 +53,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "hair_side_{S}": "옆머리 · 좌우 자동",
 };
 
-const STUDIO_TARGET_LABELS: Record<string, string> = {
+const DETAIL_TARGET_LABELS: Record<string, string> = {
   eyeL_highlight_main: "주 하이라이트 L",
   eyeR_highlight_main: "주 하이라이트 R",
   eyeL_highlight_sub: "보조 하이라이트 L",
@@ -82,7 +82,7 @@ const STUDIO_TARGET_LABELS: Record<string, string> = {
 
 export function targetLabel(id: string): string {
   if (TEMPLATE_LABELS[id]) return TEMPLATE_LABELS[id];
-  if (STUDIO_TARGET_LABELS[id]) return STUDIO_TARGET_LABELS[id];
+  if (DETAIL_TARGET_LABELS[id]) return DETAIL_TARGET_LABELS[id];
   const known = META.get(id);
   if (known) return known[1];
   return describeDynamicPart(id).name;

@@ -4,7 +4,7 @@
   "version": "0.2.0-3",
   "identifier": "studio.flat2rig.desktop",
   "build": { "beforeDevCommand": "npm run dev", "devUrl": "http://127.0.0.1:1420", "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
-  "app": { "windows": [{ "label": "main", "title": "flat2rig — Cubism preparation studio", "width": 1440, "height": 960, "minWidth": 1100, "minHeight": 720, "dragDropEnabled": false }], "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost http://127.0.0.1:*; worker-src 'self' blob:; font-src 'self' data:; frame-src http://127.0.0.1:*" } },
+  "app": { "windows": [{ "label": "main", "title": "flat2rig — Cubism preparation studio", "width": 1440, "height": 960, "minWidth": 1100, "minHeight": 720, "dragDropEnabled": false }], "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost; worker-src 'self' blob:; font-src 'self' data:; frame-src http://127.0.0.1:*" } },
   "bundle": {
     "active": true,
     "targets": ["msi"],
