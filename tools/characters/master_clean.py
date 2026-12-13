@@ -1,6 +1,6 @@
 """Finish an approved master: fill small spots, lighten the knit, and cut it off its flat background.
 
-    python tools/characters/master_clean.py in.png out.png [--spot x,y,r ...] [--lighten y0,amount] [--smooth x0,y0,x1,y1] [--plum-lines x0,y0,x1,y1]
+    python tools/characters/master_clean.py in.png out.png [--spot x,y,r ...] [--lighten y0,amount] [--smooth x0,y0,x1,y1]
 
 `out.png` is RGBA; `out_grey.png` next to it is the same on mid grey (the background for later part edits).
 """
@@ -24,6 +24,9 @@ def matte(rgb, bg):
     a = np.clip(((rgb - bg) * span).sum(-1) / np.maximum((span * span).sum(-1), 1e-4), 0, 1)
     a = np.where(back, 0, np.where(inner, 1, a))
     colour = np.where((a[..., None] < 0.98) & (a[..., None] > 0), fore, rgb)
+    # Rim pixels that kept a green cast take the colour of the nearest clean one (the character has no green).
+    cast = (colour[..., 1] > colour[..., 0] + 0.02) & (colour[..., 1] > colour[..., 2] + 0.02)
+    colour = np.where(cast[..., None], lib.nearest_fill(colour, ~cast & (a > 0.9)), colour)
     return lib.layer(colour, a)
 
 
@@ -34,7 +37,6 @@ def main():
     ap.add_argument("--spot", action="append", default=[], help="x,y,r: repaint a stray mark from its surroundings")
     ap.add_argument("--lighten", help="y0,amount: paler violet knit below y0")
     ap.add_argument("--smooth", help="x0,y0,x1,y1: median-filter away fine texture in this box")
-    ap.add_argument("--plum-lines", help="x0,y0,x1,y1: lift near-black lines in this box to the drawing's plum line colour")
     a = ap.parse_args()
     rgb = lib.load(a.src)[..., :3]
     bg = np.median(rgb[:8].reshape(-1, 3), axis=0)
@@ -45,9 +47,6 @@ def main():
     if a.smooth:
         x0, y0, x1, y1 = (int(float(v)) for v in a.smooth.split(","))
         rgb[y0:y1, x0:x1] = ndimage.median_filter(rgb[y0:y1, x0:x1], (7, 7, 1))
-    if a.plum_lines:
-        x0, y0, x1, y1 = (int(float(v)) for v in a.plum_lines.split(","))
-        rgb[y0:y1, x0:x1] = np.maximum(rgb[y0:y1, x0:x1], np.array([78, 48, 84], np.float32) / 255)
     if a.lighten:
         y0, amount = (float(v) for v in a.lighten.split(","))
         hsv = np.asarray(Image.fromarray((rgb * 255).round().astype(np.uint8)).convert("HSV"), np.float32)
