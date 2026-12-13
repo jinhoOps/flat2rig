@@ -1,4 +1,4 @@
-"""Crop/zoom a master draft on its own flat background, so framing is exact before a refine pass.
+"""Crop/zoom/level a master draft on its own flat background, so framing is exact before a refine pass.
 
     python tools/characters/reframe.py in.png out.png --scale 1.2 --top -40 [--center 552]
 """
@@ -15,9 +15,12 @@ def main():
     ap.add_argument("--scale", type=float, required=True)
     ap.add_argument("--top", type=float, default=0, help="source y that becomes the top edge (negative adds headroom)")
     ap.add_argument("--center", type=float, help="source x that becomes the middle")
+    ap.add_argument("--rotate", type=float, default=0, help="degrees, positive = counter-clockwise; levels tilted eyes before a refine pass")
     a = ap.parse_args()
     im = Image.open(a.src).convert("RGB")
     W, H = im.size
+    if a.rotate:
+        im = im.rotate(a.rotate, Image.BICUBIC, fillcolor=im.getpixel((6, 6)))
     w, h = W / a.scale, H / a.scale
     cx = a.center if a.center is not None else W / 2
     x0, y0 = cx - w / 2, a.top

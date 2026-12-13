@@ -72,3 +72,14 @@ node tools/characters/build.mjs --char sutteang --drawing <원화> --matte <누�
 ## 4. 아직 정하지 않은 것
 
 완전 자동 단계와 캐릭터별 입력의 구분, 앱에 넣을 순서는 새 마스터 파이프라인을 한 번 돌린 뒤에 쓴다. 리땡의 수정본 팩은 만들지 않았다.
+
+## 정면 마스터 다시 그리기 (Qwen-Image-Edit-2511, 로컬)
+
+원본은 캐릭터 참고용으로만 쓰고, Live2D용 정면 마스터를 새로 그린 뒤 사용자가 고르면 분리한다.
+
+- 실행: `tools/characters/qwen_edit.py --jobs jobs.json --comfy-dir <ComfyUI>`. 12 GB VRAM / 32 GB RAM에서는 ComfyUI를 `--disable-pinned-memory --disable-async-offload --reserve-vram 1.0`로 띄운다(기본 설정에서는 한 번 죽었다). 1104×1472 한 장에 약 50초.
+- "머리는 화면의 40%", "고개를 똑바로" 같은 지시는 잘 안 먹는다. `reframe.py`로 확대·이동·회전해 눈높이를 맞춘 뒤 그 결과를 다시 편집시키면 정확하다.
+- 초록 배경에서 머리를 새로 그리면 끝이 연두색으로 번진다. `despill.py`로 배경을 한 색으로 펴고 번진 픽셀을 머리색으로 되돌린다.
+- 눈은 마스터를 1.5배로 키운 뒤 얼굴만 원본 얼굴과 함께 다시 그려 `face_refine.py`로 눈·입만 붙인다. 원본보다 채도와 하이라이트가 세지므로 확대해서 확인한다.
+- "complete"(가려진 부분까지 그려 달라는) 프롬프트와 포즈 참고 방식은 정체성이 무너져 버렸다.
+- 옷깃처럼 원본에서 손에 가려진 부분은 시드마다 다르게 지어내므로 고를 때 따로 본다.
