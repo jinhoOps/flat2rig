@@ -6,16 +6,15 @@
 import type { Point } from "../types";
 
 /** The arc's height as a share of the lash width: higher reads as a forced, round smile. */
-const RISE = 0.18;
+const RISE = 0.155;
 /** The middle of the arc's height, down the eye opening: the centre is 0.5, a blink's lid line about 0.8. */
 const DEPTH = 0.65;
 /** Line weight limits as shares of the lash width: spikes and single-layer eyes read thicker than they are. */
-const WEIGHT = [0.045, 0.11] as const;
-/** Where the line is heaviest, from the inner corner (0) to the outer (1), and how heavy it is there. */
-const HEAVIEST = 0.62;
-const PEAK = 1.15;
-/** The line's share of its peak weight at the two tips. */
-const TIP_INNER = 0.25;
+const WEIGHT = [0.04, 0.085] as const;
+/** Where the line is heaviest, from the inner corner (0) to the outer (1). */
+const HEAVIEST = 0.65;
+/** The line's share of its full weight at the two tips. */
+const TIP_INNER = 0.15;
 const TIP_OUTER = 0.12;
 /** The outer stretch over which the line also turns faint, and how faint its very end is. */
 const FADE = 0.16;
@@ -105,7 +104,9 @@ export function drawClosedEye(
       const t = (1 + outward * n) / 2;
       const tip = t < HEAVIEST ? TIP_INNER : TIP_OUTER;
       const towards = t < HEAVIEST ? t / HEAVIEST : (1 - t) / (1 - HEAVIEST);
-      const half = ((weight * PEAK) / 2) * (tip + (1 - tip) * Math.sin((towards * Math.PI) / 2));
+      // Swelling evenly from the inner corner; full for longer, then quickly away, past the heaviest point.
+      const body = t < HEAVIEST ? towards : Math.sin((towards * Math.PI) / 2);
+      const half = (weight / 2) * (tip + (1 - tip) * body);
       const fade = Math.min(1, FAINTEST + ((1 - FAINTEST) * (1 - t)) / FADE);
       const coverage = Math.max(0, Math.min(1, half - distance + 0.5)) * fade;
       if (coverage) out.set([colour[0], colour[1], colour[2], Math.round(coverage * 255)], (y * width + x) * 4);
