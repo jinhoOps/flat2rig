@@ -747,6 +747,10 @@ function hydrateAndValidateV3Fields(
     }
     shortcuts[key] = expId;
   }
+  const ex = p.engineExport;
+  if (ex !== undefined && (!isPlainObject(ex) || !["auto", "large", "soft"].includes(ex.headTurn as string))) {
+    throw new Error("잘못된 라이브 내보내기 설정입니다.");
+  }
   const playback: PlaybackSettings = {
     defaultExpressionId: pb.defaultExpressionId,
     autoBlink: pb.autoBlink,

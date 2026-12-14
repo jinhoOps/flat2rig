@@ -19,6 +19,7 @@ import {
   isFoldable,
   mappingTargetOptions,
   missingDefaultParts,
+  isStateLayer,
   resolveLayerTarget,
   type LayerMapping,
   type PsdLayerNode,
@@ -34,6 +35,7 @@ import { describeDynamicPart, PARENT_PART_DEFS, PART_DEFS } from "../types";
 import type { PsdSession } from "../layerProject";
 import { MING_LICENSE_NOTE, MING_LIMITATIONS, MING_TOOL_ID } from "../ming";
 import { groupTargets } from "./workflow";
+import { partLabel } from "../types";
 
 /**
  * B1 mapping screen: PSD layer tree (left, T11a layer-panel rows) → flat2rig parts (right).
@@ -53,39 +55,8 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "hair_side_{S}": "옆머리 · 좌우 자동",
 };
 
-const DETAIL_TARGET_LABELS: Record<string, string> = {
-  eyeL_highlight_main: "주 하이라이트 L",
-  eyeR_highlight_main: "주 하이라이트 R",
-  eyeL_highlight_sub: "보조 하이라이트 L",
-  eyeR_highlight_sub: "보조 하이라이트 R",
-  eyeL_starry: "반짝이 눈동자 L",
-  eyeR_starry: "반짝이 눈동자 R",
-  eyeL_closed: "감은 눈 L",
-  eyeR_closed: "감은 눈 R",
-  eyeL_crease: "쌍꺼풀 L",
-  eyeR_crease: "쌍꺼풀 R",
-  mouth_tongue: "혀",
-  mouth_teeth: "치아",
-  mouth_closed: "닫힌 입",
-  mouth_pout: "오므린 입",
-  ear_L: "귀 L",
-  ear_R: "귀 R",
-  nose: "코",
-  blush: "볼 홍조",
-  neck_shadow: "목 그림자",
-  collar_back: "뒷칼라",
-  ahoge: "바보털",
-  skirt: "치마 · 스커트",
-  ribbon: "리본",
-  strap: "어깨끈 · 스트랩",
-};
-
 export function targetLabel(id: string): string {
-  if (TEMPLATE_LABELS[id]) return TEMPLATE_LABELS[id];
-  if (DETAIL_TARGET_LABELS[id]) return DETAIL_TARGET_LABELS[id];
-  const known = META.get(id);
-  if (known) return known[1];
-  return describeDynamicPart(id).name;
+  return TEMPLATE_LABELS[id] ?? partLabel(id);
 }
 
 function targetColor(id: string | null): string {
@@ -194,7 +165,7 @@ export default function PsdMappingPanel({
   }, [seeThroughOrder]);
   /** Parts (top first) with their layer names. */
   const parts = useMemo(() => {
-    const map = new Map<string, { id: string; layers: string[]; order: number; split: boolean }>();
+    const map = new Map<string, { id: string; layers: string[]; order: number; split: boolean; state: boolean }>();
     for (const m of mappings) {
       if (!m.include || !m.target) continue;
       const node = nodeByPath.get(m.path);
@@ -202,9 +173,11 @@ export default function PsdMappingPanel({
       for (const id of expandTarget(m.target)) {
         const ids = lash ? [id, id.replace(/_upper$/, "_lower")] : [id];
         for (const pid of ids) {
-          const e = map.get(pid) ?? { id: pid, layers: [], order: -1, split: false };
+          const e = map.get(pid) ?? { id: pid, layers: [], order: -1, split: false, state: true };
           e.layers.push(node?.name ?? m.path);
           e.order = Math.max(e.order, node?.order ?? -1);
+          // A part made only of hidden expression layers is kept for live mode, not built.
+          e.state = e.state && isStateLayer(node ?? { effectiveHidden: false }, m.target);
           if (m.target.includes("{S}")) e.split = true;
           map.set(pid, e);
         }
@@ -222,6 +195,8 @@ export default function PsdMappingPanel({
     }
     return list.sort((a, b) => b.order - a.order || a.id.localeCompare(b.id));
   }, [mappings, nodeByPath, psd.seeThrough, session.applySeeThroughOrderFix, seeThroughOrder]);
+  const built = parts.filter((p) => !p.state).length;
+  const stateLayers = parts.filter((p) => p.state).reduce((n, p) => n + p.layers.length, 0);
   const options = useMemo(() => {
     const current = mappings.map((m) => m.target).filter((t): t is string => !!t);
     const base = mappingTargetOptions([...current.filter((t) => !t.includes("{S}")), ...nextHairIds(current)]);
@@ -306,12 +281,12 @@ export default function PsdMappingPanel({
       onClick={(e) => e.stopPropagation()}
     >
       <option value="">{placeholder}</option>
-      {value && !options.includes(value) && <option value={value}>{targetLabel(value)} · {value}</option>}
+      {value && !options.includes(value) && <option value={value}>{targetLabel(value)}</option>}
       {groupTargets(options).map((g) => (
         <optgroup key={g.label} label={g.label}>
           {g.ids.map((id) => (
             <option key={id} value={id}>
-              {targetLabel(id)} · {id.includes("{S}") ? id.replace("{S}", "L/R") : id}
+              {targetLabel(id)}
             </option>
           ))}
         </optgroup>
@@ -559,20 +534,23 @@ export default function PsdMappingPanel({
           <div className="pm-side-head">
             <Layers size={13} />
             <span>생성될 파츠</span>
-            <strong>{parts.length}</strong>
+            <strong>{built}</strong>
           </div>
+          {stateLayers > 0 && (
+            <p className="muted tiny">숨긴 표정 레이어 {stateLayers}개는 파츠로 만들지 않고 라이브 모드에 씁니다.</p>
+          )}
           <ol className="pm-parts">
             {parts.map((p) => (
               <li key={p.id} data-part-id={p.id}>
                 <i className="lp-color" style={{ background: targetColor(p.id) }} />
                 <span className="pm-part-name">{targetLabel(p.id)}</span>
-                <span className="pm-part-id">{p.id}</span>
                 {reorderedPartIds.has(p.id) && (
                   <em className={`pm-badge ${session.applySeeThroughOrderFix ? "is-fixed" : "is-warn"}`}>
                     {session.applySeeThroughOrderFix ? "순서 보정" : "순서 역전"}
                   </em>
                 )}
                 <small title={p.layers.join(", ")}>
+                  {p.state ? "라이브용 · " : ""}
                   {p.split ? "L/R 분리 · " : ""}
                   {p.layers.length}장
                 </small>
@@ -582,7 +560,6 @@ export default function PsdMappingPanel({
               <li key={id} className="is-missing" data-part-id={id}>
                 <i className="lp-color" style={{ background: targetColor(id) }} />
                 <span className="pm-part-name">{targetLabel(id)}</span>
-                <span className="pm-part-id">{id}</span>
                 <small className="pm-none">없음</small>
               </li>
             ))}
@@ -594,10 +571,10 @@ export default function PsdMappingPanel({
                   <AlertTriangle size={11} /> 미지정 {unassigned.length}개 레이어는 생성에서 빠집니다.
                 </p>
               )}
-              {missing.length > 0 && <p>없는 기본 파츠는 자동으로 채우지 않습니다: {missing.join(", ")}</p>}
+              {missing.length > 0 && <p>없는 기본 파츠는 자동으로 채우지 않습니다: {missing.map(targetLabel).join(", ")}</p>}
               {interleaved.map((x) => (
                 <p key={x.id}>
-                  <AlertTriangle size={11} /> {x.id}: PSD에서 {x.between.join(", ")} 레이어와 교차 — 파츠는 가장 위 레이어 위치에 쌓입니다.
+                  <AlertTriangle size={11} /> {targetLabel(x.id)}: PSD에서 {x.between.join(", ")} 레이어와 교차 — 파츠는 가장 위 레이어 위치에 쌓입니다.
                 </p>
               ))}
               {session.suggestion.warnings
@@ -628,7 +605,7 @@ export default function PsdMappingPanel({
             </button>
             <button type="button" className="primary" data-action="generate-layer-parts" disabled={busy || !parts.length} onClick={onGenerate}>
               <Wand2 size={14} />
-              파츠 생성 ({parts.length})
+              파츠 생성 ({built})
             </button>
           </div>
         </aside>

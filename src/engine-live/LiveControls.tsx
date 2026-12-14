@@ -1,5 +1,5 @@
 /** Character, motion, expression and pet controls for the live stage. */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { engineOpenLink } from "../engineHost";
 import {
   closePetWindow,
@@ -49,7 +49,7 @@ export function PetButtons() {
       >
         {pet?.open ? "펫 창 닫기" : "데스크톱 펫으로 띄우기"}
       </button>
-      {pet?.open && (
+      {pet?.open && pet.passthrough && (
         <button type="button" onClick={() => void unlock()}>
           펫 클릭 통과 해제
         </button>
@@ -58,8 +58,13 @@ export function PetButtons() {
   );
 }
 
-export default function LiveControls() {
-  const { packs, character, live, mode, sliders, expressions, expression } = useEngine();
+export default function LiveControls({
+  motion,
+}: {
+  /** The open project's motion settings, shown with the movement controls. */
+  motion?: ReactNode;
+}) {
+  const { packs, character, live, mode, sliders, expressions, expression, talking } = useEngine();
   const [copied, setCopied] = useState(false);
   return (
     <>
@@ -76,8 +81,9 @@ export default function LiveControls() {
             <option value={character}>{character}</option>
           )}
           {packs.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name ?? p.id} ({p.id})
+            <option key={p.id} value={p.id} title={p.id}>
+              {/* The id only helps when two characters share a name. */}
+              {p.name && packs.every((o) => o.id === p.id || o.name !== p.name) ? p.name : `${p.name ?? ""} (${p.id})`}
             </option>
           ))}
         </select>
@@ -122,9 +128,16 @@ export default function LiveControls() {
               />
             </div>
           ))}
-        <button type="button" className="full" data-action="engine-talk" onClick={() => void talk()}>
-          말하기 (입 움직임 시험)
+        <button
+          type="button"
+          className={`full${talking ? " active" : ""}`}
+          data-action="engine-talk"
+          aria-pressed={talking}
+          onClick={() => void talk()}
+        >
+          {talking ? "말하는 중… 멈추기" : "말하기 (입 움직임 시험)"}
         </button>
+        {motion}
       </section>
 
       {expressions.length > 0 && (
@@ -149,7 +162,7 @@ export default function LiveControls() {
 
       <section>
         <div className="section-title">
-          <h2>내보내 쓰기</h2>
+          <h2>다른 곳에서 쓰기</h2>
         </div>
         <PetButtons />
         <div className="engine-row">

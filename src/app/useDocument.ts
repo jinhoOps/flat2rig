@@ -8,7 +8,7 @@ import {
   splitChangesWithMidline,
   withRebuiltLayerParts,
 } from "../layerProject";
-import type { Project } from "../types";
+import { PART_DEFS, type Project } from "../types";
 import { loadProject } from "../io";
 import { loadImage, pixels, readImage } from "../images";
 import { synthesizeShapeAssetsForProject } from "../rig/shapes";
@@ -154,7 +154,9 @@ export function useDocument(
       update(next);
       setPsdSession(null);
       setDirty(true);
-      const missing = next.layerSource?.missingDefaultParts ?? [];
+      const missing = (next.layerSource?.missingDefaultParts ?? []).map(
+        (id) => PART_DEFS.find((d) => d[0] === id)?.[1] ?? id,
+      );
       notify(
         `레이어로 파츠 ${build.parts.length}개를 만들었습니다. ${res.message}${missing.length ? ` 레이어가 없는 기본 파츠: ${missing.join(", ")} (자동으로 채우지 않음).` : ""}`,
       );

@@ -5,9 +5,10 @@
  */
 import { useSyncExternalStore } from "react";
 import * as host from "../engineHost";
-import { base64, listenTaskProgress } from "../native";
+import { base64, closePetWindow, listenTaskProgress } from "../native";
 import type { Project } from "../types";
 import type { EnginePackIssue } from "../engine-pack";
+import { forgetFrameData, saveFrameData } from "./framing";
 import {
   controlParams,
   explainError,
@@ -18,6 +19,7 @@ import {
   statusClientIds,
   statusExpressions,
   talkClip,
+  talkSeconds,
   type EngineError,
   type LiveStep,
   type MotionMode,
@@ -80,6 +82,8 @@ export interface EngineState {
   expression: string;
   mode: MotionMode;
   sliders: SliderValues;
+  /** The test mouth movement is playing. */
+  talking: boolean;
 }
 
 const LIVE_OFF: LiveState = {
@@ -105,6 +109,7 @@ const initial = (): EngineState => ({
   expression: "default",
   mode: "auto",
   sliders: {},
+  talking: false,
 });
 
 let state = initial();
@@ -124,6 +129,7 @@ export const useEngine = () => useSyncExternalStore(subscribe, getEngineState, g
 /** Tests only. */
 export function resetEngineStore() {
   run++;
+  clearTimeout(talkTimer);
   state = initial();
 }
 
@@ -210,6 +216,8 @@ export async function stopEngine() {
   run++;
   setLive({ ...LIVE_OFF });
   try {
+    // The pet shows the engine's page, so it would be left as a dead window.
+    await closePetWindow();
     set({ status: await host.engineStop() });
     bumpEpoch();
   } catch (error) {
@@ -242,6 +250,8 @@ export async function importPackFolder(folder: string) {
   set({ busy: "import", error: null, notice: null });
   try {
     const ids = await host.engineImportPacks(folder, engineDir());
+    // The imported art replaces a character of the same name, and with it what framing knew.
+    ids.forEach(forgetFrameData);
     await refreshStatus();
     set({ notice: `캐릭터를 가져왔습니다: ${ids.join(", ")}` });
     bumpEpoch();
@@ -269,6 +279,7 @@ let connecting = 0;
 
 export function closeStage() {
   run++;
+  endTalk();
   set({ live: { ...LIVE_OFF, stageKey: state.live.stageKey }, sliders: {}, mode: "auto" });
 }
 
@@ -395,6 +406,8 @@ export async function goLive(project: Project): Promise<GoLiveResult> {
       engineDir(),
     );
     if (mine !== run) return "stale";
+    const rig = pack.files.find((f) => f.path.endsWith("/rig.json"));
+    if (rig) saveFrameData(pack.packId, new TextDecoder().decode(rig.bytes));
     selectCharacter(pack.packId);
     setLive({ step: "start", builtFrom: sources });
     await openStage(mine);
@@ -475,10 +488,27 @@ export async function setExpression(expression: string) {
   }
 }
 
+let talkTimer: ReturnType<typeof setTimeout> | undefined;
+
+function endTalk() {
+  clearTimeout(talkTimer);
+  if (state.talking) set({ talking: false });
+}
+
+/** Plays the test mouth movement, or stops the one that is playing. */
 export async function talk() {
+  const stop = state.talking;
+  endTalk();
   try {
+    if (stop) {
+      await host.engineAgentInterrupt({ target: "all" });
+      return;
+    }
+    set({ talking: true });
+    talkTimer = setTimeout(endTalk, talkSeconds() * 1000 + 300);
     await host.engineAgentPerform(talkClip());
   } catch (error) {
+    endTalk();
     fail(error);
   }
 }

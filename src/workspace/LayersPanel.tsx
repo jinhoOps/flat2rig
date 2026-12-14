@@ -14,6 +14,7 @@ import { PART_DEFS, type BlendMode, type HairRole, type Part } from "../types";
 import { isPreservedPart } from "../io";
 import LayerThumb from "./LayerThumb";
 import type { EditTarget, LayerRow, LayerThumbKind } from "./layers";
+import { partLabel } from "../types";
 
 export type DynamicLayerKind =
   | HairRole
@@ -167,7 +168,7 @@ export default function LayersPanel(props: LayersPanelProps) {
                     ? " is-target"
                     : ""
                 }${disabled ? " is-empty" : ""}`}
-                aria-label={`${p.name} ${label}`}
+                aria-label={`${partLabel(p.id, p.name)} ${label}`}
                 aria-pressed={kind === "texture" ? undefined : target === (kind === "fill" ? "hidden" : "visible")}
                 title={
                   disabled
@@ -219,7 +220,7 @@ export default function LayersPanel(props: LayersPanelProps) {
                     className="lp-eye"
                     role="checkbox"
                     aria-checked={p.visible}
-                    aria-label={`${p.name} 표시`}
+                    aria-label={`${partLabel(p.id, p.name)} 표시`}
                     disabled={busy}
                     onClick={() => props.onToggleVisible(p.id)}
                   >
@@ -255,11 +256,11 @@ export default function LayersPanel(props: LayersPanelProps) {
                     aria-current={isSel ? "true" : undefined}
                     disabled={busy}
                     onClick={() => props.onSelectRow(row)}
-                    title={`${p.name} (${p.id})`}
+                    title={partLabel(p.id, p.name)}
                   >
                     <strong>
                       <i className="lp-color" style={{ background: p.color }} />
-                      {p.name}
+                      {partLabel(p.id, p.name)}
                     </strong>
                     <small>{rowSubtitle(row)}</small>
                   </button>
@@ -311,7 +312,7 @@ export default function LayersPanel(props: LayersPanelProps) {
                   <span className="lp-name">
                     <strong>
                       <i className="lp-color" style={{ background: def?.[3] ?? "#999999" }} />
-                      {def?.[1] ?? id}
+                      {def?.[1] ?? partLabel(id)}
                     </strong>
                     <small>없음 · 레이어 PSD에 없음</small>
                   </span>

@@ -8,6 +8,7 @@ import type { TaskRunner } from "./useTaskRunner";
 import type { ProjectStore } from "./useProjectStore";
 import type { WorkspaceView } from "./useWorkspaceView";
 import type { PartList } from "./usePartList";
+import { partLabel } from "../types";
 
 /** Puts a prompted mask on its part and takes the same pixels away from competing parts. */
 function applyPromptMaskToParts(
@@ -131,7 +132,7 @@ export function usePrompts(runner: TaskRunner, store: ProjectStore, view: Worksp
         p,
       );
       notify(
-        `${part.name} 클릭 보정 완료 (IoU ${(chosen.iouScore * 100).toFixed(0)}%, ${
+        `${partLabel(part.id, part.name)} 클릭 보정 완료 (IoU ${(chosen.iouScore * 100).toFixed(0)}%, ${
           res.usedFaceCrop ? "얼굴 고해상도 크롭" : "전체 캔버스"
         })`,
       );

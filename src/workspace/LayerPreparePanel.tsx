@@ -1,5 +1,5 @@
 import { CheckCircle2, ScanFace } from "lucide-react";
-import { PART_DEFS, type LandmarkId, type Project } from "../types";
+import { partLabel, type LandmarkId, type Project } from "../types";
 
 const LANDMARKS: readonly (readonly [LandmarkId, string])[] = [
   ["eyeR", "오른눈"],
@@ -23,7 +23,7 @@ export interface LayerPreparePanelProps {
 export default function LayerPreparePanel(props: LayerPreparePanelProps) {
   const { project, busy, remaining } = props;
   const missing = project.layerSource?.missingDefaultParts ?? [];
-  const names = missing.map((id) => PART_DEFS.find((d) => d[0] === id)?.[1] ?? id);
+  const names = missing.map((id) => partLabel(id));
   const prov = project.landmarkProvenance;
   const estimated = prov ? LANDMARKS.filter(([k]) => prov[k] === "estimated").length : 0;
   return (
@@ -39,6 +39,9 @@ export default function LayerPreparePanel(props: LayerPreparePanelProps) {
           </small>
         </div>
       </div>
+      {!!project.stateLayers?.length && (
+        <p className="muted tiny">숨긴 표정 레이어 {project.stateLayers.length}개는 파츠 수와 별도로 라이브 모드에 씁니다.</p>
+      )}
       {remaining > 0 && (
         <button type="button" className="full" disabled={busy} onClick={props.onReview}>
           파츠 하나씩 확인하기 (남은 {remaining}개)

@@ -1,6 +1,7 @@
 import { AlertTriangle, ExternalLink, Eye, Layers } from "lucide-react";
 import { REST, inferPartRole, type Parameters, type Part } from "../types";
 import type { ExposureOverlayResult } from "../native";
+import { partLabel } from "../types";
 
 export type TextureViewMode = "visible" | "effective";
 
@@ -129,7 +130,7 @@ export function buildExposureWarnings(
     if (severity) {
       warnings.push({
         id: part.id,
-        name: part.name || part.id,
+        name: partLabel(part.id, part.name || part.id),
         severity,
         visiblePx,
         hiddenPx,

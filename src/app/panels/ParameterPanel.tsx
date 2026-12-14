@@ -1,6 +1,7 @@
 import { PARAM_DEFS, PARAM_GROUPS, REST } from "../../types";
 import { AlertCircle, ChevronRight, Pause, Play, RefreshCw } from "lucide-react";
 import type { Workspace } from "../useWorkspace";
+import { partLabel } from "../../types";
 
 /** Mesh preview with every parameter and the mesh warnings. */
 export default function ParameterPanel({ ws }: { ws: Workspace }) {
@@ -102,7 +103,8 @@ export default function ParameterPanel({ ws }: { ws: Workspace }) {
               <strong>극단 포즈 · 메쉬 품질 경고 ({meshWarnings.length})</strong>
               {meshWarnings.map((w) => (
                 <div key={w.partId} className="tiny">
-                  {w.warnings.join(" / ")}
+                  {/* The check names the part by id (same text as the Rust one). */}
+                  {w.warnings.join(" / ").replaceAll(`${w.partId}:`, `${partLabel(w.partId)}:`)}
                 </div>
               ))}
             </div>

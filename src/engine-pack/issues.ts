@@ -82,6 +82,14 @@ export function faceTurnIssue(): EnginePackIssue {
   );
 }
 
+export function softTurnIssue(reason: string): EnginePackIssue {
+  return warning("soft_head_turn", reason);
+}
+
+export function drawnClosedEyeIssue(sides: string[]): EnginePackIssue {
+  return warning("drawn_closed_eyes", `감은 눈 그림이 없어 속눈썹을 본뜬 웃는 눈(${sides.join(", ")})을 그려 넣었습니다.`);
+}
+
 export function staticMouthIssue(): EnginePackIssue {
   return warning("static_mouth", "벌린 입 그림이 없어 다문 입을 고정으로 넣었습니다.");
 }

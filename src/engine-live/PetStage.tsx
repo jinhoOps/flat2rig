@@ -5,7 +5,9 @@ import { Lock, Maximize2, Move, X } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import * as host from "../engineHost";
 import { closePetWindow, openPetWindow, setPetPassthrough } from "../native";
-import { explainError, isEngineGone, stageUrl, statusClientIds, type EngineError } from "./logic";
+import { explainError, isEngineGone, statusClientIds, type EngineError } from "./logic";
+import { defaultFraming, FRAMINGS, framingKey, readFrameData, readFraming, writeFraming } from "./framing";
+import EngineView from "./EngineView";
 import { CHARACTER_KEY, engineDir, EPOCH_KEY } from "./store";
 import { PET_LOCK_KEY, PET_SIZES } from "./pet";
 import ErrorNote from "./ErrorNote";
@@ -45,6 +47,10 @@ export default function PetStage() {
   const [phase, setPhase] = useState<Phase>({ id: "checking" });
   const [locked, setLocked] = useState(stored(PET_LOCK_KEY) === "1");
   const [menu, setMenu] = useState(false);
+  const [character, setCharacter] = useState(() => stored(CHARACTER_KEY));
+  const [chosen, setChosen] = useState(() => readFraming("pet"));
+  const data = readFrameData(character);
+  const framing = chosen ?? (data ? defaultFraming(data, "pet") : "full");
 
   const check = useCallback(async () => {
     try {
@@ -79,6 +85,8 @@ export default function PetStage() {
       // The main window restarted the engine or changed the character.
       if (e.key === EPOCH_KEY) setTimeout(() => void check(), 500);
       if (e.key === PET_LOCK_KEY) setLocked(e.newValue === "1");
+      if (e.key === CHARACTER_KEY) setCharacter(e.newValue);
+      if (e.key === framingKey("pet")) setChosen(readFraming("pet"));
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -130,7 +138,7 @@ export default function PetStage() {
     <div className={`engine-pet${locked ? " is-locked" : ""}`} data-phase={phase.id} onContextMenu={openMenu}>
       {phase.id === "on" && (
         <>
-          <iframe key={phase.key} title="데스크톱 펫" src={stageUrl(phase.baseUrl)} style={{ colorScheme: "light" }} />
+          <EngineView key={phase.key} title="데스크톱 펫" baseUrl={phase.baseUrl} data={data} framing={framing} />
           <div className="engine-pet-drag" onPointerDown={drag} />
         </>
       )}
@@ -171,6 +179,24 @@ export default function PetStage() {
       )}
       {menu && !locked && (
         <div className="engine-pet-menu" role="menu">
+          {data &&
+            FRAMINGS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={framing === f.id}
+                onClick={() => {
+                  setMenu(false);
+                  writeFraming("pet", f.id);
+                  setChosen(f.id);
+                }}
+              >
+                {framing === f.id ? "✓ " : ""}
+                {f.label}
+              </button>
+            ))}
+          {data && <hr />}
           {PET_SIZES.map((s) => (
             <button
               key={s.id}

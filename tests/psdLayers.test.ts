@@ -159,6 +159,7 @@ describe("engine part ids and hidden states", () => {
         rect("mouth_pout", 46, 48, 54, 55, red, { hidden: true }),
         rect("눈 감음 R", 36, 34, 44, 36, red, { hidden: true }),
         rect("눈 감음 L", 56, 34, 64, 36, red, { hidden: true }),
+        rect("눈 반짝 L", 58, 33, 62, 37, red, { hidden: true }),
         rect("hair_side_L", 68, 15, 78, 70),
         rect("옛 그림", 0, 0, 10, 10, red, { hidden: true }),
       ]),
@@ -180,6 +181,7 @@ describe("engine part ids and hidden states", () => {
       mouth_pout: "mouth_pout",
       "눈 감음 R": "eyeR_closed",
       "눈 감음 L": "eyeL_closed",
+      "눈 반짝 L": "eyeL_starry",
       hair_side_L: "hair_side_L",
     });
     const build = buildLayerParts(psd, mappings, { width: 100, height: 100, midlineX });
@@ -191,6 +193,7 @@ describe("engine part ids and hidden states", () => {
       ["mouth_pout", "mouth_all"],
       ["eyeR_closed", "mouth_all"],
       ["eyeL_closed", "mouth_all"],
+      ["eyeL_starry", "mouth_all"],
     ]);
   });
 });
@@ -430,7 +433,8 @@ describe("B1 layered PSD — mapping suggestions", () => {
 
   it("lists default parts with no layer as missing (never synthesized)", () => {
     const s = suggestMapping(parsePsd(koreanPsd()));
-    expect(missingDefaultParts(s.mappings)).toEqual(["body"]);
+    // The 몸통 layer is mapped to the clothes, which cover the body.
+    expect(missingDefaultParts(s.mappings)).toEqual([]);
   });
 });
 

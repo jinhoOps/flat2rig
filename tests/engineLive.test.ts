@@ -33,6 +33,7 @@ vi.mock("../src/engineHost", () => host);
 vi.mock("../src/native", () => ({
   base64: () => "AA==",
   listenTaskProgress: () => () => {},
+  closePetWindow: async () => ({ open: false }),
 }));
 const pack = vi.hoisted(() => ({ buildEnginePack: vi.fn() }));
 vi.mock("../src/engine-pack", () => pack);
@@ -111,7 +112,12 @@ describe("controls", () => {
       x: 0,
       y: 0,
     });
-    expect(talkClip().keyframes.at(-1)?.params.ParamMouthOpenY).toBe(0);
+    const talk = talkClip().keyframes;
+    expect(talk.at(-1)?.params.ParamMouthOpenY).toBe(0);
+    expect(talk.at(-1)?.t).toBeGreaterThan(4.5);
+    expect(talk.at(-1)?.t).toBeLessThan(5.5);
+    expect(new Set(talk.map((k) => JSON.stringify(k.params))).size).toBeGreaterThan(4);
+    expect(talk.every((k, i) => !i || k.t > talk[i - 1].t)).toBe(true);
     expect(statusExpressions(clients("a", "b"))).toEqual(["default", "happy"]);
   });
 

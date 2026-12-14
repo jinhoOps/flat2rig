@@ -259,14 +259,14 @@ async fn analyze_face(
         ]);
         let message = if det.candidates.len() > 1 {
             format!(
-                "얼굴 후보 {}명 검출 (#{} 선택, 신뢰도 {:.0}%). crown 좌표는 기하 추정입니다.",
+                "얼굴 후보 {}명 검출 (#{} 선택, 신뢰도 {:.0}%). 머리 꼭대기 위치는 추정값입니다.",
                 det.candidates.len(),
                 chosen + 1,
                 top.score * 100.0
             )
         } else {
             format!(
-                "얼굴·28점 랜드마크 추출 완료 (신뢰도 {:.0}%). crown 좌표는 기하 추정입니다.",
+                "얼굴·28점 랜드마크 추출 완료 (신뢰도 {:.0}%). 머리 꼭대기 위치는 추정값입니다.",
                 top.score * 100.0
             )
         };

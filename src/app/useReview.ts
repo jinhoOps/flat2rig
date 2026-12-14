@@ -19,7 +19,7 @@ export function useReview(runner: TaskRunner, store: ProjectStore, view: Workspa
     if (editTarget === "hidden" && !(part && partHasFill(part))) setEditTarget("visible");
   }, [editTarget, part]);
   // ---- T11a workspace shell helpers -------------------------------------------------------
-  const rows = project ? layerRows(project.parts) : [];
+  const rows = project ? layerRows(project.parts, project.layerSource) : [];
   const layerProject = !!project && !isExperimentalAutoProject(project);
   const stepCtx = { hasParts: total > 0, visited, delivered };
   const remaining = project ? unreviewedCount(project.parts) : 0;

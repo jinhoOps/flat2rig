@@ -29,7 +29,7 @@ export default function PlaybackPanel({
 }: Props) {
   const pb = project.playback;
   const livePhase = useLivePhase();
-  const livePanel = <LivePanel project={project} busy={busy} onSetup={onEngineSetup} />;
+  const livePanel = <LivePanel project={project} busy={busy} onSetup={onEngineSetup} onCommit={onCommit} />;
   // The settings below drive the simple preview, not the live engine.
   if (livePhase === "live") return livePanel;
 

@@ -467,6 +467,9 @@ export interface StateLayer {
   texture: string;
 }
 
+/** How far the head turns in the live engine: chosen from the art, fully, or calmly. */
+export type HeadTurn = "auto" | "large" | "soft";
+
 export interface Project {
   schemaVersion: 3 | 4;
   name: string;
@@ -507,6 +510,8 @@ export interface Project {
   /** E1b: hidden PSD layers the live engine shows only in some state (closed eyes, open mouth).
    * The app's own rig does not draw them. */
   stateLayers?: StateLayer[];
+  /** Choices for the live engine pack. */
+  engineExport?: { headTurn: HeadTurn };
   /** B6: per-part fingerprints for external art.psd roundtrip change detection. */
   artPsdMeta?: ArtPsdPartMeta[];
   /** v0.3: solved skinning read from the project file, valid for these parts until they change. */
@@ -1034,6 +1039,49 @@ const WEARABLE_ID_META: Record<
   clothes_acc: { name: "의상 장식 · 타이", group: "몸", color: "#ec4899", role: "clothes" },
   clothes_hands: { name: "손 · 소매끝", group: "손", color: "#f59e0b", role: "hands" },
 };
+
+/** Korean names of the engine's finer parts, which are stored under their ids. */
+const DETAIL_PART_LABELS: Record<string, string> = {
+  eyeL_highlight_main: "주 하이라이트 L",
+  eyeR_highlight_main: "주 하이라이트 R",
+  eyeL_highlight_sub: "보조 하이라이트 L",
+  eyeR_highlight_sub: "보조 하이라이트 R",
+  eyeL_starry: "반짝이 눈동자 L",
+  eyeR_starry: "반짝이 눈동자 R",
+  eyeL_closed: "감은 눈 L",
+  eyeR_closed: "감은 눈 R",
+  eyeL_crease: "쌍꺼풀 L",
+  eyeR_crease: "쌍꺼풀 R",
+  mouth_tongue: "혀",
+  mouth_teeth: "치아",
+  mouth_closed: "닫힌 입",
+  mouth_lip_open: "벌린 입술",
+  mouth_pout: "오므린 입",
+  ear_L: "귀 L",
+  ear_R: "귀 R",
+  nose: "코",
+  blush: "볼 홍조",
+  neck_shadow: "목 그림자",
+  collar_back: "뒷칼라",
+  ahoge: "바보털",
+  skirt: "치마 · 스커트",
+  ribbon: "리본",
+  strap: "어깨끈 · 스트랩",
+};
+
+/**
+ * What to call a part on screen. A part still named after its id gets a Korean name; the stored
+ * name, and with it the exported pack, stays as it is.
+ */
+export function partLabel(id: string, name: string = id): string {
+  const base = stripZBandSuffix(id).baseId;
+  // Band copies carry a suffix after the base name, e.g. "eyeL_crease (뒤)".
+  if (name !== id && !name.startsWith(`${base} (`)) return name;
+  const korean = DETAIL_PART_LABELS[base] ?? [...PART_DEFS, ...PARENT_PART_DEFS].find((d) => d[0] === base)?.[1];
+  if (name !== id) return korean ? name.replace(base, korean) : name;
+  if (!korean) return describeDynamicPart(id).name;
+  return id === base ? korean : describeDynamicPart(id).name.replace(base, korean);
+}
 
 export function describeDynamicPart(id: string): {
   name: string;

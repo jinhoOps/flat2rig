@@ -16,11 +16,13 @@ import ModalHost from "./app/modals/ModalHost";
 import PanelDock from "./app/panels/PanelDock";
 import WelcomeScreen from "./app/panels/WelcomeScreen";
 import { useWorkspace } from "./app/useWorkspace";
+import { useCloseGuard } from "./app/closeGuard";
 import LiveStage from "./engine-live/LiveStage";
 import { useStage } from "./engine-live/useStage";
 
 export default function App() {
   const ws = useWorkspace();
+  useCloseGuard(ws.dirty, () => ws.setModal("closeApp"));
   const {
     dragging,
     focusMode,
