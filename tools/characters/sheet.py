@@ -93,22 +93,43 @@ def open_eye(cut, sheet):
     opening, upper = poly(cut["opening"]), poly(cut["upper"])
     yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
     cx, cy, rx, ry = cut["iris"]
-    round_ = np.clip((1 - np.hypot((xx - cx) / rx, (yy - cy) / ry)) * rx + 0.5, 0, 1).astype(np.float32)
+    ellipse = lambda ex, ey, ax, ay: np.clip((1 - np.hypot((xx - ex) / ax, (yy - ey) / ay)) * min(ax, ay) + 0.5, 0, 1)
+    disc = ellipse(cx, cy, rx, ry).astype(np.float32)
     lum = rgb @ LUMA
-    dark = ndimage.binary_dilation((lum < 0.62) & (upper > 0.5) & (opening < 0.5), iterations=1)
-    seen = (opening > 0.95) & (round_ > 0.99)
-    glint = seen & ndimage.binary_dilation((lum > 0.9) & (round_ > 0.9))
-    iris = lib.nearest_fill(rgb, seen & ~glint)  # under the lid and under the glints the iris goes on
-    iris = np.where((seen & ~glint)[..., None], rgb, iris)
-    whites = lib.nearest_fill(rgb, (opening > 0.95) & (round_ < 0.01) & (lum > 0.6))
-    whites = np.where(((opening > 0.95) & (round_ < 0.01))[..., None], rgb, whites)
+    open_ = opening > 0.5
+    # The glints are pointed out one by one: found by brightness alone, the white beside the iris would join them.
+    glint = np.zeros(shape, bool)
+    for spot in cut["glints"]:
+        glint |= (ellipse(*spot) > 0.5) & (lum > 0.72)
+    # White caught just inside the rim, or the soft edge of a glint, would show as dots round the iris.
+    rim = ellipse(cx, cy, rx - 3, ry - 3) < 0.99
+    seen = open_ & (disc > 0.99) & ~ndimage.binary_dilation(glint, iterations=2) & ~(rim & (lum > 0.72))
+    iris = np.where(seen[..., None], rgb, lib.nearest_fill(rgb, seen))  # under the lid and the glints it goes on
+    clean = open_ & (ellipse(cx, cy, rx + 2, ry + 2) < 0.01) & (lum > 0.6)
+    soft = ndimage.gaussian_filter(lib.nearest_fill(rgb, clean), (2, 2, 0))
+    whites = np.where(clean[..., None], rgb, soft)
+    # White and iris run on a little way under the lid, so no skin shows through where they meet.
+    tucked = ndimage.binary_dilation(open_, iterations=3) & ndimage.binary_dilation(lum < 0.62, iterations=2) & (upper > 0.5)
+    sclera = np.maximum(opening, ndimage.gaussian_filter(tucked.astype(np.float32), 0.5))
+    lash = (lum < 0.62) & (upper > 0.5) & ~ndimage.binary_erosion(open_, iterations=2) & (~open_ | (ellipse(cx, cy, rx + 4, ry + 4) < 0.01) | (yy < cy - 0.55 * ry))
+    dark = ndimage.binary_dilation(lash, iterations=1)
     outside = alpha * (1 - opening)
+    lashes = np.where(lash, np.maximum(alpha, outside), outside * dark) * upper
+    over = np.where(open_[..., None], rgb, colour)
+    # A glint takes its soft edge and rays with it: how much of each pixel round it is glint, solved against the iris under it.
+    near = ndimage.binary_dilation(glint, iterations=3) & open_
+    under = iris @ LUMA
+    shine = np.where(glint, 1.0, np.clip((lum - under) / np.maximum(0.95 - under, 0.1), 0, 1) * near).astype(np.float32)
+    shine_colour = np.where(glint[..., None], rgb, np.clip(iris + (rgb - iris) / np.maximum(shine, 1e-3)[..., None], 0, 1))
+    # The lid fold goes with the lash: cut apart, the pieces a lash tip crosses stay behind as dashes when the eye shuts.
+    # A lash bent down takes its own fold with it, whole.
+    lashes = np.maximum(lashes, outside * upper)
     layers = {
-        "sclera": lib.layer(whites, opening),
-        "iris": lib.layer(iris, round_),
-        "highlight_main": lib.layer(rgb, ndimage.gaussian_filter(glint.astype(np.float32), 0.5)),
-        "crease": lib.layer(colour, outside * upper * ~dark),
-        "lashes_upper": lib.layer(colour, outside * upper * dark),
+        "sclera": lib.layer(whites, sclera),
+        "iris": lib.layer(iris, disc),
+        "highlight_main": lib.layer(shine_colour, shine),
+        "crease": lib.layer(colour, np.zeros(shape, np.float32)),
+        "lashes_upper": lib.layer(over, lashes),
         "lashes_lower": lib.layer(colour, outside * (1 - upper)),
     }
     return {f"eye_{cut['eye']}_{kind}": layer.astype(np.float32) for kind, layer in layers.items()}
