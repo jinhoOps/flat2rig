@@ -117,11 +117,20 @@ def extend_canvas(l, pad, ext, dome):
     return big
 
 
-def soft_edge_once(parts, fg):
+def draw_order(cfg):
+    """ORDER, with the parts a config names moved to just before another ({"after": {part: next part}})."""
+    order = list(ORDER)
+    for name, before in cfg.get("after", {}).items():
+        order.remove(name)
+        order.insert(order.index(before), name)
+    return order
+
+
+def soft_edge_once(parts, fg, order):
     """On the soft silhouette edge only the front-most layer draws, so stacked layers do not thicken it."""
     edge = (fg > 0) & (fg < 0.98)
     covered = np.zeros(fg.shape, bool)
-    for name in reversed([n for n in ORDER if n in parts]):
+    for name in reversed([n for n in order if n in parts]):
         if name.endswith("_closed") or name in ("mouth_cavity", "mouth_tongue", "mouth_lip_open"):
             continue
         l = parts[name]
@@ -152,7 +161,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
 
     rig_parts = []
     z = 0
-    for name in ORDER:
+    for name in draw_order(cfg):
         if name not in parts:
             continue
         l = parts[name]
@@ -189,7 +198,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     ys, xs = np.nonzero(face[..., 3] > 0.5)
     cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
     r = int(max(xs.max() - xs.min(), ys.max() - ys.min()) * 0.65)
-    flat = lib.composite([parts[n] for n in ORDER if n in parts and not n.startswith("mouth_c") and n not in
+    flat = lib.composite([parts[n] for n in draw_order(cfg) if n in parts and not n.startswith("mouth_c") and n not in
                           ("mouth_tongue", "mouth_lip_open") and not n.endswith("_closed")] + [parts["mouth_closed"]], canvas[::-1])
     a = flat[max(cy - r, 0) : cy + r, max(cx - r, 0) : cx + r]
     lib.Image.fromarray((a * 255).astype(np.uint8), "RGBA").resize((256, 256), lib.Image.LANCZOS).save(pub / "avatar.png")
@@ -236,7 +245,7 @@ def main():
         if not name.startswith("mouth_") or name == "mouth_closed":
             l[..., 3] = np.minimum(l[..., 3], lib.dilate(fg, 1))
 
-    soft_edge_once(parts, fg)
+    soft_edge_once(parts, fg, draw_order(cfg))
 
     pad = cfg["pad"]
     canvas = (W + pad[0] + pad[2], H + pad[1] + pad[3])

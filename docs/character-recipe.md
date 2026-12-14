@@ -123,3 +123,13 @@ node tools/characters/build.mjs --char sutteang --drawing <원화> --matte <누�
 - 안경은 먼저 안경을 지운 그림(`part_no_glasses.txt`)을 만들어 그 아래 눈을 나누고, 테는 `glasses` 파츠로 올린다.
 - 눈은 Ming의 흰자·홍채·속눈썹 겹에서 바로 자른다. 코드로 눈을 분해하는 `eyes.py`는 눈이 이렇게 크면 흰자에 속눈썹이 남는다.
 - 후드는 뒤판(`headdress_back`, 안감 전체)과 앞테(`headdress_main`, 위쪽의 밝은 덩어리)로 나눈다. 카라는 `collar_front`로 따로 둔다.
+
+## 분리 파츠를 받은 경우 (`builder: "layers"`)
+
+같은 캔버스에 정렬된 투명 PNG 네 장을 받으면 Ming 분해 없이 바로 팩을 만듭니다(`char_layers.py`, 설정 예: `config/rritteang-parts.json`).
+
+- `hair-hood-back.png` 후드와 머리 전체, `hair-hood-front.png` 얼굴 있는 후드·앞머리·핀, `face-body.png` 대머리 얼굴·귀·손·소매, `eyes-glasses-mouth.png` 눈·안경·눈썹·볼·입. 원화(`--drawing`)는 네 장을 이 순서(뒤, 얼굴, 눈, 앞)로 합친 그림입니다.
+- 턱 선, 손, 귀, 렌즈 타원, 홍채 원, 핀 위치는 설정에 좌표로 넣습니다. 손이 턱 앞에 있으면 `after`로 손 파츠를 얼굴 뒤 순번에 둡니다. 안경은 앞머리보다 아래 순번입니다.
+- 후드 테두리 아래로 머리카락을 90px쯤 더 이어 그려야 고개를 돌려도 틈이 생기지 않습니다. 뒷머리 돔은 후드 안쪽으로 좁힙니다.
+- 더 있으면 좋은 그림: 안경을 뺀 눈, 안경만, 감은 눈, 다문 입, 앞머리와 후드를 나눈 장.
+
