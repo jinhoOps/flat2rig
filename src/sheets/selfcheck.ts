@@ -1,5 +1,5 @@
 /** Looks over the assembled layers before export and says what a user would see wrong, in Korean. */
-import type { Layer } from "./assemble";
+import type { Layer } from "./layers";
 import type { Face } from "./face";
 import { TURN } from "./pack";
 import { alphaMask, and, area, colorDistance, components, createMask, createRaster, drawOver, erode, luminance, maskFrom, or, subtract, type Mask, type Raster } from "./raster";

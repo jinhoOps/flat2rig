@@ -1,10 +1,10 @@
 /**
- * Where things are on the face, from the anime face detector's 28 points. Every length the pipeline uses
+ * Where things are on the face, from the anime face detector's 28 points. Every length the importer uses
  * is a multiple of the distance between the eyes, so nothing depends on one character's picture.
  * L/R follow the app: `eyeL` is on the viewer's right (the character's left).
  */
 import type { Landmarks } from "../types";
-import type { Mask, Pt, Raster, Rect } from "./raster";
+import type { Mask, Pt, Raster } from "./raster";
 
 export interface FaceDetection {
   bbox: [number, number, number, number];
@@ -65,57 +65,4 @@ export function figureCrown(figure: Raster | Mask, face: Face): number {
   for (let y = 0; y < height; y++)
     for (let x = x0; x <= x1; x++) if (data[(y * width + x) * step + step - 1] > 127) return y;
   return Math.max(0, Math.round(face.crown.y));
-}
-
-const box = (x0: number, y0: number, x1: number, y1: number): Rect => ({
-  x: Math.round(x0),
-  y: Math.round(y0),
-  w: Math.round(x1 - x0),
-  h: Math.round(y1 - y0),
-});
-
-/** Widens a tall box (or heightens a wide one) so the image model gets a shape it draws well. */
-export function limitAspect(r: Rect, max = 2.1): Rect {
-  if (r.h > r.w * max) {
-    const w = Math.ceil(r.h / max);
-    return { ...r, x: r.x - Math.round((w - r.w) / 2), w };
-  }
-  if (r.w > r.h * max) return { ...r, h: Math.ceil(r.w / max) };
-  return r;
-}
-
-export interface Crops {
-  /** Head with some shoulders: layer split, closed eyes, open mouth, bare face. */
-  head: Rect;
-  body: Rect;
-  front: Rect;
-  rear: Rect;
-}
-
-export function cropsFor(figure: Rect, face: Face, crownY: number): Crops {
-  const { g, mid, chin } = face;
-  const left = figure.x,
-    right = figure.x + figure.w,
-    bottom = figure.y + figure.h;
-  const pad = 0.35 * g;
-  const headSide = Math.max(chin.y - crownY + 1.6 * g, 5 * g);
-  const head = box(mid.x - headSide / 2, crownY - 0.4 * g, mid.x + headSide / 2, crownY - 0.4 * g + headSide);
-  const body = limitAspect(box(left - pad, chin.y - 1.5 * g, right + pad, bottom + pad));
-  const front = limitAspect(
-    box(
-      Math.max(left, mid.x - 4 * g) - pad,
-      crownY - pad,
-      Math.min(right, mid.x + 4 * g) + pad,
-      Math.min(bottom, chin.y + 6 * g) + pad,
-    ),
-  );
-  const rear = limitAspect(box(left - pad, crownY - pad, right + pad, bottom + pad));
-  return { head, body, front, rear };
-}
-
-/** Output size of the image model for a crop: its shape at about `area` pixels, multiples of 16. */
-export function drawingSize(crop: Rect, area = 1.6e6): { width: number; height: number } {
-  const scale = Math.sqrt(area / (crop.w * crop.h));
-  const snap = (v: number) => Math.min(2048, Math.max(256, Math.round((v * scale) / 16) * 16));
-  return { width: snap(crop.w), height: snap(crop.h) };
 }

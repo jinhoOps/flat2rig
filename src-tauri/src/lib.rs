@@ -4,7 +4,6 @@ pub mod engine_host;
 pub mod inference;
 pub mod ming;
 pub mod pet;
-pub mod qwen;
 pub mod rig;
 pub mod seethrough;
 pub mod updater;
@@ -1035,8 +1034,6 @@ pub fn run() {
             seethrough::seethrough_decompose,
             ming::ming_check_server,
             ming::ming_decompose,
-            qwen::qwen_check_server,
-            qwen::qwen_edit,
             pet::open_pet_window,
             pet::close_pet_window,
             pet::set_pet_passthrough,

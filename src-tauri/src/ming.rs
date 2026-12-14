@@ -102,7 +102,7 @@ pub fn normalize_server_url(raw: &str) -> Result<String, String> {
     Ok(url.as_str().trim_end_matches('/').to_string())
 }
 
-pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
+fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
@@ -112,7 +112,7 @@ pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
         .into()
 }
 
-pub(crate) fn read_json(resp: &mut ureq::http::Response<ureq::Body>) -> Result<Value, String> {
+fn read_json(resp: &mut ureq::http::Response<ureq::Body>) -> Result<Value, String> {
     let bytes = resp
         .body_mut()
         .with_config()
@@ -122,7 +122,7 @@ pub(crate) fn read_json(resp: &mut ureq::http::Response<ureq::Body>) -> Result<V
     serde_json::from_slice(&bytes).map_err(|e| format!("ComfyUI 응답이 JSON이 아닙니다: {e}"))
 }
 
-pub(crate) fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value, String> {
+fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value, String> {
     let mut resp = agent
         .get(url)
         .call()
@@ -133,11 +133,7 @@ pub(crate) fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value, String> 
     read_json(&mut resp)
 }
 
-pub(crate) fn post_json(
-    agent: &ureq::Agent,
-    url: &str,
-    body: &Value,
-) -> Result<(u16, Value), String> {
+fn post_json(agent: &ureq::Agent, url: &str, body: &Value) -> Result<(u16, Value), String> {
     let mut resp = agent
         .post(url)
         .header("Content-Type", "application/json")
@@ -536,7 +532,7 @@ pub fn run(
     })
 }
 
-pub(crate) fn now_nanos() -> u128 {
+fn now_nanos() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())

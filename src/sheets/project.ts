@@ -3,7 +3,7 @@ import { writePsdUint8Array, type Layer as PsdLayer } from "ag-psd";
 import { encodePngRgba, pngDataUrl } from "../layerProject";
 import { createDefaultProjectRigState, type Part, type Project } from "../types";
 import { alphaBounds, cropRaster } from "../engine-pack/textures";
-import type { Layer } from "./assemble";
+import type { Layer } from "./layers";
 import type { Face } from "./face";
 import { createRaster, drawOver, type Raster } from "./raster";
 
