@@ -1,5 +1,5 @@
 /** Character, motion, expression and pet controls for the live stage. */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { engineOpenLink } from "../engineHost";
 import {
   closePetWindow,
@@ -58,7 +58,12 @@ export function PetButtons() {
   );
 }
 
-export default function LiveControls() {
+export default function LiveControls({
+  motion,
+}: {
+  /** The open project's motion settings, shown with the movement controls. */
+  motion?: ReactNode;
+}) {
   const { packs, character, live, mode, sliders, expressions, expression, talking } = useEngine();
   const [copied, setCopied] = useState(false);
   return (
@@ -132,6 +137,7 @@ export default function LiveControls() {
         >
           {talking ? "말하는 중… 멈추기" : "말하기 (입 움직임 시험)"}
         </button>
+        {motion}
       </section>
 
       {expressions.length > 0 && (

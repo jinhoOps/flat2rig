@@ -24,7 +24,7 @@ export default function LivePanel({
       ? live.issues.find((i) => i.code === "soft_head_turn")?.message
       : undefined;
   const headTurn = (
-    <section className="engine-head-turn">
+    <div className="engine-head-turn">
       <label className="engine-row">
         <span>고개 돌리기</span>
         <select
@@ -40,23 +40,17 @@ export default function LivePanel({
           <option value="soft">약하게</option>
         </select>
       </label>
+      <p className="muted tiny">라이브 모드에 적용돼요.</p>
       {reason && (
         <p className="muted tiny" role="status">
           {reason}
         </p>
       )}
-    </section>
+    </div>
   );
-  if (live.phase === "live")
-    return (
-      <>
-        {headTurn}
-        <LiveControls />
-      </>
-    );
+  if (live.phase === "live") return <LiveControls motion={headTurn} />;
   return (
     <>
-      {headTurn}
       <section>
         <div className="section-title">
           <h2>라이브</h2>
@@ -85,6 +79,12 @@ export default function LivePanel({
         ) : (
           <p className="muted tiny">라이브 엔진은 데스크톱 앱에서 쓸 수 있어요.</p>
         )}
+      </section>
+      <section>
+        <div className="section-title">
+          <h2>움직임</h2>
+        </div>
+        {headTurn}
       </section>
     </>
   );
