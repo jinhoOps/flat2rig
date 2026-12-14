@@ -21,11 +21,12 @@ import {
   subtract,
   type Mask,
   type Raster,
+  type Rect,
   type Rgb,
 } from "./raster";
 
 /** The white (filled behind the iris, which covers it at rest) and the iris of one drawn eye. */
-export function splitEye(eye: Raster, ids: { white: string; iris: string }): Layer[] {
+export function splitEye(eye: Raster, ids: { white: string; iris: string }, disc?: Mask): Layer[] {
   const { width, height, data } = eye;
   const solid = alphaMask(eye, 100);
   const white = maskFrom(width, height, (i) => {
@@ -33,7 +34,8 @@ export function splitEye(eye: Raster, ids: { white: string; iris: string }): Lay
     return solid.data[i] > 0 && Math.max(r, g, b) - Math.min(r, g, b) < 45 && r + g + b > 510;
   });
   const size = Math.sqrt(area(solid));
-  const iris = fillHoles(close(keepComponents(subtract(solid, white), (_, n) => n === 0), size * 0.05));
+  // Where the iris is known to be round, it is that; otherwise it is told from the white by colour.
+  const iris = disc ? and(disc, solid) : fillHoles(close(keepComponents(subtract(solid, white), (_, n) => n === 0), size * 0.05));
   const shape = fillHoles(close(solid, size * 0.1));
   const tone = medianColor(eye, white) ?? ([245, 242, 245] as Rgb);
   const under = createRaster(width, height);
@@ -158,51 +160,118 @@ const INK = 95;
  * The upper lash takes everything above its lower edge, the lid fold with it, so a blink leaves nothing
  * behind. Returns undefined when no upper lash is found.
  */
-export function partLashes(cutout: Raster, drawn: Raster): { upper: Raster; lower?: Raster; eye: Raster } | undefined {
+export function partLashes(cutout: Raster, drawn: Raster): { upper: Raster; lower?: Raster; eye: Raster; disc?: Mask } | undefined {
   const { width, height } = cutout;
   const ink = alphaMask(cutout, 40);
-  const stroke = keepComponents(ink, (_, n) => n === 0);
-  const box = maskBounds(stroke);
+  const box = maskBounds(keepComponents(ink, (_, n) => n === 0));
   if (!box) return undefined;
-  const dark = (x: number, y: number) => {
-    const i = y * width + x;
-    return cutout.data[i * 4 + 3] >= 127 && luminance(drawn.data, i * 4) < INK;
+  const colour = (i: number) => {
+    const k = i * 4;
+    const [r, g, b] = [drawn.data[k], drawn.data[k + 1], drawn.data[k + 2]];
+    return { light: luminance(drawn.data, k), sat: Math.max(r, g, b) - Math.min(r, g, b) };
   };
-  const edges: { x: number; y: number }[] = [];
+  const opening = keepComponents(fillHoles(close(ink, Math.max(1, box.h * 0.06))), (_, n) => n === 0);
+  const white = maskFrom(width, height, (i) => opening.data[i] > 0 && colour(i).light > 190 && colour(i).sat < 40);
+  const round = irisDisc(fillHoles(subtract(opening, white)), white, box);
+
+  const dark = (x: number, y: number, below: number) => cutout.data[(y * width + x) * 4 + 3] >= 127 && colour(y * width + x).light < below;
+  const pale = (x: number, y: number) => y < height && colour(y * width + x).light > 185 && colour(y * width + x).sat < 60;
   const thick = Math.max(2, Math.round(box.h * 0.04));
-  for (let x = box.x; x < box.x + box.w; x++)
-    for (let y = box.y, run = 0; y < box.y + box.h * 0.6; y++) {
-      run = dark(x, y) ? run + 1 : 0;
-      if (run >= thick && (y + 1 >= height || !dark(x, y + 1))) {
-        edges.push({ x, y });
+  const inIris = (x: number) => !!round && Math.abs(x - round.x) < round.r;
+  // The lid's lower edge, read beside the iris, where the eye's white begins under the lash (light streaks
+  // inside a lash are not white), and carried over the iris as one curve: lash and iris are alike there.
+  const edges: { x: number; y: number }[] = [];
+  for (let x = box.x; x < box.x + box.w; x++) {
+    if (inIris(x)) continue;
+    for (let y = box.y, run = 0, lash = false; y < box.y + box.h * 0.75; y++) {
+      run = dark(x, y, INK) ? run + 1 : 0;
+      lash ||= run >= thick;
+      if (lash && pale(x, y) && pale(x, y + 1) && pale(x, y + 2)) {
+        edges.push({ x, y: y - 1 });
         break;
       }
     }
-  if (edges.length < box.w * 0.3) return undefined;
+  }
+  if (edges.length < box.w * 0.15) return undefined;
   const curve = arch(edges);
   const own = new Map(edges.map((p) => [p.x, p.y]));
-  const edge = Array.from({ length: width }, (_, x) => Math.min(own.get(x) ?? Infinity, curve(x) + 1));
+  // A column that strays from the curve read a light streak in the lash, or a spike.
+  const edge = Array.from({ length: width }, (_, x) => {
+    const read = own.get(x);
+    return read !== undefined && Math.abs(read - curve(x)) <= 2 ? read : curve(x) + 1;
+  });
   const above = maskFrom(width, height, (i, x, y) => ink.data[i] > 0 && y <= edge[x]);
   const below = maskFrom(width, height, (_, x, y) => y > edge[x]);
 
-  // The opening is what the drawing closes round below the lash; there its own pixels stand, whites and all.
-  const opening = and(fillHoles(close(ink, Math.max(1, box.h * 0.06))), below);
+  // Irises are often drawn a little taller than wide, so look up from below for the bottom of its rim.
+  const rim = (x: number, y: number) => {
+    const k = (y * width + x) * 4;
+    return drawn.data[k + 2] > drawn.data[k] + 20 && luminance(drawn.data, k) < 215;
+  };
+  const bottoms: number[] = [];
+  if (round)
+    for (let x = Math.ceil(round.x - round.r * 0.15); x <= round.x + round.r * 0.15; x++)
+      for (let y = Math.min(height - 1, Math.round(round.y + round.r * 1.15)); y > round.y + round.r * 0.8; y--)
+        if (rim(x, y)) {
+          bottoms.push(y);
+          break;
+        }
+  const ry = round && Math.max(round.r, (bottoms.sort((a, b) => a - b)[bottoms.length >> 1] ?? 0) - round.y + 0.5);
+  /** Within the iris, grown by `spare` pixels. */
+  const within = (x: number, y: number, spare: number) => !!round && Math.hypot((x - round.x) / (round.r + spare), (y - round.y) / (ry! + spare)) <= 1;
+  const disc = round && maskFrom(width, height, (i, x, y) => below.data[i] > 0 && within(x, y, 0));
+  // Within the opening the drawing's own pixels stand, whites and all.
   const eye = createRaster(width, height);
   drawOver(eye, cut(cutout, below));
-  drawOver(eye, cut(drawn, keepComponents(opening, (_, n) => n === 0)));
-
-  const inked = (i: number) => {
-    const k = i * 4;
-    const [r, g, b] = [drawn.data[k], drawn.data[k + 1], drawn.data[k + 2]];
-    return cutout.data[k + 3] >= 40 && (luminance(drawn.data, k) < 215 || Math.max(r, g, b) - Math.min(r, g, b) > 45);
-  };
-  const body = keepComponents(maskFrom(width, height, (i) => below.data[i] > 0 && opening.data[i] > 0 && inked(i)), (_, n) => n === 0);
-  const iris = maskBounds(body);
-  // The lower lash is the ink under the eye that is not the iris's own disc.
-  const radius = iris ? iris.w / 2 : 0;
-  const cx = iris ? iris.x + radius : 0,
-    cy = iris ? iris.y + iris.h - radius : 0;
-  const lash = maskFrom(width, height, (i, x, y) => !!iris && below.data[i] > 0 && inked(i) && y > cy + radius * 0.35 && Math.hypot(x - cx, y - cy) > radius + 0.5);
+  drawOver(eye, cut(drawn, and(opening, below)));
+  // The lower lash is the ink along the bottom of the eye, outside the iris.
+  const inked = (i: number) => cutout.data[i * 4 + 3] >= 40 && (colour(i).light < 215 || colour(i).sat > 45);
+  const lash = maskFrom(
+    width,
+    height,
+    (i, x, y) => !!round && below.data[i] > 0 && inked(i) && y > round.y + round.r * 0.55 && !within(x, y, 1.5) && !(within(x, y, 5) && rim(x, y)),
+  );
   const lower = area(lash) > box.w * 0.2 ? cut(cutout, lash) : undefined;
-  return { upper: cut(cutout, above), lower, eye: lower ? cut(eye, subtract(alphaMask(eye, 1), alphaMask(lower, 127))) : eye };
+  // Nothing of the eye lies under the lash's line. Its spikes hang lower, with the ground between them.
+  if (lower) {
+    const tops: { x: number; y: number }[] = [];
+    for (let x = 0; x < width; x++)
+      for (let y = 0; y < height; y++)
+        if (lower.data[(y * width + x) * 4 + 3] >= 40) {
+          tops.push({ x, y });
+          break;
+        }
+    const line = arch(tops);
+    for (let x = 0; x < width; x++)
+      for (let y = Math.max(0, Math.round(line(x)) + thick); y < height; y++) eye.data[(y * width + x) * 4 + 3] = 0;
+  }
+  return { upper: cut(cutout, above), lower, eye: lower ? betweenLids(eye, undefined, lower) : eye, disc };
+}
+
+/**
+ * The iris as a circle: as wide as the runs of colour that have the eye's white on both sides, centred on
+ * the rows where it is that wide. Glints inside it are already filled in.
+ */
+function irisDisc(colour: Mask, white: Mask, box: Rect): { x: number; y: number; r: number } | undefined {
+  const { width } = colour;
+  const runs: { x: number; y: number; w: number }[] = [];
+  for (let y = Math.round(box.y + box.h * 0.35); y < box.y + box.h * 0.85; y++)
+    for (let x = box.x, from = -1; x < box.x + box.w; x++) {
+      const i = y * width + x;
+      if (colour.data[i]) {
+        if (from < 0) from = x;
+        continue;
+      }
+      if (from >= 0 && white.data[i] && white.data[y * width + from - 1]) runs.push({ x: (from + x - 1) / 2, y, w: x - from });
+      from = -1;
+    }
+  // The iris sits by the eye's middle. A run much wider than that is lash and iris together, and the few
+  // widest of the rest say its width: rows below the centre are narrower.
+  const middle = box.x + box.w / 2;
+  const central = runs.filter((r) => Math.abs(r.x - middle) < box.w * 0.2 && r.w > box.w * 0.2 && r.w < box.w * 0.65).sort((a, b) => a.w - b.w);
+  if (!central.length) return undefined;
+  const widest = central[Math.floor(central.length * 0.85)].w;
+  const best = central.filter((r) => Math.abs(r.w - widest) <= Math.max(1, widest * 0.04));
+  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+  return { x: mean(best.map((r) => r.x)), y: mean(best.map((r) => r.y)), r: widest / 2 };
 }

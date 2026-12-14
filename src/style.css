@@ -2106,3 +2106,5 @@ button.layer-group-header:hover:not(:disabled) {
 .parts-layout small {
   display: block;
 }
+
+.parts-note { margin: 4px 0; font-size: 12px; }

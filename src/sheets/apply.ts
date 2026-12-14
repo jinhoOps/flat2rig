@@ -8,6 +8,10 @@ export const PROJECT_NAMES: PartNames = {
   closed: (side) => `eye${side}_closed`,
   white: (side) => `eye${side}_white`,
   lashes: (side) => `eye${side}_upper`,
+  iris: (side) => `eye${side}_iris`,
+  lower: (side) => `eye${side}_lower`,
+  brow: (side) => `brow${side}`,
+  stale: (side) => ["highlight", "starry", "crease", "all"].map((kind) => `eye${side}_${kind}`),
   mouth: { closed: "mouth_closed", round: "mouth_pout", inner: "mouth_inner", teeth: "mouth_teeth", tongue: "mouth_tongue", lip: "mouth_lip_open" },
 };
 
@@ -46,7 +50,7 @@ export function characterOf(project: Project, drawn: readonly Drawn[]): Characte
 export interface Edit {
   /** New full-canvas pictures by part id. */
   images: Map<string, Raster>;
-  /** State drawings the new picture has no counterpart for. */
+  /** Parts and state drawings the new picture has no counterpart for. */
   removed: string[];
   /** Closed-eye ids that now hold a smile drawing. */
   smile: Set<string>;
@@ -76,7 +80,7 @@ function anchor(id: string, ids: readonly string[]): string | null {
 const IS_STATE = /^(eye[LR]_closed|mouth_(inner|teeth|tongue|lip_open|pout))$/;
 
 export function editedProject(project: Project, edit: Edit, encode: (image: Raster) => string): Project {
-  const parts = [...project.parts];
+  const parts = project.parts.filter((p) => !edit.removed.includes(p.id));
   let states = (project.stateLayers ?? []).filter((s) => !edit.removed.includes(s.id));
   const ids = parts.map((p) => p.id);
   for (const [id, image] of edit.images) {
@@ -87,7 +91,11 @@ export function editedProject(project: Project, edit: Edit, encode: (image: Rast
       for (let i = 0; i < mask.length; i++) mask[i] = image.data[i * 4 + 3];
       const own = { mask, texture, provenance: "layer" as const, fillKind: "external" as const };
       if (at >= 0) parts[at] = { ...parts[at], ...own, fillMask: undefined };
-      else
+      else {
+        // A lower lash lies over its eye; anything else new goes on top.
+        const side = /^eye([LR])_lower$/.exec(id)?.[1];
+        const under = side ? parts.findIndex((p) => p.id === `eye${side}_iris` || p.id === `eye${side}_white`) : -1;
+        const top = Math.max(0, ...parts.map((p, i) => p.compositeOrder ?? i));
         parts.push({
           id,
           name: id,
@@ -96,9 +104,10 @@ export function editedProject(project: Project, edit: Edit, encode: (image: Rast
           visible: true,
           status: "draft",
           confidence: 1,
-          compositeOrder: Math.max(0, ...parts.map((p, i) => p.compositeOrder ?? i)) + 1,
+          compositeOrder: under >= 0 ? (parts[under].compositeOrder ?? under) + 0.5 : top + 1,
           ...own,
         });
+      }
       continue;
     }
     const smile = edit.smile.has(id) ? { smile: true } : {};

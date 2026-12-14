@@ -10,6 +10,8 @@ import { rasterOf } from "../useSheets";
 import type { Workspace } from "../useWorkspace";
 
 const KINDS: { kind: BoxKind; label: string; view: View; hint: string }[] = [
+  { kind: "eyes_open", label: "뜬 눈", view: "rest", hint: "속눈썹까지, 두 눈을 한 상자에" },
+  { kind: "brows", label: "눈썹", view: "rest", hint: "두 눈썹을 한 상자에" },
   { kind: "eyes_smile", label: "눈웃음", view: "eyes", hint: "두 눈을 한 상자에" },
   { kind: "eyes_closed", label: "감은 눈", view: "eyes", hint: "두 눈을 한 상자에" },
   { kind: "mouth_talk", label: "말하는 입", view: "talk", hint: "" },
@@ -207,7 +209,7 @@ export default function PartsModal({ ws }: { ws: Workspace }) {
                   {k.label}
                 </button>
               ))}
-              <small>눈은 두 눈을 한 상자에 담아 주세요.</small>
+              <small>눈과 눈썹은 양쪽을 한 상자에 담아 주세요. 뜬 눈은 속눈썹까지 담습니다.</small>
             </div>
           )}
           {boxes.length > 0 && (
@@ -231,7 +233,9 @@ export default function PartsModal({ ws }: { ws: Workspace }) {
             </div>
           ))}
           {preview?.notes.map((n) => (
-            <small key={n}>{n}</small>
+            <p key={n} className="parts-note">
+              {n}
+            </p>
           ))}
           <div className="two-buttons">
             <button className="primary" disabled={!preview?.edit.images.size} onClick={apply}>

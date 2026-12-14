@@ -72,6 +72,15 @@ describe("replacing parts of a project", () => {
   });
 });
 
+it("drops the old eye's own layers with it and lays a new lower lash right over the iris", () => {
+  const old = { ...project, parts: [...project.parts, part("eyeR_starry", 9)] } as Project;
+  const lash = block(60, 108, 30, 2);
+  const next = editedProject(old, { images: new Map([["eyeR_lower", lash]]), smile: new Set(), removed: ["eyeR_starry"] }, () => "new");
+  expect(next.parts.map((p) => p.id)).not.toContain("eyeR_starry");
+  const order = (id: string) => next.parts.find((p) => p.id === id)!.compositeOrder;
+  expect(order("eyeR_lower")).toBe(order("eyeR_white")! + 0.5);
+});
+
 describe("a smile inside glasses", () => {
   const shut = block(10, 10, 40, 6, DARK, 60, 30);
   const rims = block(0, 50, 100, 3, DARK, 100, 60);

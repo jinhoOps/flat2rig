@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { betweenLids, settleLower, underLid } from "../src/sheets/eye";
+import { betweenLids, partLashes, settleLower, underLid } from "../src/sheets/eye";
 import { createRaster, type Raster } from "../src/sheets/raster";
 
 const SIZE = 40;
@@ -33,5 +33,42 @@ describe("the parts of one drawn eye", () => {
     expect(pixel(lower, 21)[3]).toBe(0);
     const kept = betweenLids(bars([4, 36, 200]), bars([8, 10, 10]), bars([28, 30, 60]));
     expect([pixel(kept, 6)[3], pixel(kept, 20)[3], pixel(kept, 33)[3]]).toEqual([0, 255, 0]);
+  });
+});
+
+/** An open eye as sheets draw it: lid crease, upper lash, white, iris and a lower lash below. */
+function openEye(): Raster {
+  const w = 120,
+    out = createRaster(w, 80);
+  const paint = (inside: (x: number, y: number) => boolean, colour: [number, number, number]) => {
+    for (let y = 0; y < 80; y++) for (let x = 0; x < w; x++) if (inside(x, y)) out.data.set([...colour, 255], (y * w + x) * 4);
+  };
+  const oval = (rx: number, ry: number) => (x: number, y: number) => ((x - 60) / rx) ** 2 + ((y - 38) / ry) ** 2 <= 1;
+  paint((x, y) => oval(48, 24)(x, y), [250, 250, 252]);
+  paint((x, y) => oval(17, 20)(x, y), [70, 70, 170]);
+  paint((x, y) => x >= 10 && x < 110 && y >= 12 && y < 24, [30, 20, 45]);
+  paint((x, y) => x >= 30 && x < 90 && y >= 5 && y < 7, [200, 150, 150]);
+  paint((x, y) => x >= 24 && x < 96 && y >= 62 && y < 65, [190, 130, 130]);
+  return out;
+}
+
+describe("an open eye drawn with its lashes on", () => {
+  const eye = openEye();
+  const at = (r: Raster, x: number, y: number) => r.data[(y * r.width + x) * 4 + 3];
+  const parted = partLashes(eye, eye)!;
+
+  it("gives the upper lash all that lies above its lower edge, the lid fold too", () => {
+    expect(at(parted.upper, 50, 5)).toBe(255);
+    expect(at(parted.upper, 20, 18)).toBe(255);
+    expect(at(parted.upper, 60, 38)).toBe(0);
+    expect(at(parted.eye, 50, 5)).toBe(0);
+  });
+
+  it("finds the iris and the lower lash, with nothing of the eye under that lash", () => {
+    expect(parted.disc!.data[38 * 120 + 60]).toBeGreaterThan(0);
+    expect(parted.disc!.data[38 * 120 + 90]).toBe(0);
+    expect(at(parted.lower!, 40, 63)).toBe(255);
+    expect(at(parted.lower!, 60, 50)).toBe(0);
+    expect(at(parted.eye, 40, 70)).toBe(0);
   });
 });
