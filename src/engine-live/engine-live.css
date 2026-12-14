@@ -199,15 +199,17 @@ button.engine-cta {
   max-height: none;
   transform-origin: 0 0;
 }
-.engine-framing {
+.engine-stage .engine-framing {
+  margin: 0;
   position: absolute;
   top: 8px;
   right: 8px;
   z-index: 2;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
 }
-/* The stage is light in either theme. */
-.engine-framing button:not(.active) {
+/* The stage is light in either theme, so these do not follow the theme's inks. */
+.engine-stage .engine-framing > button:not(.active),
+.engine-stage .engine-framing > button:not(.active):hover {
   color: #303544;
 }
 .engine-head-turn {
