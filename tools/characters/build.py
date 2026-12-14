@@ -15,6 +15,7 @@ import numpy as np
 from scipy import ndimage
 
 import lib
+import sheet
 from lib import smoothstep
 
 # engine id -> (group, mesh cols, mesh rows, PSD layer name)
@@ -229,6 +230,13 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     return rig
 
 
+def load_config(path):
+    """A config, over the one it "extends" (a file beside it)."""
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    base = load_config(path.parent / cfg.pop("extends")) if "extends" in cfg else {}
+    return {**base, **cfg}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
@@ -239,7 +247,7 @@ def main():
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    cfg = load_config(Path(args.config))
     original = lib.load(args.drawing)
     H, W = original.shape[:2]
     size = (W, H)
@@ -254,6 +262,7 @@ def main():
 
     builder = importlib.import_module("char_" + cfg["builder"]).build
     parts = builder(cfg, original, fg, fused, crops, shape)
+    sheet.apply(cfg, parts, crops)
 
     # Every part stays inside the drawing's own silhouette (hidden content included).
     # A pack assembled from several drawings has its own silhouette: there is nothing to clip it to.

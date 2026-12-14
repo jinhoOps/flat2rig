@@ -9,5 +9,12 @@
  "ears": "extra_ears_reg",
  "collar": [[300, 296], [564, 296], [564, 392], [300, 392]],
  "shoulders": {"R": [346, 312], "L": [517, 312]},
- "turn": 0.5
+ "turn": 0.5,
+ "sheet": {"scale": 1.07, "cuts": [
+  {"part": "eye_R_closed", "file": "sheet.png", "box": [922, 862, 1078, 975], "skin": [1105, 905], "anchor": [1000, 906], "at": [1182, 544], "soft": [[988, 943, 52, 22]], "smallest": 30, "reach": 5},
+  {"part": "eye_L_closed", "file": "sheet.png", "box": [1132, 862, 1288, 975], "skin": [1105, 905], "anchor": [1207, 906], "at": [1408, 544], "soft": [[1212, 943, 52, 22]], "smallest": 30, "reach": 5},
+  {"file": "sheet.png", "box": [985, 1244, 1038, 1280], "anchor": [1008, 1217], "at": [1294, 612], "part": "mouth_pout", "skin": [1012, 1238], "full": 0.4, "smallest": 6},
+  {"file": "sheet.png", "box": [1157, 1242, 1248, 1274], "anchor": [1201, 1217], "at": [1294, 612], "part": "mouth_closed", "skin": [1201, 1242], "full": 0.4, "smallest": 6, "fill": false, "core": 0.6, "reach": 16},
+  {"file": "sheet.png", "box": [1540, 1230, 1638, 1290], "anchor": [1588, 1217], "at": [1294, 612], "parts": ["mouth_cavity", "mouth_teeth", "mouth_tongue", "mouth_lip_open"], "skin": [1588, 1232], "smallest": 30}
+ ]}
 }
