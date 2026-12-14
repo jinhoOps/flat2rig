@@ -1,5 +1,5 @@
 {
- "id": "f2r-rritteang-v4",
+ "id": "f2r-rritteang-v5",
  "name": "Rritteang",
  "nameKo": "\ub9ac\ub561",
  "builder": "full",
@@ -755,5 +755,6 @@
    440,
    740
   ]
- ]
+ ],
+ "turn": 0.5
 }

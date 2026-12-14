@@ -1,5 +1,5 @@
 // Capture posed screenshots of packs in a running LangCore stage (black-box: URL + HTTP API only).
-//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--record 1] [--motion seconds]
+//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--scale 2 (device scale of the stills)] [--record 1] [--motion seconds]
 import fs from "node:fs";
 import path from "node:path";
 import { startEngine } from "./engine-server.mjs";
@@ -46,6 +46,7 @@ const post = async (body) => {
 const browser = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const ctx = await browser.newContext({
   viewport: { width, height },
+  deviceScaleFactor: Number(args.scale ?? 1),
   ...(args.record ? { recordVideo: { dir: out, size: { width, height } } } : {}),
 });
 const page = await ctx.newPage();
@@ -60,7 +61,7 @@ await page.goto(`${url}/?obs=1&mode=manual`, { waitUntil: "load", timeout: 12000
 await page.waitForTimeout(8000);
 await post({ characterId: args.char, params: NEUTRAL });
 for (let i = 0; i < 120 && !loaded.has(`/characters/${args.char}/rig.json`); i++) await page.waitForTimeout(500);
-if (!loaded.has(`/characters/${args.char}/rig.json`)) throw new Error(`${args.char} did not load`);
+if (!loaded.has(`/characters/${args.char}/rig.json`)) throw new Error(`${args.char} did not load\n${errors.join("\n")}\n${[...loaded].filter((p) => p.includes("characters")).slice(0, 8)}`);
 await page.waitForTimeout(5000);
 
 // --motion <seconds>: sweep the head, body, eyes and mouth at 30 Hz instead of taking stills (use with --record).

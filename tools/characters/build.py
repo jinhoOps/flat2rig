@@ -201,6 +201,11 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     if "chin" in cfg:
         eye_y = (cfg["eyes"]["L"]["iris"]["c"][1] + cfg["eyes"]["R"]["iris"]["c"][1]) / 2
         rig["faceTurn"] = {"chinHeight": round(float(np.clip((cfg["chin"] - eye_y) / apart, 0.5, 1.5)), 2)}
+    if "turn" in cfg:
+        # How far the head turns and nods, as a share of the engine's own range. The nine-pose table that carries
+        # the factor wants one grid, so the hair gets one that moves nothing.
+        still = [0] * 16
+        rig["head9Axis"] = {"version": 1, "parallaxScale": cfg["turn"], "groups": {"hair": {"center": {"dx": still, "dy": still}}}}
     (pub / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # Avatar: a square head crop.
