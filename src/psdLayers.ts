@@ -387,31 +387,42 @@ const EXACT_RULES: readonly (readonly [RegExp, string])[] = [
   [/^glasses$/, "acc_glasses"],
 ];
 
+/** A drawing made for the smile itself; it wins over a closed-eye drawing in the same slot. */
+export const SMILE_NAME_RE = /^(눈 ?웃음 ?[LR]?|eye_[LR]_smile)$/;
+
+/** Names that are an expression drawing whether the artist left the layer shown or hidden. */
+const EXPRESSION_RULES: readonly (readonly [RegExp, string])[] = [
+  [/^(눈 감음|감은 눈) ?[LR]?$/, "eye{S}_closed"],
+  [SMILE_NAME_RE, "eye{S}_closed"],
+  [/^(눈 ?반짝|반짝이? ?눈(동자)?) ?[LR]?$/, "eye{S}_starry"],
+];
+
 /** The same, for names that only mean this when the layer is hidden (an alternate state). */
 const HIDDEN_STATE_RULES: readonly (readonly [RegExp, string])[] = [
-  [/^(눈 감음|감은 눈) ?[LR]?$/, "eye{S}_closed"],
-  [/^(눈 ?웃음 ?[LR]?|eye_[LR]_smile)$/, "eye{S}_closed"],
   [/^입 ?속$/, "mouth_inner"],
   [/^혀$/, "mouth_tongue"],
   [/^이$/, "mouth_teeth"],
   [/^아랫 ?입술$/, "mouth_lip_open"],
   [/^오므린 ?입$/, "mouth_pout"],
-  [/^(눈 ?반짝|반짝이? ?눈(동자)?) ?[LR]?$/, "eye{S}_starry"],
 ];
 
 const STATE_TARGET_RE = /^(eye(\{S\}|[LR])_(closed|starry)|mouth_(inner|tongue|teeth|lip_open|pout))$/;
 
-/** A drawing made for the smile itself; it wins over a closed-eye drawing in the same slot. */
-export const SMILE_NAME_RE = /^(눈 ?웃음 ?[LR]?|eye_[LR]_smile)$/;
+function isExpressionName(name: string): boolean {
+  return EXPRESSION_RULES.some(([re]) => re.test(name.trim()));
+}
 
-/** A hidden layer kept for the live engine only: it never becomes a part of the app's rig. */
-export function isStateLayer(node: Pick<PsdLayerNode, "effectiveHidden">, target: string | null): boolean {
-  return node.effectiveHidden && !!target && STATE_TARGET_RE.test(target);
+/**
+ * A layer kept for the live engine only (hidden, or named as an expression drawing): it is not in the
+ * resting picture and never becomes a part of the app's rig.
+ */
+export function isStateLayer(node: Pick<PsdLayerNode, "effectiveHidden" | "name">, target: string | null): boolean {
+  return (node.effectiveHidden || isExpressionName(node.name)) && !!target && STATE_TARGET_RE.test(target);
 }
 
 function exactRule(node: PsdLayerNode): string | null {
   const name = node.name.trim();
-  const rules = node.effectiveHidden ? [...HIDDEN_STATE_RULES, ...EXACT_RULES] : EXACT_RULES;
+  const rules = [...EXPRESSION_RULES, ...(node.effectiveHidden ? HIDDEN_STATE_RULES : []), ...EXACT_RULES];
   return rules.find(([re]) => re.test(name))?.[1] ?? null;
 }
 
@@ -675,8 +686,8 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
     if (node.alphaSum <= 0) {
       include = false;
       note = "빈 레이어";
-    } else if (node.effectiveHidden && !node.guide && exactRule(node) && isStateLayer(node, target)) {
-      note = "숨김 상태 레이어 · 라이브 팩의 눈웃음·감은 눈·반짝 눈·벌린 입에 사용";
+    } else if (!node.guide && exactRule(node) && isStateLayer(node, target)) {
+      note = `${node.effectiveHidden ? "숨김 상태" : "표정"} 레이어 · 라이브 팩의 눈웃음·감은 눈·반짝 눈·벌린 입에 사용`;
     } else if (node.effectiveHidden) {
       include = false;
       note = node.guide ? "숨김 · 가이드 레이어" : "숨김 레이어";
@@ -726,13 +737,15 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
     }
     if (node.clipping && node.clipBase) {
       const base = byPath.get(node.clipBase);
-      if (base?.effectiveHidden && !node.effectiveHidden) {
+      // Art clipped onto a layer that is not in the resting picture has nothing to show on.
+      const gone = base && (base.effectiveHidden ? "숨김" : isExpressionName(base.name) ? "표정 레이어" : "");
+      if (base && gone && !node.effectiveHidden && !isStateLayer(node, m.target)) {
         m.include = false;
-        m.note = "클리핑 기준 레이어가 숨김";
+        m.note = `클리핑 기준 레이어가 ${gone}`;
         warnings.push({
           path: node.path,
           kind: "clip-base-hidden",
-          message: `${node.name}: 클리핑 기준(${base.name})이 숨김이라 제외`,
+          message: `${node.name}: 클리핑 기준(${base.name})이 ${gone === "숨김" ? "숨김이라" : "표정 레이어라"} 제외`,
         });
       }
     }

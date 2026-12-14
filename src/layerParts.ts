@@ -909,7 +909,7 @@ export function buildLayerParts(
 }
 
 /**
- * Hidden state layers (closed eyes, open mouth), one full-canvas picture per id at the working size,
+ * State layers (closed and smiling eyes, open mouth), one full-canvas picture per id at the working size,
  * bottom → top. `after` is the built part each one is drawn directly above.
  */
 export function buildStateLayers(
@@ -932,7 +932,7 @@ export function buildStateLayers(
         const want = partSide(id) === "L" ? 1 : 0;
         piece.side = splitComponentsLR(px, build.midlineX).side.map((v) => (v === want ? 1 : 0));
       }
-      // The layer is hidden, so its own opacity counts and the hidden flag does not.
+      // Its own opacity counts and a hidden flag does not.
       entry.pieces.push(piece);
       entry.order = Math.max(entry.order, node.order);
       wanted.set(id, entry);

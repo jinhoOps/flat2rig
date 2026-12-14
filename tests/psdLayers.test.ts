@@ -221,6 +221,36 @@ describe("engine part ids and hidden states", () => {
   });
 });
 
+describe("expression drawings left visible", () => {
+  const red: Px = [200, 50, 50, 255];
+  const names = ["눈웃음 L", "eye_R_smile", "감은 눈 L", "눈 감음 R", "반짝 눈 L", "눈 반짝 R"];
+
+  it("are state layers like hidden ones, and stay out of the resting picture", () => {
+    for (const name of names) {
+      const psd = parsePsd(psdBytes(100, 100, [rect("face_base", 30, 20, 70, 60), rect(name, 56, 70, 64, 74, red)]));
+      const { mappings, midlineX } = suggestMapping(psd);
+      expect(mappings[1].include, name).toBe(true);
+      expect(mappings[1].target, name).toMatch(/^eye[LR]_(closed|starry)$/);
+      const build = buildLayerParts(psd, mappings, { width: 100, height: 100, midlineX });
+      expect(build.parts.map((p) => p.id), name).toEqual(["face"]);
+      expect(build.composite[(72 * 100 + 60) * 4 + 3], name).toBe(0);
+      expect(buildStateLayers(psd, mappings, build).map((s) => s.id), name).toEqual([mappings[1].target]);
+    }
+  });
+
+  it("leaves out art clipped onto one", () => {
+    const psd = parsePsd(
+      psdBytes(100, 100, [
+        rect("face_base", 30, 20, 70, 60),
+        rect("눈웃음 L", 56, 34, 64, 36, red),
+        { ...rect("눈 그림자", 56, 34, 64, 36, red), clipping: true },
+      ]),
+    );
+    const { mappings } = suggestMapping(psd);
+    expect(mappings[2].include).toBe(false);
+  });
+});
+
 describe("B1 layered PSD — parsing", () => {
   it("reads the group tree, hidden flags, offsets, opacity, blend and clipping bases", () => {
     const psd = parsePsd(koreanPsd(), "himikan-like.psd");

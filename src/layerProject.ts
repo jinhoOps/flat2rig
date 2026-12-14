@@ -247,7 +247,7 @@ export function layerSourceRecord(session: PsdSession, build: LayerPartsBuild): 
     mappings,
     parts: build.parts.map((p) => ({ id: p.id, layers: p.layers })),
     missingDefaultParts: missingDefaultParts(
-      session.mappings.filter((m) => !isStateLayer(byPath.get(m.path) ?? { effectiveHidden: false }, m.target)),
+      session.mappings.filter((m) => !isStateLayer(byPath.get(m.path) ?? { effectiveHidden: false, name: "" }, m.target)),
     ),
     interleaved: build.interleaved,
     warnings,
