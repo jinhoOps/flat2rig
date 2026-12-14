@@ -35,8 +35,10 @@ PART_INFO = {
     "nose": ("face", 4, 4, "코"),
     "mouth_cavity": ("face", 8, 6, "입 속"),
     "mouth_tongue": ("face", 6, 4, "혀"),
+    "mouth_teeth": ("face", 6, 4, "이"),
     "mouth_lip_open": ("face", 8, 6, "아랫입술"),
     "mouth_closed": ("face", 8, 4, "입"),
+    "mouth_pout": ("face", 8, 6, "오므린 입"),
     "hair_side_R": ("hair", 10, 14, "옆머리 R"),
     "hair_side_L": ("hair", 10, 14, "옆머리 L"),
     "hair_bangs": ("hair", 14, 12, "앞머리"),
@@ -59,7 +61,7 @@ for side in "RL":
 ORDER = (
     ["headdress_back", "back_hair_low", "back_hair", "body_inner", "jacket_torso", "arm_R", "arm_L", "collar_front", "ear_R", "ear_L", "face_base", "nose"]
     + [f"eye_{s}_{k}" for s in "RL" for k in EYE_INFO]
-    + ["mouth_cavity", "mouth_tongue", "mouth_lip_open", "mouth_closed", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs", "glasses", "headdress_main"]
+    + ["mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_closed", "mouth_pout", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs", "glasses", "headdress_main"]
 )
 
 
@@ -131,7 +133,7 @@ def soft_edge_once(parts, fg, order):
     edge = (fg > 0) & (fg < 0.98)
     covered = np.zeros(fg.shape, bool)
     for name in reversed([n for n in order if n in parts]):
-        if name.endswith("_closed") or name in ("mouth_cavity", "mouth_tongue", "mouth_lip_open"):
+        if name.endswith("_closed") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout"):
             continue
         l = parts[name]
         solid = l[..., 3] > 0.5 * np.maximum(fg, 1e-3)
@@ -179,10 +181,17 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
                 "src": f"./characters/{pid}/parts/{name}.png", "bounds": bounds, "visible": True, "opacity": 1}
         if name.endswith("_iris") or name.endswith("highlight_main"):
             part["clipBy"] = f"eye_{name.split('_')[1]}_sclera"
-        if name == "mouth_tongue":
+        if name in ("mouth_tongue", "mouth_teeth"):
             part["clipBy"] = "mouth_cavity"
         rig_parts.append(part)
         z += 1
+
+    # A lock that passes behind another part when the head turns far one way.
+    for name, turn in cfg.get("behindAtTurn", {}).items():
+        at = {p["id"]: p["zIndex"] for p in rig_parts}
+        down = at[turn["behind"]] - 0.5 - at[name]
+        shift_by = {"neg": 0, "pos": 0, "threshold": turn["threshold"], turn["side"]: down}
+        next(p for p in rig_parts if p["id"] == name)["zShiftByAngleX"] = shift_by
 
     center = lambda e: shift(cfg["eyes"][e]["iris"]["c"])
     rig = {"schema": 2, "modelName": cfg["name"], "version": "1.0.0", "canvasWidth": round(canvas[0] * k), "canvasHeight": round(canvas[1] * k),
@@ -199,7 +208,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
     r = int(max(xs.max() - xs.min(), ys.max() - ys.min()) * 0.65)
     flat = lib.composite([parts[n] for n in draw_order(cfg) if n in parts and not n.startswith("mouth_c") and n not in
-                          ("mouth_tongue", "mouth_lip_open") and not n.endswith("_closed")] + [parts["mouth_closed"]], canvas[::-1])
+                          ("mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout") and not n.endswith("_closed")] + [parts["mouth_closed"]], canvas[::-1])
     a = flat[max(cy - r, 0) : cy + r, max(cx - r, 0) : cx + r]
     lib.Image.fromarray((a * 255).astype(np.uint8), "RGBA").resize((256, 256), lib.Image.LANCZOS).save(pub / "avatar.png")
 
@@ -265,7 +274,7 @@ def main():
     for part in rig["parts"]:
         name = part["id"]
         lib.save(layers_dir / f"{name}.png", full[name])
-        hidden = name.endswith("_closed") and not name.startswith("mouth") or name in ("mouth_cavity", "mouth_tongue", "mouth_lip_open")
+        hidden = name.endswith("_closed") and not name.startswith("mouth") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout")
         listing.append({"name": PART_INFO[name][3], "png": f"layers/{name}.png", "hidden": hidden})
     (out / "work" / cfg["id"] / "psd.json").write_text(
         json.dumps({"width": canvas[0], "height": canvas[1], "layers": listing}, ensure_ascii=False), encoding="utf-8")
