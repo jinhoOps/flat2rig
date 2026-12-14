@@ -7,6 +7,7 @@ import { drawClosedEye } from "./closedEye";
 import { softStrength, softTurnReason, turnSigns } from "./headTurn";
 import { encodePngRgba } from "../layerProject";
 import type { Part, Project, ShapeSubstituteAsset } from "../types";
+import { partLabel } from "../types";
 import { engineTarget, isValidPackId, makePackId, uniqueId, type EngineGroup, type PartPlace } from "./ids";
 import {
   blendIssue,
@@ -180,12 +181,12 @@ export function planEngineLayers(
   const layers: EnginePackLayer[] = [];
   const merges = new Map<string, { layer: EnginePackLayer; members: Part[] }>();
   for (const part of parts) {
-    if (part.blendMode && part.blendMode !== "normal") issues.push(blendIssue(part.id, part.name, part.blendMode));
+    if (part.blendMode && part.blendMode !== "normal") issues.push(blendIssue(part.id, partLabel(part.id, part.name), part.blendMode));
     if (ONE_LAYER_EYE.test(part.id)) issues.push(singleLayerEyeIssue(part.id));
     const target = isNose(project, part)
       ? { id: "nose", group: "face" as const, known: true, merge: undefined }
       : engineTarget(part.id, placeOf(project, part));
-    if (!target.known) issues.push(unmappedIssue(part.id, part.name));
+    if (!target.known) issues.push(unmappedIssue(part.id, partLabel(part.id, part.name)));
     const joined = target.merge ? merges.get(target.merge) : undefined;
     if (joined) {
       joined.members.push(part);

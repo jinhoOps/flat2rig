@@ -20,6 +20,7 @@ import {
 import { type BlendMode, isHairPart } from "../../types";
 import ExposureWarningsPanel, { type WorstPosePreset } from "../../workspace/ExposureWarningsPanel";
 import type { Workspace } from "../useWorkspace";
+import { partLabel } from "../../types";
 
 /** Review state, masks, prompts and hidden area of the selected part. */
 export default function PartPropertiesPanel({ ws }: { ws: Workspace }) {
@@ -73,7 +74,7 @@ export default function PartPropertiesPanel({ ws }: { ws: Workspace }) {
         <>
           <div className="selected-part-title">
             <i style={{ background: part.color }} />
-            <strong>{part.name}</strong>
+            <strong>{partLabel(part.id, part.name)}</strong>
             <span>
               {part.status === "approved" ? "확인됨" : part.status === "missing" ? "미해당" : "초안"}
             </span>
@@ -137,11 +138,11 @@ export default function PartPropertiesPanel({ ws }: { ws: Workspace }) {
             id="part-name"
             type="text"
             key={part.id + part.name}
-            defaultValue={part.name}
+            defaultValue={partLabel(part.id, part.name)}
             disabled={!!busy}
             onBlur={(e) => {
               const name = e.target.value.trim();
-              if (name && name !== part.name) patchPart({ name });
+              if (name && name !== partLabel(part.id, part.name)) patchPart({ name });
             }}
           />
           <div className="field-label">마스크 고치기</div>

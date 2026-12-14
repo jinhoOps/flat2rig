@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Check, Info } from "lucide-react";
 import type { ArtPsdReimportReport, ReimportPartReport, ReimportPartStatus } from "../io";
+import { partLabel } from "../types";
 
 export interface ArtPsdReimportModalProps {
   fileName: string;
@@ -159,7 +160,7 @@ export default function ArtPsdReimportModal({
           {changedParts.map((p) => (
             <div key={p.id} className="ar-row" role="listitem">
               <div className="ar-row-head">
-                <strong>{p.id}</strong>
+                <strong>{partLabel(p.id)}</strong>
                 <div className="ar-badges">
                   <span className={badgeClass(p.status)}>{statusLabel(p.status)}</span>
                   {p.blendMode !== "normal" && (

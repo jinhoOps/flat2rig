@@ -34,6 +34,7 @@ import { describeDynamicPart, PARENT_PART_DEFS, PART_DEFS } from "../types";
 import type { PsdSession } from "../layerProject";
 import { MING_LICENSE_NOTE, MING_LIMITATIONS, MING_TOOL_ID } from "../ming";
 import { groupTargets } from "./workflow";
+import { partLabel } from "../types";
 
 /**
  * B1 mapping screen: PSD layer tree (left, T11a layer-panel rows) → flat2rig parts (right).
@@ -53,40 +54,8 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "hair_side_{S}": "옆머리 · 좌우 자동",
 };
 
-const DETAIL_TARGET_LABELS: Record<string, string> = {
-  eyeL_highlight_main: "주 하이라이트 L",
-  eyeR_highlight_main: "주 하이라이트 R",
-  eyeL_highlight_sub: "보조 하이라이트 L",
-  eyeR_highlight_sub: "보조 하이라이트 R",
-  eyeL_starry: "반짝이 눈동자 L",
-  eyeR_starry: "반짝이 눈동자 R",
-  eyeL_closed: "감은 눈 L",
-  eyeR_closed: "감은 눈 R",
-  eyeL_crease: "쌍꺼풀 L",
-  eyeR_crease: "쌍꺼풀 R",
-  mouth_tongue: "혀",
-  mouth_teeth: "치아",
-  mouth_closed: "닫힌 입",
-  mouth_lip_open: "벌린 입술",
-  mouth_pout: "오므린 입",
-  ear_L: "귀 L",
-  ear_R: "귀 R",
-  nose: "코",
-  blush: "볼 홍조",
-  neck_shadow: "목 그림자",
-  collar_back: "뒷칼라",
-  ahoge: "바보털",
-  skirt: "치마 · 스커트",
-  ribbon: "리본",
-  strap: "어깨끈 · 스트랩",
-};
-
 export function targetLabel(id: string): string {
-  if (TEMPLATE_LABELS[id]) return TEMPLATE_LABELS[id];
-  if (DETAIL_TARGET_LABELS[id]) return DETAIL_TARGET_LABELS[id];
-  const known = META.get(id);
-  if (known) return known[1];
-  return describeDynamicPart(id).name;
+  return TEMPLATE_LABELS[id] ?? partLabel(id);
 }
 
 function targetColor(id: string | null): string {
@@ -307,12 +276,12 @@ export default function PsdMappingPanel({
       onClick={(e) => e.stopPropagation()}
     >
       <option value="">{placeholder}</option>
-      {value && !options.includes(value) && <option value={value}>{targetLabel(value)} · {value}</option>}
+      {value && !options.includes(value) && <option value={value}>{targetLabel(value)}</option>}
       {groupTargets(options).map((g) => (
         <optgroup key={g.label} label={g.label}>
           {g.ids.map((id) => (
             <option key={id} value={id}>
-              {targetLabel(id)} · {id.includes("{S}") ? id.replace("{S}", "L/R") : id}
+              {targetLabel(id)}
             </option>
           ))}
         </optgroup>
@@ -567,7 +536,6 @@ export default function PsdMappingPanel({
               <li key={p.id} data-part-id={p.id}>
                 <i className="lp-color" style={{ background: targetColor(p.id) }} />
                 <span className="pm-part-name">{targetLabel(p.id)}</span>
-                <span className="pm-part-id">{p.id}</span>
                 {reorderedPartIds.has(p.id) && (
                   <em className={`pm-badge ${session.applySeeThroughOrderFix ? "is-fixed" : "is-warn"}`}>
                     {session.applySeeThroughOrderFix ? "순서 보정" : "순서 역전"}
@@ -583,7 +551,6 @@ export default function PsdMappingPanel({
               <li key={id} className="is-missing" data-part-id={id}>
                 <i className="lp-color" style={{ background: targetColor(id) }} />
                 <span className="pm-part-name">{targetLabel(id)}</span>
-                <span className="pm-part-id">{id}</span>
                 <small className="pm-none">없음</small>
               </li>
             ))}
@@ -598,7 +565,7 @@ export default function PsdMappingPanel({
               {missing.length > 0 && <p>없는 기본 파츠는 자동으로 채우지 않습니다: {missing.join(", ")}</p>}
               {interleaved.map((x) => (
                 <p key={x.id}>
-                  <AlertTriangle size={11} /> {x.id}: PSD에서 {x.between.join(", ")} 레이어와 교차 — 파츠는 가장 위 레이어 위치에 쌓입니다.
+                  <AlertTriangle size={11} /> {targetLabel(x.id)}: PSD에서 {x.between.join(", ")} 레이어와 교차 — 파츠는 가장 위 레이어 위치에 쌓입니다.
                 </p>
               ))}
               {session.suggestion.warnings
