@@ -1,13 +1,16 @@
 /**
  * The eye a smile shows when the art has no drawing for it. The engine fades the whole open eye out,
- * the upper lash included, so it needs a picture to put there: the art's own lash, moved down onto the
- * line where the lids meet and thinned a little, much as a blink leaves it. Nothing new is painted,
+ * the upper lash included, so it needs a picture to put there: the art's own lash, moved down to where a
+ * smiling eye sits and thinned a little, much as a blink leaves it. Nothing new is painted,
  * and the engine arches the result for the smile. Our own code.
  */
 import type { Point } from "../types";
 
-/** The line the lash is moved to, down the eye opening from its top (0) to its bottom (1). */
-const LID = 0.65;
+/**
+ * The line the lash is moved to, down the eye opening from its top (0) to its bottom (1). A smiling eye
+ * sits about 0.3 down; the lash rests on this line and the engine arches it up a few percent more.
+ */
+const LID = 0.38;
 /** Thickness kept above and below the lid: strands hanging below shorten most. */
 const KEEP_ABOVE = 0.65;
 const KEEP_BELOW = 0.4;

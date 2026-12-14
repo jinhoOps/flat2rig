@@ -33,7 +33,7 @@ function onFace(rgba: Uint8ClampedArray, angle: number) {
 
 describe("smile eye from the art's own lash", () => {
   for (const degrees of [0, 20]) {
-    it(`moves the lash down onto the lid line, head tilted ${degrees}°`, () => {
+    it(`moves the lash down to where a smiling eye sits, head tilted ${degrees}°`, () => {
       const angle = (degrees * Math.PI) / 180;
       const to = (u: number, v: number): Point => ({
         x: 50 + u * Math.cos(angle) - v * Math.sin(angle),
@@ -55,12 +55,12 @@ describe("smile eye from the art's own lash", () => {
       const points = onFace(lashOnLid(lash, white, W, H, to(20, 0), to(-20, 0))!, angle).filter((p) => p.alpha > 64);
       const at = (from: number, towards: number) => points.filter((p) => p.u >= from && p.u < towards);
       const middle = at(-3, 3);
-      // The lid line is 65 % down the opening (v 3); the lash keeps part of its thickness there.
-      expect(Math.min(...middle.map((p) => p.v))).toBeGreaterThan(0);
-      expect(Math.max(...middle.map((p) => p.v))).toBeLessThan(5);
+      // The opening runs from v -10 to 10: the lash rests 38 % down it (v -2.4), part of its thickness kept.
+      expect(Math.min(...middle.map((p) => p.v))).toBeGreaterThan(-6);
+      expect(Math.max(...middle.map((p) => p.v))).toBeLessThan(-1);
       expect(Math.max(...middle.map((p) => p.v)) - Math.min(...middle.map((p) => p.v))).toBeGreaterThan(1);
       // The wing moves less the further it is past the corner, so it lifts from the line.
-      expect(Math.min(...at(17, 19).map((p) => p.v))).toBeLessThan(-3);
+      expect(Math.min(...at(17, 19).map((p) => p.v))).toBeLessThan(-7);
       // The art's own colour, the same width, nothing painted beyond it.
       expect(Math.min(...points.map((p) => p.u))).toBeGreaterThan(-16);
       expect(Math.max(...points.map((p) => p.u))).toBeLessThan(20);
