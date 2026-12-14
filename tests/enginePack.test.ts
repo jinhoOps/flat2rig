@@ -5,6 +5,7 @@ import { engineTarget, uniqueId } from "../src/engine-pack/ids";
 import { layerIssues, landmarkIssues } from "../src/engine-pack/issues";
 import { buildRig, chinHeight, derivePivots, partPivot, RIG_EYE_DISTANCE, rigScale } from "../src/engine-pack/rig";
 import { alphaBounds, decodeDataUrlPng, resizeRaster } from "../src/engine-pack/textures";
+import { softStrength } from "../src/engine-pack/headTurn";
 import { encodePngRgba, pngDataUrl } from "../src/layerProject";
 import { decodePngRgba } from "../src/projectReimport";
 import { mappingTargetOptions } from "../src/psdLayers";
@@ -539,14 +540,24 @@ describe("closed eyes and head turn in the pack", () => {
     expect(pack.issues.find((i) => i.code === "soft_head_turn")?.message).toContain("뒷머리가 얼굴 뒤로");
   });
 
-  it("writes a soft rig at texture size without a face turn", async () => {
+  it("writes a soft rig as the large one with a weaker turn", async () => {
     const large = await buildEnginePack(project(full(), { engineExport: { headTurn: "large" } }), { packId: "turn" });
     expect(large.headTurn).toBe("large");
+    expect(jsonOf(large, "rig.json").head9Axis).toBeUndefined();
     const soft = await buildEnginePack(project(full(), { engineExport: { headTurn: "soft" } }), { packId: "turn" });
     expect(soft.headTurn).toBe("soft");
-    expect(jsonOf(soft, "rig.json").faceTurn).toBeUndefined();
-    expect(jsonOf(soft, "rig.json").canvasWidth).toBe(W);
+    const { head9Axis, ...rest } = jsonOf(soft, "rig.json");
+    expect(rest).toEqual(jsonOf(large, "rig.json"));
+    expect(head9Axis.parallaxScale).toBeGreaterThan(0);
+    expect(head9Axis.parallaxScale).toBeLessThan(1);
     // Chosen by hand, so there is nothing to explain.
     expect(codes(soft)).not.toContain("soft_head_turn");
+  });
+
+  it("turns further softly when only the front hair is one sheet", () => {
+    const whole = { edgeCut: 0, rearBehind: 1, skinUnderBangs: 1, oneFrontSheet: true };
+    expect(softStrength({ ...whole, skinUnderBangs: 0.5 })).toBeLessThan(softStrength(whole));
+    expect(softStrength({ ...whole, rearBehind: 0 })).toBeLessThan(softStrength(whole));
+    expect(softStrength({ ...whole, edgeCut: 2 })).toBeLessThan(softStrength(whole));
   });
 });

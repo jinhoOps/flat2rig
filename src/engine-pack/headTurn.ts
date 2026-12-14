@@ -74,6 +74,16 @@ export function turnSigns(
   };
 }
 
+/**
+ * How far a soft turn goes, as a share of the full one: the most that opens no visible hole or step.
+ * Hair cut off at the canvas edge takes none, since front and back slide apart along the cut; unpainted
+ * art takes a little; a single front sheet alone uncovers least.
+ */
+export function softStrength(signs: TurnSigns): number {
+  if (signs.edgeCut > LIMITS.edgeCut) return 0;
+  return signs.rearBehind < LIMITS.rearBehind || signs.skinUnderBangs < LIMITS.skinUnderBangs ? 0.2 : 0.35;
+}
+
 /** Why the head should turn softly, in the user's words, or undefined when the art can carry a real turn. */
 export function softTurnReason(signs: TurnSigns): string | undefined {
   // Each reason as [joined to the next one, giving the conclusion].

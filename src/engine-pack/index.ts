@@ -4,7 +4,7 @@
  */
 import { effectiveMask } from "../engine";
 import { drawClosedEye } from "./closedEye";
-import { softTurnReason, turnSigns } from "./headTurn";
+import { softStrength, softTurnReason, turnSigns } from "./headTurn";
 import { encodePngRgba } from "../layerProject";
 import type { Part, Project, ShapeSubstituteAsset } from "../types";
 import { engineTarget, isValidPackId, makePackId, uniqueId, type EngineGroup, type PartPlace } from "./ids";
@@ -451,16 +451,14 @@ export async function buildEnginePack(
 
   const choice = project.engineExport?.headTurn ?? "auto";
   const at = (p: { x: number; y: number }) => ({ x: p.x * scale, y: p.y * scale });
-  const reason =
-    choice === "auto"
-      ? softTurnReason(
-          turnSigns(seen, textureWidth, textureHeight, { eyeL: at(eyeL), eyeR: at(eyeR), chin: at(chin), crown: at(crown) }),
-        )
-      : undefined;
+  const signs =
+    choice === "large"
+      ? undefined
+      : turnSigns(seen, textureWidth, textureHeight, { eyeL: at(eyeL), eyeR: at(eyeR), chin: at(chin), crown: at(crown) });
+  const reason = choice === "auto" && signs ? softTurnReason(signs) : undefined;
   const headTurn = choice === "soft" || reason ? "soft" : "large";
   if (reason) issues.push(softTurnIssue(reason));
-  // Soft: rig units are texture pixels and there is no face turn, so the engine's motion stays small.
-  const k = headTurn === "soft" ? 1 : rigScale(gap);
+  const k = rigScale(gap);
   const units = (v: number) => Math.round(v * k * 100) / 100;
   const specs: RigPartSpec[] = rendered.map(({ layer, bounds, shoulder }) => ({
     id: layer.id,
@@ -487,8 +485,8 @@ export async function buildEnginePack(
   }
 
   const pivots = derivePivots(project, scale * k);
-  const turn = headTurn === "soft" ? undefined : chinHeight(project);
-  if (headTurn === "large" && turn === undefined) issues.push(faceTurnIssue());
+  const turn = chinHeight(project);
+  if (turn === undefined) issues.push(faceTurnIssue());
   const rig = buildRig({
     packId,
     modelName: project.name,
@@ -496,6 +494,7 @@ export async function buildEnginePack(
     canvasHeight: Math.max(1, Math.round(textureHeight * k)),
     pivots,
     chinHeight: turn,
+    turnStrength: headTurn === "soft" && signs ? softStrength(signs) : undefined,
     parts: specs,
   });
   const avatar = avatarRaster(
