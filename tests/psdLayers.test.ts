@@ -430,7 +430,8 @@ describe("B1 layered PSD — mapping suggestions", () => {
 
   it("lists default parts with no layer as missing (never synthesized)", () => {
     const s = suggestMapping(parsePsd(koreanPsd()));
-    expect(missingDefaultParts(s.mappings)).toEqual(["body"]);
+    // The 몸통 layer is mapped to the clothes, which cover the body.
+    expect(missingDefaultParts(s.mappings)).toEqual([]);
   });
 });
 

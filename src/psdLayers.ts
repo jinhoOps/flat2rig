@@ -1131,5 +1131,11 @@ export function missingDefaultParts(mappings: readonly LayerMapping[]): string[]
   const have = new Set<string>();
   for (const m of mappings) if (m.include && m.target) for (const id of expandTarget(m.target)) have.add(id);
   if (have.has("mouth_all")) for (const id of ["mouth_inner", "mouth_lower", "mouth_upper"]) have.add(id);
+  // Clothes, sleeves or an inner body layer are the body; saying it is missing would be wrong.
+  if (
+    [...have].some((id) => /^(clothes(_inner)?|arm_[LR])$/.test(id)) ||
+    mappings.some((m) => m.include && /(^|\/)body_inner$/.test(m.path))
+  )
+    have.add("body");
   return DEFAULT_IDS.filter((id) => !have.has(id));
 }

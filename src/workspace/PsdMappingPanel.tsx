@@ -19,6 +19,7 @@ import {
   isFoldable,
   mappingTargetOptions,
   missingDefaultParts,
+  isStateLayer,
   resolveLayerTarget,
   type LayerMapping,
   type PsdLayerNode,
@@ -164,7 +165,7 @@ export default function PsdMappingPanel({
   }, [seeThroughOrder]);
   /** Parts (top first) with their layer names. */
   const parts = useMemo(() => {
-    const map = new Map<string, { id: string; layers: string[]; order: number; split: boolean }>();
+    const map = new Map<string, { id: string; layers: string[]; order: number; split: boolean; state: boolean }>();
     for (const m of mappings) {
       if (!m.include || !m.target) continue;
       const node = nodeByPath.get(m.path);
@@ -172,9 +173,11 @@ export default function PsdMappingPanel({
       for (const id of expandTarget(m.target)) {
         const ids = lash ? [id, id.replace(/_upper$/, "_lower")] : [id];
         for (const pid of ids) {
-          const e = map.get(pid) ?? { id: pid, layers: [], order: -1, split: false };
+          const e = map.get(pid) ?? { id: pid, layers: [], order: -1, split: false, state: true };
           e.layers.push(node?.name ?? m.path);
           e.order = Math.max(e.order, node?.order ?? -1);
+          // A part made only of hidden expression layers is kept for live mode, not built.
+          e.state = e.state && isStateLayer(node ?? { effectiveHidden: false }, m.target);
           if (m.target.includes("{S}")) e.split = true;
           map.set(pid, e);
         }
@@ -192,6 +195,8 @@ export default function PsdMappingPanel({
     }
     return list.sort((a, b) => b.order - a.order || a.id.localeCompare(b.id));
   }, [mappings, nodeByPath, psd.seeThrough, session.applySeeThroughOrderFix, seeThroughOrder]);
+  const built = parts.filter((p) => !p.state).length;
+  const stateLayers = parts.filter((p) => p.state).reduce((n, p) => n + p.layers.length, 0);
   const options = useMemo(() => {
     const current = mappings.map((m) => m.target).filter((t): t is string => !!t);
     const base = mappingTargetOptions([...current.filter((t) => !t.includes("{S}")), ...nextHairIds(current)]);
@@ -529,8 +534,11 @@ export default function PsdMappingPanel({
           <div className="pm-side-head">
             <Layers size={13} />
             <span>생성될 파츠</span>
-            <strong>{parts.length}</strong>
+            <strong>{built}</strong>
           </div>
+          {stateLayers > 0 && (
+            <p className="muted tiny">숨긴 표정 레이어 {stateLayers}개는 파츠로 만들지 않고 라이브 모드에 씁니다.</p>
+          )}
           <ol className="pm-parts">
             {parts.map((p) => (
               <li key={p.id} data-part-id={p.id}>
@@ -542,6 +550,7 @@ export default function PsdMappingPanel({
                   </em>
                 )}
                 <small title={p.layers.join(", ")}>
+                  {p.state ? "라이브용 · " : ""}
                   {p.split ? "L/R 분리 · " : ""}
                   {p.layers.length}장
                 </small>
@@ -562,7 +571,7 @@ export default function PsdMappingPanel({
                   <AlertTriangle size={11} /> 미지정 {unassigned.length}개 레이어는 생성에서 빠집니다.
                 </p>
               )}
-              {missing.length > 0 && <p>없는 기본 파츠는 자동으로 채우지 않습니다: {missing.join(", ")}</p>}
+              {missing.length > 0 && <p>없는 기본 파츠는 자동으로 채우지 않습니다: {missing.map(targetLabel).join(", ")}</p>}
               {interleaved.map((x) => (
                 <p key={x.id}>
                   <AlertTriangle size={11} /> {targetLabel(x.id)}: PSD에서 {x.between.join(", ")} 레이어와 교차 — 파츠는 가장 위 레이어 위치에 쌓입니다.
@@ -596,7 +605,7 @@ export default function PsdMappingPanel({
             </button>
             <button type="button" className="primary" data-action="generate-layer-parts" disabled={busy || !parts.length} onClick={onGenerate}>
               <Wand2 size={14} />
-              파츠 생성 ({parts.length})
+              파츠 생성 ({built})
             </button>
           </div>
         </aside>
