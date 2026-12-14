@@ -1,0 +1,10 @@
+{"id": "f2r-sutteang-v2", "name": "Sutteang", "nameKo": "수땡", "accent": "#8fb0e0", "builder": "sutteang2",
+ "ownSilhouette": true, "pad": [0, 0, 0, 0], "extend": {"sideFade": 1, "bottomFade": 0},
+ "eyeDistance": 60, "lashBend": true, "bangsShadow": 0.1,
+ "scale": 3, "boxes": {"head": [322, 49, 218], "eye": [354, 104, 154], "wide": [200, 20, 464]},
+ "eyeMid": 431, "sideClear": 0.02, "armTop": 328, "neckShadow": true,
+ "teethSplit": 220, "teethDrop": 7, "noseSplit": 211,
+ "after": {"eye_R_lashes_upper": "glasses", "eye_R_closed": "glasses", "eye_L_lashes_upper": "glasses", "eye_L_closed": "glasses"},
+ "behindAtTurn": {"hair_side_L": {"side": "pos", "behind": "face_base", "threshold": 25}},
+ "collar": [[300, 296], [564, 296], [564, 392], [300, 392]],
+ "shoulders": {"R": [346, 312], "L": [517, 312]}}

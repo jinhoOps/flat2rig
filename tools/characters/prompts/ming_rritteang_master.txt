@@ -1,0 +1,16 @@
+Decompose this image into 13 layers with the following specifications:
+
+Number of layers: 13
+Layer 1: Eyewear. Thin round lavender-rimmed glasses over both eyes.
+Layer 2: Hair Clips. A lavender bow hair clip and an X-shaped hair clip on the right side of the bangs.
+Layer 3: Front Hair. Glossy dark brown-purple bangs and wavy side locks framing the face.
+Layer 4: Arms, Sleeves and Hands. Lavender knit sweater sleeves with small hands raised under the chin.
+Layer 5: Eyelashes. Dark upper eyelid lines and lashes of both large eyes.
+Layer 6: Irides. Large dark purple irises with heart and star highlights.
+Layer 7: Eyewhite. White sclera of both large eyes.
+Layer 8: Mouth. A small open pink mouth below the eyes.
+Layer 9: Head (Source Base). Pale peach chibi face skin with pink cheek blush and thin outline.
+Layer 10: Topwear. Fluffy lavender sweater body with a frilled collar.
+Layer 11: Headwear. White fluffy cat-ear hood hat with a cat face motif and a lavender ribbon bow.
+Layer 12: Back Hair. Long wavy dark brown hair mass behind the head and shoulders.
+Layer 13: Background. Plain flat grey.
