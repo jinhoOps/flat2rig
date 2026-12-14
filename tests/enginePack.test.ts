@@ -5,7 +5,7 @@ import { engineTarget, uniqueId } from "../src/engine-pack/ids";
 import { layerIssues, landmarkIssues } from "../src/engine-pack/issues";
 import { buildRig, chinHeight, derivePivots, partPivot, RIG_EYE_DISTANCE, rigScale } from "../src/engine-pack/rig";
 import { alphaBounds, decodeDataUrlPng, resizeRaster } from "../src/engine-pack/textures";
-import { softStrength } from "../src/engine-pack/headTurn";
+import { softStrength, turnStrength } from "../src/engine-pack/headTurn";
 import { encodePngRgba, pngDataUrl } from "../src/layerProject";
 import { decodePngRgba } from "../src/projectReimport";
 import { mappingTargetOptions } from "../src/psdLayers";
@@ -540,16 +540,18 @@ describe("closed eyes and head turn in the pack", () => {
     expect(pack.issues.find((i) => i.code === "soft_head_turn")?.message).toContain("뒷머리가 얼굴 뒤로");
   });
 
-  it("writes a soft rig as the large one with a weaker turn", async () => {
+  it("writes a soft rig as the large one with only a weaker turn", async () => {
     const large = await buildEnginePack(project(full(), { engineExport: { headTurn: "large" } }), { packId: "turn" });
     expect(large.headTurn).toBe("large");
-    expect(jsonOf(large, "rig.json").head9Axis).toBeUndefined();
+    // The slider end looks like the engine's full turn at about ±22, never further.
+    expect(jsonOf(large, "rig.json").head9Axis.parallaxScale).toBeCloseTo(22 / 30, 2);
     const soft = await buildEnginePack(project(full(), { engineExport: { headTurn: "soft" } }), { packId: "turn" });
     expect(soft.headTurn).toBe("soft");
     const { head9Axis, ...rest } = jsonOf(soft, "rig.json");
-    expect(rest).toEqual(jsonOf(large, "rig.json"));
+    const { head9Axis: wide, ...largeRest } = jsonOf(large, "rig.json");
+    expect(rest).toEqual(largeRest);
     expect(head9Axis.parallaxScale).toBeGreaterThan(0);
-    expect(head9Axis.parallaxScale).toBeLessThan(1);
+    expect(head9Axis.parallaxScale).toBeLessThan(wide.parallaxScale);
     // Chosen by hand, so there is nothing to explain.
     expect(codes(soft)).not.toContain("soft_head_turn");
   });
@@ -559,5 +561,11 @@ describe("closed eyes and head turn in the pack", () => {
     expect(softStrength({ ...whole, skinUnderBangs: 0.5 })).toBeLessThan(softStrength(whole));
     expect(softStrength({ ...whole, rearBehind: 0 })).toBeLessThan(softStrength(whole));
     expect(softStrength({ ...whole, edgeCut: 2 })).toBeLessThan(softStrength(whole));
+    const good = { ...whole, oneFrontSheet: false };
+    expect(turnStrength("auto", good)).toBe(0.5);
+    for (const signs of [good, whole, { ...whole, rearBehind: 0 }]) {
+      expect(turnStrength("soft", signs)).toBeLessThan(turnStrength("auto", signs));
+      expect(turnStrength("auto", signs)).toBeLessThan(turnStrength("large", signs));
+    }
   });
 });

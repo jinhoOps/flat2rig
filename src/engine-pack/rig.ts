@@ -51,12 +51,13 @@ export interface EngineRig extends RigPivots {
 }
 
 /**
- * The engine's nine-pose head table, written only for the strength it scales the turn by. It wants at least
- * one grid, so the hair gets one that moves nothing.
+ * The engine's nine-pose head table, written only for the strength it scales the turn by. It reads that
+ * only when a part is bound to a grid, so the hair and face get one that moves nothing.
  */
 function turnAt(strength: number) {
   const still = Array<number>(16).fill(0);
-  return { version: 1 as const, parallaxScale: strength, groups: { hair: { center: { dx: still, dy: still } } } };
+  const unmoved = { center: { dx: still, dy: still } };
+  return { version: 1 as const, parallaxScale: strength, groups: { hair: unmoved, face: unmoved } };
 }
 
 /**
@@ -225,7 +226,7 @@ export function buildRig(input: {
   canvasHeight: number;
   pivots: RigPivots;
   chinHeight?: number;
-  /** Share of the full head turn, for art that cannot carry all of it. */
+  /** Share of the engine's full head turn; absent means all of it. */
   turnStrength?: number;
   parts: RigPartSpec[];
 }): EngineRig {

@@ -4,7 +4,7 @@
  */
 import { effectiveMask } from "../engine";
 import { drawClosedEye } from "./closedEye";
-import { softStrength, softTurnReason, turnSigns } from "./headTurn";
+import { softTurnReason, turnSigns, turnStrength } from "./headTurn";
 import { encodePngRgba } from "../layerProject";
 import type { Part, Project, ShapeSubstituteAsset } from "../types";
 import { partLabel } from "../types";
@@ -495,7 +495,7 @@ export async function buildEnginePack(
     canvasHeight: Math.max(1, Math.round(textureHeight * k)),
     pivots,
     chinHeight: turn,
-    turnStrength: headTurn === "soft" && signs ? softStrength(signs) : undefined,
+    turnStrength: turnStrength(choice, signs),
     parts: specs,
   });
   const avatar = avatarRaster(
