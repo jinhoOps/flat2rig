@@ -33,7 +33,7 @@ function onFace(rgba: Uint8ClampedArray, angle: number) {
 
 describe("drawn closed eye", () => {
   for (const degrees of [0, 20]) {
-    it(`arcs upward from the lash's own shape, head tilted ${degrees}°`, () => {
+    it(`arcs gently upward from the lash's own shape, head tilted ${degrees}°`, () => {
       const angle = (degrees * Math.PI) / 180;
       const to = (u: number, v: number): Point => ({
         x: 50 + u * Math.cos(angle) - v * Math.sin(angle),
@@ -63,8 +63,10 @@ describe("drawn closed eye", () => {
         return band.reduce((s, p) => s + p.v * p.alpha, 0) / band.reduce((s, p) => s + p.alpha, 0);
       };
       expect(meanV(12, 15) - meanV(0, 3)).toBeGreaterThan(3);
-      expect(Math.min(...points.map((p) => p.v))).toBeGreaterThan(-10);
-      expect(Math.max(...points.map((p) => p.v))).toBeLessThan(6);
+      // Low: the arc rises 15–22 % of the width, between the eye's centre (v 0) and the lid line (v 6).
+      expect(meanV(14, 15.5) - meanV(0, 1)).toBeLessThan(0.22 * 31);
+      expect(Math.min(...points.map((p) => p.v))).toBeGreaterThan(-2.5);
+      expect(Math.max(...points.map((p) => p.v))).toBeLessThan(8);
       // Tapered ends, in the lash's colour.
       const ink = (from: number, to: number) =>
         points.filter((p) => p.u >= from && p.u < to).reduce((s, p) => s + p.alpha, 0);
@@ -73,6 +75,21 @@ describe("drawn closed eye", () => {
       expect(Array.from(drawn.slice(i * 4, i * 4 + 3))).toEqual([20, 10, 40]);
     });
   }
+
+  it("is fine at the inner corner and heaviest past the middle, on either eye", () => {
+    // The lash is 30 px wide around x 70 (the character's left eye) or x 30 (the right).
+    for (const [centre, outward] of [[70, 1], [30, -1]]) {
+      const lash = paint((x, y) => Math.abs(x - centre) <= 15 && y >= 40 && y <= 43);
+      const drawn = drawClosedEye(lash, undefined, W, H, { x: 70, y: 50 }, { x: 30, y: 50 })!;
+      const ink = (from: number, to: number) =>
+        onFace(drawn, 0)
+          .filter((p) => outward * (p.u + 50 - centre) >= from && outward * (p.u + 50 - centre) < to)
+          .reduce((s, p) => s + p.alpha, 0);
+      expect(ink(2, 6)).toBeGreaterThan(ink(-6, -2));
+      expect(ink(-15, -11)).toBeLessThan(ink(2, 6));
+      expect(ink(11, 15)).toBeLessThan(ink(2, 6));
+    }
+  });
 
   it("draws nothing without a lash", () => {
     const empty = new Uint8ClampedArray(W * H * 4);
