@@ -15,6 +15,9 @@ const GAP = 24;
 const CAST = 40;
 /** How far in from the background an edge pixel can still be mixed with it. */
 const RIM = 3;
+/** How much more of the key's channel than its surroundings makes a pixel a speck, and the least worth looking at. */
+const SPECK = 14;
+const SPECK_FLOOR = -20;
 
 const distanceRgb = (d: Uint8ClampedArray, k: number, c: Rgb) => Math.hypot(d[k] - c[0], d[k + 1] - c[1], d[k + 2] - c[2]);
 
@@ -127,6 +130,31 @@ export function keyFlat(source: Raster, background: Rgb, { everywhere = isKey(ba
     }
     out.data.set([r, g, b, a * 255], k);
   }
+  return key ? unspeckled(out, background) : out;
+}
+
+/**
+ * A pixel or two of key colour can sit enclosed in the drawing, too deep to be read as an edge. A pixel
+ * that shows clearly more of the key's channel than most around it is held to theirs.
+ */
+function unspeckled(image: Raster, key: Rgb): Raster {
+  const { width, height, data } = image;
+  const excess = new Float32Array(width * height);
+  for (let i = 0; i < excess.length; i++) if (data[i * 4 + 3]) excess[i] = keyExcess([data[i * 4], data[i * 4 + 1], data[i * 4 + 2]], key);
+  const strong = key.map((v) => v > 128);
+  const out = { ...image, data: data.slice() };
+  const around: number[] = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      // Nothing under this can stick out of anything by enough to matter.
+      if (!data[i * 4 + 3] || excess[i] <= SPECK_FLOOR) continue;
+      around.length = 0;
+      for (let yy = Math.max(0, y - 2); yy <= Math.min(height - 1, y + 2); yy++)
+        for (let xx = Math.max(0, x - 2); xx <= Math.min(width - 1, x + 2); xx++) if (data[(yy * width + xx) * 4 + 3]) around.push(excess[yy * width + xx]);
+      const over = excess[i] - around.sort((a, b) => a - b)[around.length >> 1];
+      if (over > SPECK) for (let c = 0; c < 3; c++) if (strong[c]) out.data[i * 4 + c] -= over;
+    }
   return out;
 }
 

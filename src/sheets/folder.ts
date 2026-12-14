@@ -4,6 +4,7 @@
  */
 import { resizeRaster } from "../engine-pack/textures";
 import type { Face } from "./face";
+import { betweenLids, lidCut, settleLower, splitEye, underLid } from "./eye";
 import { faceRegion, skinColor, splitLocks } from "./head";
 import { dropIslands, lensFloor, SIDES, SMILE_DEPTH, SMILE_WIDTH, smileDrop, type Layer, type Side } from "./layers";
 import { keyExcess, keyFlat } from "./matte";
@@ -23,7 +24,6 @@ import {
   drawOver,
   fillHoles,
   keepComponents,
-  luminance,
   maskBounds,
   maskFrom,
   medianColor,
@@ -141,42 +141,6 @@ function frontTone(placed: Raster, figure: Raster, background: Rgb): Raster {
   return out;
 }
 
-/** An eye has nothing above its upper lash: what was drawn there (a lid crease) is not eye. */
-function belowLid(eye: Raster, lash: Raster): Raster {
-  const { width, height } = eye;
-  const out = { ...eye, data: eye.data.slice() };
-  for (let x = 0; x < width; x++) {
-    let y = 0;
-    while (y < height && lash.data[(y * width + x) * 4 + 3] < 127) y++;
-    if (y < height) for (let up = 0; up < y; up++) out.data[(up * width + x) * 4 + 3] = 0;
-  }
-  return out;
-}
-
-/** An eye goes on under its upper lash, where it cannot be seen until it moves. */
-function underLid(layer: Raster, lash: Raster, reach: number): Raster {
-  const { width, height } = layer;
-  const out = { ...layer, data: layer.data.slice() };
-  for (let x = 0; x < width; x++) {
-    let y = 0;
-    while (y < height && layer.data[(y * width + x) * 4 + 3] < 128) y++;
-    if (y === height) continue;
-    // Its colour is the darkest just below the cut: the soft edge is paler, and a catchlight must not streak.
-    let source = (y * width + x) * 4;
-    for (let down = y + 1; down < Math.min(height, y + reach / 3); down++) {
-      const k = (down * width + x) * 4;
-      if (layer.data[k + 3] >= 128 && luminance(layer.data, k) < luminance(layer.data, source)) source = k;
-    }
-    const colour = layer.data.slice(source, source + 3);
-    // Across the thin gap the cut leaves, up to where the lash is solid: under its soft edge the fill would show.
-    let solid = y;
-    while (solid >= 0 && y - solid <= reach / 3 && lash.data[(solid * width + x) * 4 + 3] < 230) solid--;
-    if (solid < 0 || y - solid > reach / 3) continue;
-    for (let up = y; up >= solid; up--) out.data.set([...colour, 255], (up * width + x) * 4);
-  }
-  return out;
-}
-
 /** Where the figure shows a part: the best match near `at`, or `at` itself when nothing matches. */
 function fit(part: Raster, scale: number, at: Pt, figure: Raster, face: Face, spread = 0.06, reach = 0.25, solid = 40, covered?: Mask) {
   const start: Placement = { scale, dx: at.x - (part.width * scale) / 2, dy: at.y - (part.height * scale) / 2 };
@@ -234,26 +198,6 @@ function faceScale(pairs: Map<string, [Piece, Piece]>, figure: Raster, face: Fac
   return found.length ? found.reduce((s, f) => s + f.scale, 0) / found.length : rough;
 }
 
-/** The white (filled behind the iris, which covers it at rest) and the iris of one drawn eye. */
-function splitEye(eye: Raster, side: Side): Layer[] {
-  const { width, height, data } = eye;
-  const solid = alphaMask(eye, 100);
-  const white = maskFrom(width, height, (i) => {
-    const [r, g, b] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
-    return solid.data[i] > 0 && Math.max(r, g, b) - Math.min(r, g, b) < 45 && r + g + b > 510;
-  });
-  const size = Math.sqrt(area(solid));
-  const iris = fillHoles(close(keepComponents(subtract(solid, white), (_, n) => n === 0), size * 0.05));
-  const shape = fillHoles(close(solid, size * 0.1));
-  const tone = medianColor(eye, white) ?? ([245, 242, 245] as Rgb);
-  const under = createRaster(width, height);
-  for (let i = 0; i < shape.data.length; i++) if (shape.data[i]) under.data.set([...tone, 255], i * 4);
-  drawOver(under, cut(eye, subtract(alphaMask(eye, 1), iris)));
-  const out: Layer[] = [{ id: `eye${side}_white`, image: under }];
-  if (area(iris) > area(solid) * 0.05) out.push({ id: `eye${side}_iris`, image: cut(eye, and(iris, alphaMask(eye, 1))) });
-  return out;
-}
-
 interface FaceParts {
   mouth: Layer[];
   eyes: Layer[];
@@ -298,16 +242,16 @@ function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, f
       brow = part("brows"),
       open = part("eyes_open");
     const lash = upper && stroke(upper, { x: centre.x, y: eye.y + upper.height * scale * 0.2 });
-    const under = lower && stroke(lower, { x: centre.x, y: eye.y + eye.h });
+    let under = lower && stroke(lower, { x: centre.x, y: eye.y + eye.h });
     let opening: Rect = eye;
     if (open) {
       // An eye drawn with its lashes on still works: where the lash cells lie, the lashes are theirs.
-      const lids = [lash, under].filter((lid) => !!lid).map((lid) => alphaMask(lid, 127));
-      let placed = fitted(open, centre, lids.length ? lids.reduce(or) : undefined);
-      for (const lid of [lash, under]) if (lid) placed = cut(placed, invertMask(dilate(alphaMask(lid, 127), 1)));
-      if (lash) placed = belowLid(placed, lash);
-      let layers = splitEye(dropIslands(placed, face.g, 0.002), side);
-      if (lash) layers = layers.map((l) => ({ ...l, image: underLid(l.image, lash, face.g * 0.15) }));
+      let placed = fitted(open, centre, lash && alphaMask(lash, 127));
+      if (under) under = settleLower(under, placed);
+      for (const lid of [lash, under]) if (lid) placed = cut(placed, invertMask(lidCut(lid)));
+      placed = betweenLids(placed, lash, under);
+      let layers = splitEye(dropIslands(placed, face.g, 0.002), { white: `eye${side}_white`, iris: `eye${side}_iris` });
+      if (lash) layers = layers.map((l, i) => ({ ...l, image: underLid(l.image, lash, face.g * 0.15, i ? "darkest" : "own") }));
       out.eyes.push(...layers);
       opening = maskBounds(alphaMask(layers[0].image, 127)) ?? eye;
     }
