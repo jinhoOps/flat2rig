@@ -79,7 +79,9 @@ export function splitMouth(cutout: Raster, drawn: Raster = cutout): MouthPieces 
   const core = erode(shape, rim);
   if (area(core) < 9) return undefined;
   const where = (test: (i: number, y: number) => boolean) => maskFrom(width, height, (i, _, y) => core.data[i] > 0 && test(i, y));
-  const teethSeed = where((i, y) => lum(i) > 205 && y < bounds.y + bounds.h * 0.5);
+  // Teeth are white, not merely pale: a toothless mouth's light pink is its tongue.
+  const white = (i: number) => lum(i) > 215 && Math.max(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) - Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) < 35;
+  const teethSeed = where((i, y) => white(i) && y < bounds.y + bounds.h * 0.5);
   const teeth = keepComponents(teethSeed, (c) => c.size > bounds.w * bounds.h * 0.01);
   const rest = subtract(core, dilate(teeth, 1));
   const tones = [...rest.data.keys()].filter((i) => rest.data[i]).map(lum).sort((a, b) => a - b);

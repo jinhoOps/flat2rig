@@ -6,6 +6,11 @@ import { createRaster, distanceTo, components, maskFrom, type Mask, type Raster,
 
 /** Colour distance within which a pixel counts as the flat background. */
 const NEAR = 60;
+/** Within this a pixel is the flat background itself, and a patch this large of it is a gap. */
+const FLAT = 5;
+const GAP = 24;
+/** Key colour showing through by more than this is a see-through stroke, not shading. */
+const CAST = 40;
 /** How far in from the background an edge pixel can still be mixed with it. */
 const RIM = 3;
 
@@ -17,11 +22,13 @@ const isKey = (c: Rgb) => Math.max(...c) - Math.min(...c) > 120;
 /**
  * Removes a flat background. A key colour goes everywhere (the character does not contain it, so gaps
  * between strands clear too). On white or grey only what connects to the picture's edge goes, unless
- * `everywhere`, so eye whites and highlights survive. Edge pixels are un-mixed from the background and
+ * `everywhere`, so eye whites and highlights survive; with `gaps`, enclosed patches of exactly the
+ * background go too (white between strands of hair). Edge pixels are un-mixed from the background and
  * key spill is taken out of them.
  */
-export function keyFlat(source: Raster, background: Rgb, everywhere = isKey(background)): Raster {
+export function keyFlat(source: Raster, background: Rgb, { everywhere = isKey(background), gaps = false } = {}): Raster {
   const { width, height, data } = source;
+  const key = isKey(background);
   const near = maskFrom(width, height, (i) => data[i * 4 + 3] < 128 || distanceRgb(data, i * 4, background) < NEAR);
   let back = near;
   if (!everywhere) {
@@ -29,6 +36,15 @@ export function keyFlat(source: Raster, background: Rgb, everywhere = isKey(back
     const outside = new Set(
       list.filter((c) => c.bounds.x === 0 || c.bounds.y === 0 || c.bounds.x + c.bounds.w === width || c.bounds.y + c.bounds.h === height).map((c) => c.label),
     );
+    if (gaps) {
+      const flat = components(maskFrom(width, height, (i) => distanceRgb(data, i * 4, background) < FLAT));
+      for (const c of flat.list)
+        if (c.size >= GAP) {
+          // The whole soft-edged patch around the flat one.
+          const at = flat.labels.indexOf(c.label);
+          if (at >= 0) outside.add(labels[at]);
+        }
+    }
     back = maskFrom(width, height, (i) => outside.has(labels[i]));
   }
   const solid: Mask = { width, height, data: back.data.map((v) => 255 - v) };
@@ -57,7 +73,28 @@ export function keyFlat(source: Raster, background: Rgb, everywhere = isKey(back
       g = data[k + 1],
       b = data[k + 2],
       a = data[k + 3] / 255;
-    if (depth[i] <= RIM) {
+    if (key) {
+      // The character has none of the key colour, so how much of it shows says how much is background,
+      // also on strokes too thin to have an inside. Away from the edge only a clear cast counts.
+      const excess = keyExcess([r, g, b], background);
+      // The drawing's own colour a little way in says where its green (say) normally lies: blue hair sits
+      // well under its blue, and must come back to that rather than to teal.
+      const f = inside(i) * 4;
+      const own = depth[i] <= RIM ? Math.min(0, keyExcess([data[f], data[f + 1], data[f + 2]], background)) : 0;
+      if (excess > (depth[i] <= RIM ? own : CAST)) {
+        const full = keyExcess(background, background);
+        // With nothing to go by, a warm colour (blush, lip shine) had as little green as its blue.
+        const warm = !own && warmUnder([r, g, b], background);
+        const share = warm ? Math.max(0, 1 - (g - b) / full) : Math.max(0, Math.min(1, (full - excess) / (full - own)));
+        a *= share;
+        if (share > 0.05) {
+          r = (r - (1 - share) * background[0]) / share;
+          g = (g - (1 - share) * background[1]) / share;
+          b = (b - (1 - share) * background[2]) / share;
+        }
+      }
+      if (depth[i] <= RIM || excess > CAST) [r, g, b] = despill([r, g, b], background, own);
+    } else if (depth[i] <= RIM) {
       const f = inside(i) * 4;
       const span = [data[f] - background[0], data[f + 1] - background[1], data[f + 2] - background[2]];
       const length = span[0] ** 2 + span[1] ** 2 + span[2] ** 2;
@@ -74,19 +111,29 @@ export function keyFlat(source: Raster, background: Rgb, everywhere = isKey(back
           }
         }
       }
-      if (isKey(background)) [r, g, b] = despill([r, g, b], background);
     }
     out.data.set([r, g, b, a * 255], k);
   }
   return out;
 }
 
-/** Holds the key colour's strong channels down to the others, where they stick out. */
-function despill(c: Rgb, key: Rgb): Rgb {
+/** How far the key colour's strong channels stick out over the others. */
+function keyExcess(c: Rgb, key: Rgb): number {
+  const strong = key.map((v) => v > 128);
+  return Math.min(...c.filter((_, i) => strong[i])) - Math.max(...c.filter((_, i) => !strong[i]));
+}
+
+/** A green screen over a colour that is red more than blue, but not yellow or orange. */
+const warmUnder = ([r, , b]: Rgb, key: Rgb) => key[1] > 128 && key[0] <= 128 && key[2] <= 128 && r >= b && r - b < 100;
+
+/** Holds the key colour's strong channels down to the others (less `own`, what is normal for the drawing). */
+function despill(c: Rgb, key: Rgb, own = 0): Rgb {
   const strong = key.map((v) => v > 128);
   const rest = c.filter((_, i) => !strong[i]);
-  const most = Math.max(...rest);
-  const excess = Math.min(...c.filter((_, i) => strong[i])) - most;
+  // With nothing to go by, green over a cool colour (blue hair) belongs between its red and blue, over a
+  // warm one (blush, skin) with its blue, and over a strong yellow or orange just under its red.
+  const most = own ? Math.max(...rest) : warmUnder(c, key) ? c[2] : rest.length === 2 && rest[0] < rest[1] ? (rest[0] + rest[1]) / 2 : Math.max(...rest);
+  const excess = Math.min(...c.filter((_, i) => strong[i])) - most - own;
   if (excess <= 0) return c;
   return c.map((v, i) => (strong[i] ? v - excess : v)) as Rgb;
 }

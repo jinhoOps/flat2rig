@@ -40,11 +40,9 @@ Make `front.png` first. Everything else is drawn from it.
 - One flat background colour, nothing else: no floor, shadow, text, frame or decoration.
 - Portrait 2:3, the largest size your generator offers (at least 1024 × 1536).
 
-**Background colour** (the common colour, for every sheet but the hair): green `#00FF00`; magenta
-`#FF00FF` if the character wears or has green; blue `#0000FF` if it has both.
-
-**The two hair sheets use white `#FFFFFF`** instead: hair tips come out cleaner against white. If the
-hair is white or very pale, use the common colour for them too.
+**Background colour** (one colour for every sheet, the hair sheets too): green `#00FF00`; magenta
+`#FF00FF` if the character wears or has green; blue `#0000FF` if it has both. Not white: pale halos
+stay around the hair tips.
 
 Show it and ask:
 
@@ -56,8 +54,6 @@ Go on only after the user approves.
 
 Attach `front.png` to **every** request, and ask for the same art style, line weight and colours. Make
 one sheet per request. Replace `{BG}` with the background colour's hex code.
-
-In the two hair prompts `{BG}` is the hair background (normally `#FFFFFF`).
 
 Rules for all sheets: flat `{BG}` background; no text, letters, numbers, labels, arrows, frames, grid
 lines, shadows, glows or watermarks; parts never touch each other or the edge; nothing tilted; leave the
@@ -155,8 +151,8 @@ centres, called D.
   "sheets": {
     "front": { "file": "front.png" },
     "body": { "file": "body.png" },
-    "hair_front": { "file": "hair_front.png", "background": "#FFFFFF" },
-    "hair_back": { "file": "hair_back.png", "background": "#FFFFFF" },
+    "hair_front": { "file": "hair_front.png" },
+    "hair_back": { "file": "hair_back.png" },
     "face": {
       "file": "face.png",
       "grid": { "cols": 2, "rows": 5, "cells": ["eyes_open", "lashes_upper", "lashes_lower", "brows", "eyes_smile", "eyes_closed", "mouth_rest", "mouth_smile", "mouth_round", "mouth_talk"] }
@@ -169,7 +165,8 @@ centres, called D.
 }
 ```
 
-`background` at the top is the common colour; a sheet drawn on another colour names its own. Leave the
+`background` at the top is the common colour; if a sheet had to be drawn on another colour, give that
+entry its own `"background"`. Leave the
 `extra` entry out if there is no `extra.png`. Then run:
 
 ```sh

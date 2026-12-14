@@ -9,7 +9,7 @@ import { keyFlat, keyLocal } from "./matte";
 import { marks, splitMouth, splitPair, type Piece } from "./parts";
 import { alphaMask, crop, maskBounds, type Raster, type Rect, type Rgb } from "./raster";
 
-export type BoxKind = "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_smile";
+export type BoxKind = "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_smile" | "mouth_round";
 
 export interface Box {
   kind: BoxKind;
@@ -36,13 +36,13 @@ export interface PartNames {
   closed: (side: "L" | "R") => string;
   /** The open eye's white, which says where the lid line is and how tall the eye is. */
   white: (side: "L" | "R") => string;
-  mouth: Record<"rest" | "closed" | "inner" | "teeth" | "tongue" | "lip", string>;
+  mouth: Record<"closed" | "round" | "inner" | "teeth" | "tongue" | "lip", string>;
 }
 
 export const ENGINE_NAMES: PartNames = {
   closed: (side) => `eye_${side}_closed`,
   white: (side) => `eye_${side}_sclera`,
-  mouth: { rest: "mouth_pout", closed: "mouth_closed", inner: "mouth_cavity", teeth: "mouth_teeth", tongue: "mouth_tongue", lip: "mouth_lip_open" },
+  mouth: { closed: "mouth_closed", round: "mouth_pout", inner: "mouth_cavity", teeth: "mouth_teeth", tongue: "mouth_tongue", lip: "mouth_lip_open" },
 };
 
 export interface Replacement {
@@ -117,7 +117,7 @@ export function replaceFromBoxes(sheet: Raster, boxes: readonly Box[], character
   }
 
   // A mouth hangs from the lip line of the present one.
-  const line = character.parts.get(names.mouth.closed)?.bounds ?? character.parts.get(names.mouth.rest)?.bounds;
+  const line = character.parts.get(names.mouth.closed)?.bounds;
   if (!line) throw new Error("지금 캐릭터의 입 위치를 알 수 없습니다.");
   const middle = line.x + line.w / 2,
     lipY = line.y + line.h / 2;
@@ -143,14 +143,16 @@ export function replaceFromBoxes(sheet: Raster, boxes: readonly Box[], character
         else if (character.parts.has(id)) removed.push(id);
       }
       notes.push("말하는 입을 바꿨습니다.");
-    } else if (box.kind === "mouth_rest" || box.kind === "mouth_smile") {
+    } else if (box.kind === "mouth_rest" || box.kind === "mouth_smile" || box.kind === "mouth_round") {
+      // A shut mouth, smiling or not, is the line shown at rest; a round one is the pout.
       const bounds = maskBounds(alphaMask(image, 40));
       if (!bounds) {
         notes.push("입 상자에서 입을 찾지 못했습니다.");
         continue;
       }
       const only = crop(image, bounds);
-      set(box.kind === "mouth_rest" ? names.mouth.rest : names.mouth.closed, only, middle, lipY - only.height / perUnit / 2);
+      set(box.kind === "mouth_round" ? names.mouth.round : names.mouth.closed, only, middle, lipY - only.height / perUnit / 2);
+      notes.push(box.kind === "mouth_round" ? "오므린 입을 바꿨습니다." : "다문 입을 바꿨습니다.");
     }
   }
   return { parts, removed, notes, perUnit };

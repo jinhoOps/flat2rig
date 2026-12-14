@@ -2,7 +2,7 @@
 // Replaces parts of an exported engine pack with boxed drawings from any picture.
 //   node scripts/sheet-replace.mjs <pack dir> <picture> <boxes.json> <out dir> --id <new pack id>
 // <pack dir> holds public/characters/<id> and src/characters/<id>. boxes.json is a list of
-// {"kind": "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_smile",
+// {"kind": "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_smile" | "mouth_round",
 //  "rect": {"x", "y", "w", "h"}} in the picture's pixels.
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
