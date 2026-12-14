@@ -171,6 +171,23 @@ describe("our smiling faces", () => {
     }
   });
 
+  it("bring a laughing mouth and head back to rest before letting go", async () => {
+    vi.useFakeTimers();
+    try {
+      await store.toggleSmile("laugh");
+      await vi.advanceTimersByTimeAsync(100);
+      await store.toggleSmile("laugh");
+      await vi.advanceTimersByTimeAsync(store.BACK_MS + 100);
+      expect(sent()).toEqual([
+        { ...shut, ParamMouthOpenY: 1, ParamAngleZ: -15 },
+        { ...open, ParamMouthOpenY: 0, ParamAngleZ: 0 },
+        null,
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("give way to an engine expression and replace it", async () => {
     await store.setExpression("happy");
     await store.toggleSmile("laugh");
@@ -178,7 +195,10 @@ describe("our smiling faces", () => {
     expect(host.engineAgentState).toHaveBeenLastCalledWith({ expression: "default", params: expect.objectContaining(shut) });
     await store.setExpression("happy");
     expect(store.getEngineState()).toMatchObject({ smile: null, expression: "happy" });
-    expect(host.engineAgentState).toHaveBeenLastCalledWith({ expression: "happy", params: open });
+    expect(host.engineAgentState).toHaveBeenLastCalledWith({
+      expression: "happy",
+      params: { ...open, ParamMouthOpenY: 0, ParamAngleZ: 0 },
+    });
     store.closeStage();
   });
 });

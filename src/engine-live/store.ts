@@ -475,12 +475,14 @@ function hold(params: Record<string, number> | null) {
 export const BACK_MS = 500;
 let backTimer: ReturnType<typeof setTimeout> | undefined;
 let opening = false;
+let laughed = false;
 let pointerAt: Pointer = null;
 
 /** Forgets a held face without a request; what follows sends its own parameters. */
 function dropFace() {
   clearTimeout(backTimer);
   opening = false;
+  laughed = false;
   pointerAt = null;
   lastSent = "null";
 }
@@ -489,7 +491,7 @@ function dropFace() {
 function current() {
   const id = state.smile ?? (opening ? "back" : null);
   const blush = !!state.packs.find((p) => p.id === state.character)?.blush;
-  return controlParams(state.mode, state.sliders, pointerAt, id && { id, blush });
+  return controlParams(state.mode, state.sliders, pointerAt, id && { id, blush, laughed });
 }
 
 export function setMode(mode: MotionMode) {
@@ -518,6 +520,7 @@ function smileOff() {
   clearTimeout(backTimer);
   backTimer = setTimeout(() => {
     opening = false;
+    laughed = false;
     hold(current());
   }, BACK_MS);
 }
@@ -527,6 +530,7 @@ export async function toggleSmile(smile: Smile) {
   if (state.smile === smile) return smileOff();
   clearTimeout(backTimer);
   opening = false;
+  laughed ||= smile === "laugh";
   const engines = state.expression !== "default";
   set({ smile, expression: "default" });
   const params = current();

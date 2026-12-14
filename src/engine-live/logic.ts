@@ -120,6 +120,8 @@ export const SMILES: readonly { id: Smile; label: string }[] = [
 export interface Face {
   id: Smile | "back";
   blush: boolean;
+  /** A laugh has been held since the engine last had the parameters. */
+  laughed?: boolean;
 }
 
 /**
@@ -129,10 +131,15 @@ export interface Face {
 const SHUT_SMILING = { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 3, ParamEyeRSmile: 3 };
 const OPEN_AGAIN = { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamEyeLSmile: 0, ParamEyeRSmile: 0 };
 
-function faceParams({ id, blush }: Face): Record<string, number> {
-  if (id === "back") return OPEN_AGAIN;
-  if (id === "smile") return SHUT_SMILING;
-  return { ...SHUT_SMILING, ParamMouthOpenY: 1, ParamAngleZ: -15, ...(blush ? { ParamCheek: 1 } : {}) };
+/**
+ * A released parameter starts again from the last value the engine was sent, not from where it is
+ * now, so whatever a laugh moved is sent back to rest before it is let go.
+ */
+function faceParams({ id, blush, laughed }: Face): Record<string, number> {
+  const cheek = (value: number): Record<string, number> => (blush ? { ParamCheek: value } : {});
+  if (id === "laugh") return { ...SHUT_SMILING, ParamMouthOpenY: 1, ParamAngleZ: -15, ...cheek(1) };
+  const rest = laughed ? { ParamMouthOpenY: 0, ParamAngleZ: 0, ...cheek(0) } : {};
+  return { ...(id === "smile" ? SHUT_SMILING : OPEN_AGAIN), ...rest };
 }
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
