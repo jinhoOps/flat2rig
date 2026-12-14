@@ -18,7 +18,11 @@ export default function LivePanel({
   onCommit: (next: Project, message?: string) => void;
 }) {
   const { live } = useEngine();
-  const reason = live.issues.find((i) => i.code === "soft_head_turn")?.message;
+  // The last build's explanation, which no longer applies once the user picks a strength.
+  const reason =
+    (project.engineExport?.headTurn ?? "auto") === "auto"
+      ? live.issues.find((i) => i.code === "soft_head_turn")?.message
+      : undefined;
   const headTurn = (
     <section className="engine-head-turn">
       <label className="engine-row">
