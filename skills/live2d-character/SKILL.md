@@ -5,6 +5,11 @@ description: Make the part sheets of an animated 2D character with your own imag
 
 # Character part sheets for flat2rig
 
+**You need only this skill folder** (`skills/live2d-character/`) from the repository. Do not install,
+build or change flat2rig. Make the character folder outside the cloned repository (ask where, if that is
+not clear). Commit and upload nothing; the only thing that leaves the computer is what you send to your
+image service.
+
 You make a handful of pictures of one character. The app cuts them into parts and animates them. The
 app draws nothing: whatever should be seen has to be in your pictures, and whatever one part hides in
 another picture has to be drawn complete.
@@ -35,8 +40,11 @@ Make `front.png` first. Everything else is drawn from it.
 - One flat background colour, nothing else: no floor, shadow, text, frame or decoration.
 - Portrait 2:3, the largest size your generator offers (at least 1024 × 1536).
 
-**Background colour** (the same for every sheet): green `#00FF00`; magenta `#FF00FF` if the character
-wears or has green; blue `#0000FF` if it has both.
+**Background colour** (the common colour, for every sheet but the hair): green `#00FF00`; magenta
+`#FF00FF` if the character wears or has green; blue `#0000FF` if it has both.
+
+**The two hair sheets use white `#FFFFFF`** instead: hair tips come out cleaner against white. If the
+hair is white or very pale, use the common colour for them too.
 
 Show it and ask:
 
@@ -48,6 +56,8 @@ Go on only after the user approves.
 
 Attach `front.png` to **every** request, and ask for the same art style, line weight and colours. Make
 one sheet per request. Replace `{BG}` with the background colour's hex code.
+
+In the two hair prompts `{BG}` is the hair background (normally `#FFFFFF`).
 
 Rules for all sheets: flat `{BG}` background; no text, letters, numbers, labels, arrows, frames, grid
 lines, shadows, glows or watermarks; parts never touch each other or the edge; nothing tilted; leave the
@@ -111,6 +121,10 @@ size in every eye cell, and the mouths are as small next to them as on the face.
 > closed. (4) the mouth at rest; a small closed smile. (5) a small round open mouth; a talking mouth,
 > slightly open, thin upper teeth only. Keep expressions subtle.
 
+If, after three tries, the generator still cannot draw the eyes without lashes, keep whole open eyes in
+`eyes_open` and say so in the handover: the app removes the lashes with the help of `lashes_upper` and
+`lashes_lower`. A faint skin tone left behind a face part is accepted the same way.
+
 ### `extra.png`: only when the character has such things
 
 Portrait 2:3, 2 columns × 3 rows: `glasses`, `headwear_front`, `headwear_back` (the part behind the
@@ -141,8 +155,8 @@ centres, called D.
   "sheets": {
     "front": { "file": "front.png" },
     "body": { "file": "body.png" },
-    "hair_front": { "file": "hair_front.png" },
-    "hair_back": { "file": "hair_back.png" },
+    "hair_front": { "file": "hair_front.png", "background": "#FFFFFF" },
+    "hair_back": { "file": "hair_back.png", "background": "#FFFFFF" },
     "face": {
       "file": "face.png",
       "grid": { "cols": 2, "rows": 5, "cells": ["eyes_open", "lashes_upper", "lashes_lower", "brows", "eyes_smile", "eyes_closed", "mouth_rest", "mouth_smile", "mouth_round", "mouth_talk"] }
@@ -155,7 +169,8 @@ centres, called D.
 }
 ```
 
-Leave the `extra` entry out if there is no `extra.png`. Then run:
+`background` at the top is the common colour; a sheet drawn on another colour names its own. Leave the
+`extra` entry out if there is no `extra.png`. Then run:
 
 ```sh
 node <this skill>/scripts/check.mjs <character folder>
@@ -172,9 +187,13 @@ every sheet yourself:
 Draw again **only** the sheets that fail, saying what was wrong. After three tries for one sheet, stop,
 and tell the user honestly which problem remains.
 
-## Step 6: hand over
+## Step 6: show, then hand over
 
-The folder holds the pictures and `sheets.json`. Delete the `layout-*.png` guides. Tell the user:
+Expressions are a matter of taste. Show the user the sheets and ask:
+
+> 눈웃음과 입 모양이 과하지 않은지 봐 주세요. 고칠 시트가 있으면 말씀해 주세요.
+
+Redraw what they ask for and check again. After a yes: the folder holds the pictures and `sheets.json`. Delete the `layout-*.png` guides. Then tell the user:
 
 > 파츠 시트를 만들었습니다: `<폴더 경로>`
 > flat2rig를 열고 시작 화면의 "파츠 시트 열기"에서 이 폴더를 선택하세요.

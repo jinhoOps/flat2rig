@@ -7,7 +7,13 @@ import { join } from "node:path";
 import { BACKGROUNDS, GRIDS, PAIRS } from "./format.mjs";
 import { writePng } from "./png.mjs";
 
-const [out = ".", colour = "green"] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const usage = "사용법: node layout.mjs <캐릭터 폴더> [green|magenta|blue]";
+if (!args.length || args.some((a) => a.startsWith("-"))) {
+  console.log(usage);
+  process.exit(args.includes("--help") || args.includes("-h") ? 0 : 2);
+}
+const [out, colour = "green"] = args;
 if (!BACKGROUNDS[colour]) throw new Error(`배경색은 ${Object.keys(BACKGROUNDS).join(", ")} 중 하나입니다`);
 const rgb = [1, 3, 5].map((i) => parseInt(BACKGROUNDS[colour].slice(i, i + 2), 16));
 const patch = rgb.map((v) => Math.round(v * 0.65));

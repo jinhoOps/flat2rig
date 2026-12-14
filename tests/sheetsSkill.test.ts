@@ -23,10 +23,10 @@ const bow = (cx: number, cy: number, width: number, rise: number): Shape => (x, 
   return Math.abs(u) <= 1 && Math.abs(y - (cy - rise * width * (1 - u * u))) <= 5;
 };
 
-function picture(shapes: Shape[]) {
+function picture(shapes: Shape[], ground: number[] = GREEN) {
   const data = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) data.set(shapes.some((s) => s(x, y)) ? [60, 40, 90, 255] : [...GREEN, 255], (y * W + x) * 4);
+    for (let x = 0; x < W; x++) data.set(shapes.some((s) => s(x, y)) ? [60, 40, 90, 255] : [...ground, 255], (y * W + x) * 4);
   // 1.4 times the drawing size, the smallest the check accepts.
   return writePng({ width: W, height: H, data });
 }
@@ -67,7 +67,7 @@ function folder(face: Shape[]) {
     return writePng({ width, height, data });
   };
   for (const [name, shapes] of Object.entries({ front: figure, body: figure, hair_front: [figure[0]], hair_back: figure, face }))
-    writeFileSync(join(dir, `${name}.png`), big(picture(shapes)));
+    writeFileSync(join(dir, `${name}.png`), big(picture(shapes, name.startsWith("hair") ? [255, 255, 255] : GREEN)));
   const sheet = (name: string) => ({ file: `${name}.png` });
   writeFileSync(
     join(dir, "sheets.json"),
@@ -75,7 +75,7 @@ function folder(face: Shape[]) {
       schema: 1,
       name: "시험",
       background: "#00FF00",
-      sheets: { front: sheet("front"), body: sheet("body"), hair_front: sheet("hair_front"), hair_back: sheet("hair_back"), face: { file: "face.png", grid: GRIDS.face } },
+      sheets: { front: sheet("front"), body: sheet("body"), hair_front: { file: "hair_front.png", background: "#FFFFFF" }, hair_back: { file: "hair_back.png", background: "#FFFFFF" }, face: { file: "face.png", grid: GRIDS.face } },
     }),
   );
   return dir;

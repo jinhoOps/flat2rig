@@ -113,9 +113,14 @@ export function check(folder) {
       fail(name, `파일이 없습니다: ${entry.file}`);
       continue;
     }
+    const own = entry.background ?? spec.background;
+    if (!/^#[0-9a-f]{6}$/i.test(own)) {
+      fail(name, "background는 #RRGGBB 형식이어야 합니다");
+      continue;
+    }
     try {
       const image = readPng(readFileSync(file));
-      images[name] = { ...image, mask: foreground(image, background) };
+      images[name] = { ...image, mask: foreground(image, hex(own)), colour: own };
     } catch (error) {
       fail(name, error.message);
     }
@@ -125,7 +130,7 @@ export function check(folder) {
 
   const front = images.front;
   for (const [name, image] of Object.entries(images)) {
-    const { width, height, mask } = image;
+    const { width, height, mask, colour } = image;
     if (Math.max(width, height) < 1400) fail(name, `너무 작습니다 (${width}×${height}). 긴 변이 1400 이상이어야 합니다`);
     // Edges: the background must be there, except under a figure that is cut off at the bottom (a bust)
     // and in the bottom right corner, where some generators put a mark.
@@ -137,7 +142,7 @@ export function check(folder) {
     for (const [side, [x0, y0, x1, y1]] of Object.entries(edges)) {
       const found = box(mask, width, x0, y0, x1, y1);
       if (found && found.size > (x1 - x0) * (y1 - y0) * 0.01)
-        fail(name, `${side} 가장자리에 그림이 닿아 있거나 배경이 한 가지 색(${spec.background})이 아닙니다`);
+        fail(name, `${side} 가장자리에 그림이 닿아 있거나 배경이 한 가지 색(${colour})이 아닙니다`);
     }
     if (specks(mask, width, width * height * 0.0001) > 40) fail(name, "작은 점이나 글자 같은 조각이 많습니다. 글자·테두리·무늬 없이 다시 그리세요");
     if (FULL.includes(name) && front) {
