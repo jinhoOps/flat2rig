@@ -188,6 +188,30 @@ button.engine-cta {
   /* The same light checkerboard as the artwork canvas. */
   background: repeating-conic-gradient(#eceef2 0% 25%, #fff 0% 50%) 0 0 / 24px 24px;
 }
+/* The engine's page is drawn as large as the framing needs and clipped here. */
+.engine-view-box {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.engine-view-box iframe {
+  max-width: none;
+  max-height: none;
+  transform-origin: 0 0;
+}
+.engine-framing {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.92);
+}
+.engine-pet-menu hr {
+  width: 100%;
+  margin: 3px 0;
+  border: 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.12);
+}
 .engine-frame iframe,
 .engine-pointer,
 .engine-cover {

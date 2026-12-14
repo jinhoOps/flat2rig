@@ -8,6 +8,7 @@ import * as host from "../engineHost";
 import { base64, closePetWindow, listenTaskProgress } from "../native";
 import type { Project } from "../types";
 import type { EnginePackIssue } from "../engine-pack";
+import { forgetFrameData, saveFrameData } from "./framing";
 import {
   controlParams,
   explainError,
@@ -244,6 +245,8 @@ export async function importPackFolder(folder: string) {
   set({ busy: "import", error: null, notice: null });
   try {
     const ids = await host.engineImportPacks(folder, engineDir());
+    // The imported art replaces a character of the same name, and with it what framing knew.
+    ids.forEach(forgetFrameData);
     await refreshStatus();
     set({ notice: `캐릭터를 가져왔습니다: ${ids.join(", ")}` });
     bumpEpoch();
@@ -397,6 +400,8 @@ export async function goLive(project: Project): Promise<GoLiveResult> {
       engineDir(),
     );
     if (mine !== run) return "stale";
+    const rig = pack.files.find((f) => f.path.endsWith("/rig.json"));
+    if (rig) saveFrameData(pack.packId, new TextDecoder().decode(rig.bytes));
     selectCharacter(pack.packId);
     setLive({ step: "start", builtFrom: sources });
     await openStage(mine);

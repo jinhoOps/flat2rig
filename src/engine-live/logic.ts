@@ -193,7 +193,9 @@ export function statusClientIds(status: Record<string, unknown>): string[] {
   return clients.map((c) => String((c as { clientId?: unknown }).clientId));
 }
 
-export const stageUrl = (baseUrl: string) => `${baseUrl}/?obs=1&mode=manual`;
+/** `framed` pins the engine's own view to a plain fit, which {@link placeFrame} counts on. */
+export const stageUrl = (baseUrl: string, framed = false) =>
+  `${baseUrl}/?obs=1&mode=manual${framed ? "&zoom=1&panX=0&panY=0" : ""}`;
 
 /**
  * Runs `send` with the newest value only: at most one request at a time, spaced by `gapMs`.

@@ -1,9 +1,11 @@
 /** The engine stage shown in place of the flat2rig preview. */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import CatProgress from "../workspace/CatProgress";
 import { engineOpenLink } from "../engineHost";
 import type { Project } from "../types";
-import { packSources, sameSources, stagePointer, stageUrl, stepProgress } from "./logic";
+import { packSources, sameSources, stagePointer, stepProgress } from "./logic";
+import { defaultFraming, FRAMINGS, readFrameData, readFraming, writeFraming } from "./framing";
+import EngineView from "./EngineView";
 import {
   checkAlive,
   closeStage,
@@ -47,18 +49,21 @@ export default function LiveStage({
     live.phase === "live" && !!project && !!live.builtFrom && !sameSources(live.builtFrom, packSources(project));
   const warnings = live.issues.filter((i) => i.severity === "warning");
   const progress = stepProgress(live.step);
+  const [chosen, setChosen] = useState(() => readFraming("stage"));
+  const data = readFrameData(character);
+  const framing = chosen ?? (data ? defaultFraming(data, "stage") : "full");
 
   return (
     <div className={`engine-stage${project ? "" : " is-standalone"}`} data-phase={live.phase}>
       <div className="engine-stage-main">
         <div className="engine-frame">
           {live.baseUrl && live.phase !== "failed" && (
-            <iframe
+            <EngineView
               key={live.stageKey}
               title="라이브 무대"
-              src={stageUrl(live.baseUrl)}
-              // A matching color scheme keeps the engine page's background transparent.
-              style={{ colorScheme: "light" }}
+              baseUrl={live.baseUrl}
+              data={data}
+              framing={framing}
             />
           )}
           {live.phase === "live" && (
@@ -70,6 +75,24 @@ export default function LiveStage({
               }
               onPointerLeave={() => pointerMoved(null)}
             />
+          )}
+          {live.phase === "live" && data && (
+            <div className="seg engine-framing" role="group" aria-label="화면 구도">
+              {FRAMINGS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={framing === f.id ? "active" : ""}
+                  aria-pressed={framing === f.id}
+                  onClick={() => {
+                    writeFraming("stage", f.id);
+                    setChosen(f.id);
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           )}
           {live.phase === "working" && (
             <div className="engine-cover" aria-busy="true">
