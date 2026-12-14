@@ -232,10 +232,14 @@ def build(cfg, original, fg, fused, crops, shape):
     bangs[..., 3] *= 1 - lib.poly_mask(shape, tip["cut"])
     strand = lib.layer(np.ones(shape + (3,), np.float32) * shade, lib.poly_mask(shape, tip["shape"]))
     bangs = lib.over(bangs, strand).astype(np.float32)
-    edge = lib.stroke_mask(shape, tip["edge"], [5, 9, 8, 3])
+    edge = lib.stroke_mask(shape, lib.spline(tip["edge"]), [5, 9, 8, 3])
     bangs[..., :3] = bangs[..., :3] * (1 - edge[..., None]) + np.array(cfg["outline"], np.float32) / 255 * 0.7 * edge[..., None]
     bangs[..., 3] = np.maximum(bangs[..., 3], edge)
     bangs[..., 3] *= ~((outer < 34) & (yy < eye_y) & ndimage.binary_dilation(hood_mask, iterations=26))
+    # Where the hood's side arches away from the hair you look into it: lining, not background. It is part of
+    # the front piece so that it turns with the hood.
+    lining = np.ones(shape + (3,), np.float32) * (fur * np.array([0.9, 0.87, 0.93], np.float32)).astype(np.float32)
+    bangs = lib.over(bangs, lib.layer(lining, lib.poly_mask(shape, cfg["hoodLining"], smooth=False))).astype(np.float32)
     parts["hair_bangs"] = islands(bangs, 2500)
     for name in ("ear_R", "ear_L"):
         parts[name] = islands(parts[name], 800)
