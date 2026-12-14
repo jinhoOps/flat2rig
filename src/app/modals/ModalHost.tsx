@@ -8,6 +8,7 @@ import SpriteGuideModal from "./SpriteGuideModal";
 import RegenerateModal from "../autoSeparation/RegenerateModal";
 import ModelsModal from "./ModelsModal";
 import ReplaceWorkspaceModal from "./ReplaceWorkspaceModal";
+import CloseAppModal from "./CloseAppModal";
 import ReanalysisModal from "./ReanalysisModal";
 import ExportModal from "./ExportModal";
 import EngineModal from "../../engine-live/EngineModal";
@@ -51,7 +52,7 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
                 ? "권장 일러스트 및 텍스처 아틀라스 예시"
                 : modal === "reanalysis"
                   ? "랜드마크 재추출 확인"
-                  : modal === "replaceWorkspace"
+                  : modal === "replaceWorkspace" || modal === "closeApp"
                     ? "워크스페이스 저장 확인"
                     : modal === "models"
                       ? "모델 관리"
@@ -98,6 +99,8 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
           <ReanalysisModal ws={ws} />
         ) : modal === "replaceWorkspace" && pendingDrop ? (
           <ReplaceWorkspaceModal ws={ws} />
+        ) : modal === "closeApp" ? (
+          <CloseAppModal ws={ws} />
         ) : modal === "models" ? (
           <ModelsModal ws={ws} />
         ) : modal === "regenerate" ? (

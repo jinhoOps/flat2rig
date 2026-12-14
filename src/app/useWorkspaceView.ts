@@ -69,6 +69,7 @@ export function useWorkspaceView() {
     | "regenerate"
     | "reanalysis"
     | "replaceWorkspace"
+    | "closeApp"
     | "models"
     | "seethrough"
     | "ming"
