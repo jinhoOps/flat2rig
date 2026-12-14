@@ -154,7 +154,7 @@ describe("our smiling faces", () => {
     expect(controlParams("mouse", {}, { x: 1, y: 0 }, smile)).toMatchObject({ ...shut, ParamAngleX: 30 });
     expect(controlParams("manual", { eyes: 0.5, headX: 10 }, null, smile)).toEqual({ ...shut, ParamAngleX: 10 });
     const laugh = controlParams("manual", { mouth: 0.2, headZ: 5 }, null, { id: "laugh", blush: false });
-    expect(laugh).toEqual({ ...shut, ParamMouthOpenY: 1, ParamAngleZ: -15 });
+    expect(laugh).toEqual({ ...shut, ParamMouthOpenY: 1, ParamAngleZ: -7 });
     expect(controlParams("auto", {}, null, { id: "laugh", blush: true })).toMatchObject({ ParamCheek: 1 });
   });
 
@@ -179,7 +179,7 @@ describe("our smiling faces", () => {
       await store.toggleSmile("laugh");
       await vi.advanceTimersByTimeAsync(store.BACK_MS + 100);
       expect(sent()).toEqual([
-        { ...shut, ParamMouthOpenY: 1, ParamAngleZ: -15 },
+        { ...shut, ParamMouthOpenY: 1, ParamAngleZ: -7 },
         { ...open, ParamMouthOpenY: 0, ParamAngleZ: 0 },
         null,
       ]);

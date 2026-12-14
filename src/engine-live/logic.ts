@@ -137,7 +137,7 @@ const OPEN_AGAIN = { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamEyeLSmile: 0, Para
  */
 function faceParams({ id, blush, laughed }: Face): Record<string, number> {
   const cheek = (value: number): Record<string, number> => (blush ? { ParamCheek: value } : {});
-  if (id === "laugh") return { ...SHUT_SMILING, ParamMouthOpenY: 1, ParamAngleZ: -15, ...cheek(1) };
+  if (id === "laugh") return { ...SHUT_SMILING, ParamMouthOpenY: 1, ParamAngleZ: -7, ...cheek(1) };
   const rest = laughed ? { ParamMouthOpenY: 0, ParamAngleZ: 0, ...cheek(0) } : {};
   return { ...(id === "smile" ? SHUT_SMILING : OPEN_AGAIN), ...rest };
 }
