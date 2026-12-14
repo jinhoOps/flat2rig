@@ -56,7 +56,13 @@ export function isValidPackId(id: string): boolean {
 }
 
 const FIXED: Record<string, [string, EngineGroup]> = {
-  face: ["face_base", "face"],
+  face: ["face_base", "head"],
+  arm_L: ["arm_L", "body"],
+  arm_R: ["arm_R", "body"],
+  hair_back_low: ["back_hair_low", "body"],
+  hat_back: ["headdress_back", "head"],
+  clothes_collar_front: ["collar_front", "accessory"],
+  mouth_lip_open: ["mouth_lip_open", "face"],
   face_detail: ["face_detail", "face"],
   nose: ["nose", "face"],
   blush: ["blush", "face"],

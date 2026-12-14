@@ -30,7 +30,7 @@ export function decodeDataUrlPng(url: string): Raster {
   return decodePngRgba(bytes);
 }
 
-function decodeFullCanvas(url: string, project: Project, what: string): Uint8ClampedArray {
+export function decodeFullCanvas(url: string, project: Project, what: string): Uint8ClampedArray {
   const png = decodeDataUrlPng(url);
   if (png.width !== project.width || png.height !== project.height)
     throw new Error(`${what} 크기가 캔버스(${project.width}x${project.height})와 다릅니다.`);

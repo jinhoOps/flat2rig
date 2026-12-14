@@ -19,6 +19,8 @@ export interface RigPartSpec {
   group: EngineGroup;
   bounds: Bounds;
   clipBy?: string;
+  /** Overrides the pivot derived from the id (rig units). */
+  pivot?: Vec;
 }
 
 export interface EngineRigPart {
@@ -43,13 +45,60 @@ export interface EngineRig extends RigPivots {
   canvasWidth: number;
   canvasHeight: number;
   bust: false;
+  faceTurn?: { chinHeight: number };
   parts: EngineRigPart[];
 }
 
-/** Neck pivot distance below the chin, in head heights. */
-const NECK_DROP = 0.14;
+/**
+ * The engine's motion is in canvas pixels, tuned for eyes about 40–120 px apart, so the rig is written at
+ * this eye distance. Part pictures keep their own resolution (bounds and texture size are independent).
+ */
+export const RIG_EYE_DISTANCE = 115;
 
-const round = (v: number) => Math.round(v * 10) / 10;
+/** Rig units per texture pixel. Small art is never enlarged. */
+export function rigScale(eyeDistance: number): number {
+  return eyeDistance > RIG_EYE_DISTANCE ? RIG_EYE_DISTANCE / eyeDistance : 1;
+}
+
+/** Head and neck pivots sit this share of the eye-to-chin height above and below the chin. */
+const PIVOT_OFFSET = 0.25;
+const CHIN_HEIGHT_RANGE = [0.5, 1.5] as const;
+
+const round = (v: number) => Math.round(v * 100) / 100;
+
+/** Eye midpoint, unit axes of the face (across: character right → left; down: perpendicular) and eye distance. */
+function faceAxes(eyeL: Point, eyeR: Point) {
+  const gap = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y);
+  const across = gap ? { x: (eyeL.x - eyeR.x) / gap, y: (eyeL.y - eyeR.y) / gap } : { x: 1, y: 0 };
+  return {
+    gap,
+    across,
+    down: { x: -across.y, y: across.x },
+    mid: { x: (eyeL.x + eyeR.x) / 2, y: (eyeL.y + eyeR.y) / 2 },
+  };
+}
+
+/** Chin below the eye line and off the midline, both in eye distances along the face's own axes. */
+function chinOffset(project: PivotSource) {
+  const { eyeL, eyeR, chin } = project.landmarks;
+  const { gap, across, down, mid } = faceAxes(eyeL, eyeR);
+  const x = chin.x - mid.x,
+    y = chin.y - mid.y;
+  return { gap, v: (x * down.x + y * down.y) / gap, u: (x * across.x + y * across.y) / gap };
+}
+
+/** Eye-to-chin height in eye distances within the engine's range, or undefined when it cannot be a face. */
+function chinRatio(project: PivotSource): number | undefined {
+  const { gap, u, v } = chinOffset({ ...project, landmarks: { ...project.landmarks, ...faceCentre(project) } });
+  if (!(gap >= 4) || !(v > 0.2 && v < 2.2) || !(Math.abs(u) < 0.8)) return undefined;
+  return Math.min(CHIN_HEIGHT_RANGE[1], Math.max(CHIN_HEIGHT_RANGE[0], v));
+}
+
+/** `faceTurn.chinHeight`, or undefined when the landmarks cannot be a face. */
+export function chinHeight(project: PivotSource): number | undefined {
+  const ratio = chinRatio(project);
+  return ratio === undefined ? undefined : Math.round(ratio * 100) / 100;
+}
 
 /** How far off the eyes' midline a detection may sit, in eye distances, before it counts as a miss. */
 const MOUTH_OFF_MIDLINE = 0.12;
@@ -77,15 +126,19 @@ function faceCentre(project: PivotSource): { mouth: Point; chin: Point } {
 
 type PivotSource = Pick<Project, "landmarks" | "landmarkProvenance">;
 
-/** From landmarks: the chin is the head pivot. */
+/**
+ * Head and neck pivots on the face's midline, a quarter of the eye-to-chin height above and below the chin.
+ * `scale` is rig units per canvas pixel.
+ */
 export function derivePivots(project: PivotSource, scale: number): RigPivots {
   const lm = { ...project.landmarks, ...faceCentre(project) };
   const at = (p: Point): Vec => [round(p.x * scale), round(p.y * scale)];
-  const headH = Math.hypot(lm.chin.x - lm.crown.x, lm.chin.y - lm.crown.y) || 1;
-  const down = { x: (lm.chin.x - lm.crown.x) / headH, y: (lm.chin.y - lm.crown.y) / headH };
+  const { gap, down, mid } = faceAxes(lm.eyeL, lm.eyeR);
+  const height = (chinRatio(project) ?? 1) * gap;
+  const onMidline = (t: number) => at({ x: mid.x + down.x * height * t, y: mid.y + down.y * height * t });
   return {
-    headPivot: at(lm.chin),
-    neckPivot: at({ x: lm.chin.x + down.x * headH * NECK_DROP, y: lm.chin.y + down.y * headH * NECK_DROP }),
+    headPivot: onMidline(1 - PIVOT_OFFSET),
+    neckPivot: onMidline(1 + PIVOT_OFFSET),
     eyeLCenter: at(lm.eyeL),
     eyeRCenter: at(lm.eyeR),
     mouthCenter: at(lm.mouth),
@@ -99,15 +152,60 @@ export function partPivot(id: string, bounds: Bounds, pivots: RigPivots): Vec {
   if (id.startsWith("eye_L")) return pivots.eyeLCenter;
   if (id.startsWith("eye_R")) return pivots.eyeRCenter;
   if (id.startsWith("mouth_")) return pivots.mouthCenter;
-  if (id.startsWith("face_base")) return pivots.headPivot;
+  if (id.startsWith("face_base") || id.startsWith("headdress_back") || id.startsWith("headdress_main"))
+    return pivots.headPivot;
   if (id.startsWith("body_inner") || id.startsWith("neck_")) return pivots.neckPivot;
+
+  // The front hair parts turn around one root above the eyes; the rear mass around the eye line.
+  const { gap, across, down, mid } = faceAxes(
+    { x: pivots.eyeLCenter[0], y: pivots.eyeLCenter[1] },
+    { x: pivots.eyeRCenter[0], y: pivots.eyeRCenter[1] },
+  );
+  const fromEyes = (u: number, v: number): Vec => [
+    round(mid.x + (across.x * u + down.x * v) * gap),
+    round(mid.y + (across.y * u + down.y * v) * gap),
+  ];
+  if (/^hair_bangs/.test(id)) return fromEyes(0, -1.1);
+  if (/^hair_side_L/.test(id)) return fromEyes(0.3, -1.1);
+  if (/^hair_side_R/.test(id)) return fromEyes(-0.3, -1.1);
+  if (/^back_hair(?!_low)/.test(id)) return fromEyes(0, 0);
+  if (id.startsWith("glasses")) return fromEyes(0, 0);
   // Hanging things sway from their top edge.
-  if (/^(back_hair|hair_|twintail|ribbon|skirt|strap|arm_|sleeve)/.test(id)) return [cx, bounds.y];
+  if (/^(hair_|twintail|ribbon|skirt|strap|arm_|sleeve)/.test(id)) return [cx, bounds.y];
   if (id === "ahoge") return [cx, bounds.y + bounds.h];
   return [cx, cy];
 }
 
+/** Mesh density of the parts that bend visibly (columns, rows), as in the hand-built packs. */
+const MESH: readonly (readonly [RegExp, number, number])[] = [
+  [/^back_hair_low/, 14, 12],
+  [/^back_hair/, 16, 14],
+  [/^hair_bangs/, 14, 12],
+  [/^hair_side_/, 10, 14],
+  [/^face_base/, 14, 14],
+  [/^headdress_(back|main)/, 12, 12],
+  [/^body_inner/, 16, 36],
+  [/^jacket_torso/, 14, 12],
+  [/^arm_/, 8, 10],
+  [/^collar_front/, 10, 6],
+  [/^ear_/, 4, 6],
+  [/^(nose|eye_[LR]_highlight)/, 4, 4],
+  [/^eye_[LR]_iris/, 6, 6],
+  [/^eye_[LR]_(sclera|closed|lashes_upper)/, 8, 4],
+  [/^eye_[LR]_(crease|lashes_lower)/, 6, 2],
+  [/^mouth_(tongue|teeth)/, 6, 4],
+  [/^mouth_closed/, 8, 4],
+  [/^mouth_/, 8, 6],
+  [/^brow_/, 8, 2],
+  [/^glasses/, 8, 4],
+];
+
 const cells = (length: number, size: number) => Math.max(2, Math.min(16, Math.round(length / size)));
+
+function mesh(id: string, bounds: Bounds): [number, number] {
+  const known = MESH.find(([re]) => re.test(id));
+  return known ? [known[1], known[2]] : [cells(bounds.w, 48), cells(bounds.h, 48)];
+}
 
 /** `parts` in composite order, bottom first. */
 export function buildRig(input: {
@@ -116,6 +214,7 @@ export function buildRig(input: {
   canvasWidth: number;
   canvasHeight: number;
   pivots: RigPivots;
+  chinHeight?: number;
   parts: RigPartSpec[];
 }): EngineRig {
   const { packId, pivots } = input;
@@ -127,14 +226,15 @@ export function buildRig(input: {
     canvasHeight: input.canvasHeight,
     ...pivots,
     bust: false,
+    ...(input.chinHeight !== undefined ? { faceTurn: { chinHeight: input.chinHeight } } : {}),
     parts: input.parts.map((p, i) => ({
       id: p.id,
       name: p.name,
       group: p.group,
       zIndex: i,
-      pivot: partPivot(p.id, p.bounds, pivots),
-      meshCols: cells(p.bounds.w, 48),
-      meshRows: cells(p.bounds.h, 48),
+      pivot: p.pivot ?? partPivot(p.id, p.bounds, pivots),
+      meshCols: mesh(p.id, p.bounds)[0],
+      meshRows: mesh(p.id, p.bounds)[1],
       src: `./characters/${packId}/parts/${p.id}.png`,
       bounds: p.bounds,
       visible: true,
@@ -148,7 +248,7 @@ export function buildPackJson(input: {
   packId: string;
   name: string;
   accent: string;
-  lashBend: boolean;
+  /** Rig units per engine pixel: 1 at `RIG_EYE_DISTANCE`, less for smaller art. */
   scale: number;
 }) {
   const name = input.name.trim() || input.packId;
@@ -168,8 +268,10 @@ export function buildPackJson(input: {
     rig: "rig.json",
     avatar: { candidates: ["avatar.png"], badgeStyle: "portrait" },
     render: {
-      bangsShadow: { alpha: 0.12, offsetY: Math.max(1, Math.round(7 * input.scale)) },
-      ...(input.lashBend ? { lashBend: true } : {}),
+      bangsShadow: { alpha: 0.1, offsetY: Math.max(1, Math.round(7 * input.scale)) },
+      // With a drawn closed eye too: it keeps half-shut eyes sharp and a blink distinct from a smile.
+      lashBend: true,
+      mouthLine: true,
     },
     license: "All Rights Reserved",
     i18n: {

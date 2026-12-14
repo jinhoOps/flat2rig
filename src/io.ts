@@ -1022,6 +1022,17 @@ export function loadProject(bytes: Uint8Array): Project {
     }
   }
   const v3Fields = hydrateAndValidateV3Fields(p, files, p.width, p.height);
+  if (p.stateLayers !== undefined) {
+    const valid = (l: unknown) =>
+      isPlainObject(l) &&
+      typeof l.id === "string" &&
+      SAFE_ZIP_ID.test(l.id) &&
+      (l.after === null || typeof l.after === "string") &&
+      typeof l.texture === "string" &&
+      l.texture.startsWith("data:image/png");
+    if (!Array.isArray(p.stateLayers) || p.stateLayers.length > 32 || !p.stateLayers.every(valid))
+      throw new Error("잘못된 상태 레이어 정보입니다.");
+  }
   const layerSource =
     p.layerSource === undefined ? undefined : validateLayerSource(p.layerSource);
   const { skinningCache: skinningRecord, ...fields } = p;

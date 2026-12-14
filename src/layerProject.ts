@@ -27,6 +27,7 @@ import {
   effectiveBlend,
   missingDefaultParts,
   parsePsd,
+  isStateLayer,
   suggestMapping,
   PSD_LAYER_INPUT_VERSION,
   type LayerMapping,
@@ -35,6 +36,7 @@ import {
 } from "./psdLayers";
 import {
   buildLayerParts,
+  buildStateLayers,
   partCanvasRgba,
   planParts,
   splitComponentsLR,
@@ -244,7 +246,9 @@ export function layerSourceRecord(session: PsdSession, build: LayerPartsBuild): 
     midlineSource: build.midlineX === session.suggestion.midlineX ? session.suggestion.midlineSource : "landmarks",
     mappings,
     parts: build.parts.map((p) => ({ id: p.id, layers: p.layers })),
-    missingDefaultParts: missingDefaultParts(session.mappings),
+    missingDefaultParts: missingDefaultParts(
+      session.mappings.filter((m) => !isStateLayer(byPath.get(m.path) ?? { effectiveHidden: false }, m.target)),
+    ),
     interleaved: build.interleaved,
     warnings,
   };
@@ -267,6 +271,14 @@ export function buildPsdParts(
     { ...size, midlineX: session.midlineX, ...(partOrder ? { partOrder } : {}) },
     onProgress,
   );
+}
+
+function stateLayersOf(session: PsdSession, build: LayerPartsBuild) {
+  return buildStateLayers(session.psd, session.mappings, build).map(({ id, after, rgba }) => ({
+    id,
+    after,
+    texture: pngDataUrl(rgba, build.width, build.height),
+  }));
 }
 
 /** A fresh project from built layer parts (landmarks are placeholders until face analysis runs). */
@@ -300,6 +312,7 @@ export function projectFromLayerBuild(session: PsdSession, build: LayerPartsBuil
     ...createDefaultProjectRigState("ld"),
     createdAt: new Date().toISOString(),
     layerSource: layerSourceRecord(session, build),
+    stateLayers: stateLayersOf(session, build),
   };
 }
 
@@ -329,6 +342,7 @@ export function withRebuiltLayerParts(project: Project, session: PsdSession, bui
     ...project,
     parts: partsFromLayerBuild(build),
     layerSource: layerSourceRecord(session, build),
+    stateLayers: stateLayersOf(session, build),
   };
 }
 

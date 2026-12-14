@@ -10,6 +10,7 @@ import {
 } from "../src/psdLayers";
 import {
   buildLayerParts,
+  buildStateLayers,
   compositeStraight,
   partCanvasRgba,
   splitVisibleFill,
@@ -138,6 +139,61 @@ function koreanPsd() {
     rect("광원 효과", 0, 90, 10, 100, [255, 255, 0, 255], { blendMode: "overlay" }),
   ]);
 }
+
+describe("engine part ids and hidden states", () => {
+  it("maps engine-named layers without manual work and keeps hidden states out of the parts", () => {
+    const red: Px = [200, 50, 50, 255];
+    const psd = parsePsd(
+      psdBytes(100, 100, [
+        rect("back_hair", 10, 5, 90, 80),
+        rect("back_hair_low", 10, 60, 90, 95),
+        rect("headdress_back", 20, 0, 80, 30),
+        rect("arm_R", 5, 60, 25, 95),
+        rect("arm_L", 75, 60, 95, 95),
+        rect("face_base", 30, 20, 70, 60),
+        rect("eye_R_sclera", 36, 32, 44, 38),
+        rect("eye_L_sclera", 56, 32, 64, 38),
+        rect("입", 44, 48, 56, 51, red),
+        rect("입 속", 44, 48, 56, 55, red, { hidden: true }),
+        rect("아랫입술", 44, 52, 56, 55, red, { hidden: true }),
+        rect("mouth_pout", 46, 48, 54, 55, red, { hidden: true }),
+        rect("눈 감음 R", 36, 34, 44, 36, red, { hidden: true }),
+        rect("눈 감음 L", 56, 34, 64, 36, red, { hidden: true }),
+        rect("hair_side_L", 68, 15, 78, 70),
+        rect("옛 그림", 0, 0, 10, 10, red, { hidden: true }),
+      ]),
+    );
+    const { mappings, midlineX } = suggestMapping(psd);
+    const got = Object.fromEntries(mappings.filter((m) => m.include).map((m) => [m.path.slice(1), m.target]));
+    expect(got).toEqual({
+      back_hair: "hair_back",
+      back_hair_low: "hair_back_low",
+      headdress_back: "hat_back",
+      arm_R: "arm_R",
+      arm_L: "arm_L",
+      face_base: "face",
+      eye_R_sclera: "eyeR_white",
+      eye_L_sclera: "eyeL_white",
+      입: "mouth_all",
+      "입 속": "mouth_inner",
+      아랫입술: "mouth_lip_open",
+      mouth_pout: "mouth_pout",
+      "눈 감음 R": "eyeR_closed",
+      "눈 감음 L": "eyeL_closed",
+      hair_side_L: "hair_side_L",
+    });
+    const build = buildLayerParts(psd, mappings, { width: 100, height: 100, midlineX });
+    expect(build.parts.map((p) => p.id)).not.toContain("eyeL_closed");
+    const states = buildStateLayers(psd, mappings, build);
+    expect(states.map((s) => [s.id, s.after])).toEqual([
+      ["mouth_inner", "mouth_all"],
+      ["mouth_lip_open", "mouth_all"],
+      ["mouth_pout", "mouth_all"],
+      ["eyeR_closed", "mouth_all"],
+      ["eyeL_closed", "mouth_all"],
+    ]);
+  });
+});
 
 describe("B1 layered PSD — parsing", () => {
   it("reads the group tree, hidden flags, offsets, opacity, blend and clipping bases", () => {

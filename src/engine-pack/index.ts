@@ -8,6 +8,7 @@ import type { Part, Project, ShapeSubstituteAsset } from "../types";
 import { engineTarget, isValidPackId, makePackId, uniqueId, type EngineGroup, type PartPlace } from "./ids";
 import {
   blendIssue,
+  faceTurnIssue,
   landmarkIssues,
   layerIssues,
   missingEyeWhiteIssue,
@@ -17,17 +18,29 @@ import {
   unmappedIssue,
   type EnginePackIssue,
 } from "./issues";
-import { buildPackJson, buildRig, derivePivots, type RigPartSpec } from "./rig";
+import {
+  buildPackJson,
+  buildRig,
+  chinHeight,
+  derivePivots,
+  RIG_EYE_DISTANCE,
+  rigScale,
+  type RigPartSpec,
+  type Vec,
+} from "./rig";
 import {
   alphaBounds,
   assetRaster,
   avatarRaster,
   compositeRasters,
   cropRaster,
+  decodeFullCanvas,
   meanColor,
   partTexture,
   resizeRaster,
   sourcePixelsLoader,
+  type Bounds,
+  type Raster,
 } from "./textures";
 
 export type { EnginePackIssue } from "./issues";
@@ -95,6 +108,22 @@ function placeOf(project: Project, part: Part): PartPlace {
   };
 }
 
+/** A face detail that sits wholly between the eyes and the mouth is a nose: the engine turns it apart. */
+function isNose(project: Project, part: Part): boolean {
+  if (part.id !== "face_detail") return false;
+  const mask = effectiveMask(part);
+  const box = alphaBounds({
+    data: Uint8ClampedArray.from({ length: mask.length * 4 }, (_, i) => (i % 4 === 3 ? mask[i >> 2] : 0)),
+    width: project.width,
+    height: project.height,
+  });
+  if (!box) return false;
+  const { eyeL, eyeR, mouth } = project.landmarks;
+  const gap = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y);
+  const eyeY = (eyeL.y + eyeR.y) / 2;
+  return box.w < gap * 0.5 && box.y > eyeY && box.y + box.h < mouth.y;
+}
+
 function presetAsset(project: Project, region: "eye_L" | "eye_R" | "mouth", kinds: string[]) {
   for (const kind of kinds) {
     const preset = project.shapePresets.find((s) => s.region === region && s.kind === kind && s.assetId);
@@ -149,7 +178,9 @@ export function planEngineLayers(
   for (const part of parts) {
     if (part.blendMode && part.blendMode !== "normal") issues.push(blendIssue(part.id, part.name, part.blendMode));
     if (ONE_LAYER_EYE.test(part.id)) issues.push(singleLayerEyeIssue(part.id));
-    const target = engineTarget(part.id, placeOf(project, part));
+    const target = isNose(project, part)
+      ? { id: "nose", group: "face" as const, known: true, merge: undefined }
+      : engineTarget(part.id, placeOf(project, part));
     if (!target.known) issues.push(unmappedIssue(part.id, part.name));
     const joined = target.merge ? merges.get(target.merge) : undefined;
     if (joined) {
@@ -168,6 +199,28 @@ export function planEngineLayers(
     };
     layers.push(layer);
     if (target.merge) merges.set(target.merge, { layer, members });
+  }
+
+  // Hidden PSD states (closed eyes, open mouth) go where the PSD had them, ahead of any stand-in drawing.
+  let previous: { after: string | null; layer: EnginePackLayer } | undefined;
+  for (const state of project.stateLayers ?? []) {
+    const target = engineTarget(state.id, { side: "L", onHead: true });
+    const anchor = layers.findIndex((l) => state.after !== null && l.partIds.includes(state.after));
+    const at =
+      previous && previous.after === state.after
+        ? layers.indexOf(previous.layer) + 1
+        : anchor >= 0 || state.after === null
+          ? anchor + 1
+          : layers.length;
+    const layer: EnginePackLayer = {
+      id: uniqueId(target.id, used),
+      name: state.id,
+      group: target.group,
+      partIds: [],
+      pixels: () => decodeFullCanvas(state.texture, project, `상태 레이어 ${state.id}`),
+    };
+    layers.splice(at, 0, layer);
+    previous = { after: state.after, layer };
   }
 
   const mouthIndex = () => {
@@ -207,7 +260,7 @@ export function planEngineLayers(
   if (!hasMouth) issues.push(mouthInFaceIssue());
 
   // The mouth opens only when there is something to show: the drawn inner mouth, else a shape asset.
-  if (hasMouth && !used.has("mouth_cavity")) {
+  if (hasMouth && !used.has("mouth_cavity") && !used.has("mouth_lip_open")) {
     const asset = presetAsset(project, "mouth", ["a", "o", "e", "i"]);
     if (asset) {
       const at = mouthIndex();
@@ -298,6 +351,27 @@ export function clipTarget(id: string, ids: ReadonlySet<string>): string | undef
   return id === "face_detail" && ids.has("face_base") ? "face_base" : undefined;
 }
 
+/** A small margin so the mesh edge never samples the outermost drawn pixel. */
+function padded(box: Bounds, width: number, height: number): Bounds {
+  const x = Math.max(0, box.x - 2),
+    y = Math.max(0, box.y - 2);
+  return { x, y, w: Math.min(width, box.x + box.w + 2) - x, h: Math.min(height, box.y + box.h + 2) - y };
+}
+
+/** Where an arm hangs from: the middle of its topmost band (texture canvas pixels). */
+function shoulderPoint(crop: Raster, box: Bounds): [number, number] | undefined {
+  const band = Math.max(1, Math.round(crop.height * 0.12));
+  let sum = 0,
+    x = 0;
+  for (let row = 0; row < band; row++)
+    for (let col = 0; col < crop.width; col++) {
+      const a = crop.data[(row * crop.width + col) * 4 + 3];
+      sum += a;
+      x += a * col;
+    }
+  return sum ? [box.x + x / sum, box.y + crop.height * 0.05] : undefined;
+}
+
 const json = (value: unknown) => new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`);
 
 export async function buildEnginePack(
@@ -312,9 +386,14 @@ export async function buildEnginePack(
   if (failed()) return { packId, files: [], issues };
 
   const { width, height } = project;
+  // Textures are limited by `maxCanvas`; rig coordinates are a further scale of the texture canvas.
   const scale = Math.min(1, (options.maxCanvas ?? 2048) / Math.max(width, height));
-  const canvasWidth = Math.max(1, Math.round(width * scale));
-  const canvasHeight = Math.max(1, Math.round(height * scale));
+  const textureWidth = Math.max(1, Math.round(width * scale));
+  const textureHeight = Math.max(1, Math.round(height * scale));
+  const { eyeL, eyeR, chin, crown } = project.landmarks;
+  const gap = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y) * scale;
+  const k = rigScale(gap);
+  const units = (v: number) => Math.round(v * k * 100) / 100;
 
   const plan = planEngineLayers(project);
   issues.push(...plan.issues);
@@ -325,16 +404,24 @@ export async function buildEnginePack(
   const rest: Uint8ClampedArray[] = [];
   let accent: string | undefined;
   for (const layer of plan.layers) {
-    const raster = resizeRaster({ data: layer.pixels(), width, height }, canvasWidth, canvasHeight);
-    const bounds = alphaBounds(raster);
-    if (!bounds) continue;
+    const raster = resizeRaster({ data: layer.pixels(), width, height }, textureWidth, textureHeight);
+    const tight = alphaBounds(raster);
+    if (!tight) continue;
+    const bounds = padded(tight, textureWidth, textureHeight);
     const crop = cropRaster(raster, bounds);
     if (layer.id.startsWith("hair_bangs") || (!accent && layer.group === "hair")) accent = meanColor(crop);
     // The avatar shows the resting face: no closed eyes, no open mouth.
     if (!/^(eye_[LR]_closed|mouth_cavity|mouth_lip_open|mouth_tongue|mouth_teeth)/.test(layer.id))
       rest.push(raster.data);
     files.push({ path: `${root}/parts/${layer.id}.png`, bytes: encodePngRgba(crop.data, bounds.w, bounds.h) });
-    specs.push({ id: layer.id, name: layer.name, group: layer.group, bounds });
+    const shoulder = /^arm_[LR]$/.test(layer.id) ? shoulderPoint(crop, bounds) : undefined;
+    specs.push({
+      id: layer.id,
+      name: layer.name,
+      group: layer.group,
+      bounds: { x: units(bounds.x), y: units(bounds.y), w: units(bounds.w), h: units(bounds.h) },
+      ...(shoulder ? { pivot: [units(shoulder[0]), units(shoulder[1])] as Vec } : {}),
+    });
     // Let the webview stay responsive on large projects.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
@@ -355,11 +442,20 @@ export async function buildEnginePack(
     if (clipBy) spec.clipBy = clipBy;
   }
 
-  const pivots = derivePivots(project, scale);
-  const rig = buildRig({ packId, modelName: project.name, canvasWidth, canvasHeight, pivots, parts: specs });
-  const { chin, crown } = project.landmarks;
+  const pivots = derivePivots(project, scale * k);
+  const turn = chinHeight(project);
+  if (turn === undefined) issues.push(faceTurnIssue());
+  const rig = buildRig({
+    packId,
+    modelName: project.name,
+    canvasWidth: Math.max(1, Math.round(textureWidth * k)),
+    canvasHeight: Math.max(1, Math.round(textureHeight * k)),
+    pivots,
+    chinHeight: turn,
+    parts: specs,
+  });
   const avatar = avatarRaster(
-    { data: compositeRasters(rest, canvasWidth, canvasHeight), width: canvasWidth, height: canvasHeight },
+    { data: compositeRasters(rest, textureWidth, textureHeight), width: textureWidth, height: textureHeight },
     { x: chin.x * scale, y: chin.y * scale },
     { x: crown.x * scale, y: crown.y * scale },
   );
@@ -367,8 +463,7 @@ export async function buildEnginePack(
     packId,
     name: project.name,
     accent: accent ?? "#6BA5FF",
-    lashBend: !ids.has("eye_L_closed") || !ids.has("eye_R_closed"),
-    scale,
+    scale: (gap * k) / RIG_EYE_DISTANCE,
   });
   return {
     packId,

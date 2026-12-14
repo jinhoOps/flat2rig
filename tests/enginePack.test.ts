@@ -3,12 +3,12 @@ import { defaultLandmarks } from "../src/engine";
 import { buildEnginePack, clipTarget, exportableParts, makePackId, type EnginePack } from "../src/engine-pack";
 import { engineTarget, uniqueId } from "../src/engine-pack/ids";
 import { layerIssues, landmarkIssues } from "../src/engine-pack/issues";
-import { buildRig, derivePivots, partPivot } from "../src/engine-pack/rig";
+import { buildRig, chinHeight, derivePivots, partPivot, RIG_EYE_DISTANCE, rigScale } from "../src/engine-pack/rig";
 import { alphaBounds, decodeDataUrlPng, resizeRaster } from "../src/engine-pack/textures";
 import { encodePngRgba, pngDataUrl } from "../src/layerProject";
 import { decodePngRgba } from "../src/projectReimport";
 import { mappingTargetOptions } from "../src/psdLayers";
-import { createDefaultProjectRigState, PARENT_PART_DEFS, PART_DEFS, type Part, type Project } from "../src/types";
+import { createDefaultProjectRigState, inferPartRole, PARENT_PART_DEFS, PART_DEFS, type Part, type Project } from "../src/types";
 
 const W = 100,
   H = 100;
@@ -173,12 +173,104 @@ describe("id mapping", () => {
   });
 });
 
+describe("rig scale and head turn", () => {
+  const at = (eyeL: [number, number], eyeR: [number, number], chin: [number, number]) => ({
+    landmarks: {
+      ...defaultLandmarks(W, H),
+      eyeL: { x: eyeL[0], y: eyeL[1] },
+      eyeR: { x: eyeR[0], y: eyeR[1] },
+      chin: { x: chin[0], y: chin[1] },
+    },
+    landmarkProvenance: { eyeL: "manual", eyeR: "manual", mouth: "manual", chin: "manual", crown: "manual" } as const,
+  });
+
+  it("shrinks large art to the engine's eye distance and never enlarges small art", () => {
+    expect(rigScale(230)).toBe(0.5);
+    expect(rigScale(RIG_EYE_DISTANCE)).toBe(1);
+    expect(rigScale(40)).toBe(1);
+  });
+
+  it("measures the chin height of an upright face in eye distances", () => {
+    expect(chinHeight(at([70, 30], [30, 30], [50, 62]))).toBe(0.8);
+    expect(chinHeight(at([70, 30], [30, 30], [50, 40]))).toBe(0.5);
+    expect(chinHeight(at([60, 30], [40, 30], [50, 66]))).toBe(1.5);
+  });
+
+  it("measures a tilted face along its own axis", () => {
+    // The same face turned 30° about the middle of the eyes.
+    const c = Math.cos(Math.PI / 6),
+      s = Math.sin(Math.PI / 6);
+    const turn = (x: number, y: number): [number, number] => [50 + x * c - y * s, 40 + x * s + y * c];
+    expect(chinHeight(at(turn(20, 0), turn(-20, 0), turn(0, 32)))).toBe(0.8);
+  });
+
+  it("gives nothing for points that cannot be a face", () => {
+    expect(chinHeight(at([70, 60], [30, 60], [50, 20]))).toBeUndefined(); // chin above the eyes
+    expect(chinHeight(at([30, 30], [70, 30], [50, 62]))).toBeUndefined(); // eyes swapped
+    expect(chinHeight(at([50, 30], [50, 30], [50, 62]))).toBeUndefined(); // one point for two eyes
+    expect(chinHeight(at([54, 30], [46, 30], [50, 90]))).toBeUndefined(); // chin far below
+    expect(chinHeight(at([70, 30], [30, 30], [68, 62]))).toBe(0.8); // a placed chin off the midline still counts
+  });
+
+  it("writes large art in rig units while the textures keep their size", async () => {
+    const big = 400;
+    const square = (id: string, x0: number, y0: number, x1: number, y1: number): Part => {
+      const m = new Uint8Array(big * big);
+      const rgba = new Uint8ClampedArray(big * big * 4);
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          m[y * big + x] = 255;
+          rgba.set([200, 180, 170, 255], (y * big + x) * 4);
+        }
+      return { id, name: id, group: "", color: "#000000", visible: true, status: "draft", mask: m, texture: pngDataUrl(rgba, big, big), fillKind: "external" };
+    };
+    const p = project([square("face", 50, 50, 350, 350)], {
+      width: big,
+      height: big,
+      source: pngDataUrl(new Uint8ClampedArray(big * big * 4), big, big),
+      landmarks: at([315, 150], [85, 150], [200, 380]).landmarks,
+    });
+    const pack = await buildEnginePack(p, { packId: "f2r-big" });
+    const rig = jsonOf(pack, "rig.json");
+    expect([rig.canvasWidth, rig.canvasHeight]).toEqual([200, 200]);
+    expect(rig.eyeLCenter[0] - rig.eyeRCenter[0]).toBe(RIG_EYE_DISTANCE);
+    expect(rig.faceTurn).toEqual({ chinHeight: 1 });
+    expect(rig.parts[0].bounds).toEqual({ x: 24, y: 24, w: 152, h: 152 });
+    expect(decodePngRgba(bytesOf(pack, "parts/face_base.png")).width).toBe(304);
+  });
+
+  it("leaves faceTurn out and says so when the chin is above the eyes", async () => {
+    const p = project(full());
+    p.landmarks = { ...p.landmarks, chin: { x: 50, y: 5 } };
+    p.landmarkProvenance = { eyeL: "manual", eyeR: "manual", mouth: "manual", chin: "manual", crown: "manual" };
+    const pack = await buildEnginePack(p);
+    expect(jsonOf(pack, "rig.json").faceTurn).toBeUndefined();
+    expect(codes(pack)).toContain("no_face_turn");
+  });
+});
+
+describe("engine part ids as PSD layer names", () => {
+  it("round-trips the recipe's names to the same engine ids", () => {
+    const place = { side: "L", onHead: true } as const;
+    for (const [part, engine] of [
+      ["hair_back", "back_hair"], ["hair_back_low", "back_hair_low"], ["neck", "body_inner"], ["clothes", "jacket_torso"],
+      ["arm_L", "arm_L"], ["arm_R", "arm_R"], ["clothes_collar_front", "collar_front"], ["ear_L", "ear_L"],
+      ["face", "face_base"], ["nose", "nose"], ["hat_back", "headdress_back"], ["acc_glasses", "glasses"],
+      ["eyeL_crease", "eye_L_crease"], ["eyeL_highlight_main", "eye_L_highlight_main"], ["mouth_lip_open", "mouth_lip_open"],
+      ["mouth_pout", "mouth_pout"], ["mouth_all", "mouth_closed"],
+    ])
+      expect(engineTarget(part, place).id, part).toBe(engine);
+    expect(inferPartRole("arm_L")).toBe("hands");
+  });
+});
+
 describe("rig and textures", () => {
   it("derives pivots from landmarks and scales them", () => {
     const p = project([]);
     const pivots = derivePivots(p, 0.5);
-    expect(pivots.headPivot).toEqual([25, 24]);
-    expect(pivots.neckPivot[1]).toBeGreaterThan(pivots.headPivot[1]);
+    // Eyes at y 31, chin at 48: the pivots sit a quarter of that height either side of the chin.
+    expect(pivots.headPivot).toEqual([25, 21.88]);
+    expect(pivots.neckPivot).toEqual([25, 26.13]);
     expect(pivots.eyeLCenter[0]).toBeGreaterThan(pivots.eyeRCenter[0]);
   });
 
@@ -192,10 +284,11 @@ describe("rig and textures", () => {
       chin: { x: 75, y: 55 },
     };
     p.landmarkProvenance = { eyeL: "model", eyeR: "model", mouth: "model", chin: "model", crown: "estimated" };
-    expect(derivePivots(p, 1)).toMatchObject({ mouthCenter: [50, 44], headPivot: [50, 55] });
+    expect(derivePivots(p, 1)).toMatchObject({ mouthCenter: [50, 44], headPivot: [50, 48.75] });
 
     p.landmarkProvenance = { ...p.landmarkProvenance, mouth: "manual", chin: "manual" };
-    expect(derivePivots(p, 1)).toMatchObject({ mouthCenter: [62, 44], headPivot: [75, 55] });
+    // A chin the user placed keeps its height; the pivot stays on the face's midline.
+    expect(derivePivots(p, 1)).toMatchObject({ mouthCenter: [62, 44], headPivot: [50, 48.75] });
   });
 
   it("builds schema 2 parts in the given order", () => {
@@ -214,7 +307,7 @@ describe("rig and textures", () => {
     });
     expect(rig).toMatchObject({ schema: 2, bust: false, canvasWidth: W });
     expect(rig.parts.map((p) => p.zIndex)).toEqual([0, 1]);
-    expect(rig.parts[0]).toMatchObject({ src: "./characters/f2r-a/parts/back_hair.png", pivot: [110, 10], meshCols: 4, meshRows: 2 });
+    expect(rig.parts[0]).toMatchObject({ src: "./characters/f2r-a/parts/back_hair.png", pivot: [50, 31], meshCols: 16, meshRows: 14 });
     expect(rig.parts[1].clipBy).toBe("eye_L_sclera");
     expect(partPivot("mouth_closed", bounds, pivots)).toEqual(pivots.mouthCenter);
   });
@@ -339,7 +432,8 @@ describe("buildEnginePack", () => {
     expect(pixel(pack, "mouth_cavity", 46, 46)).toEqual([2, 2, 2, 255]);
     expect(pixel(pack, "mouth_lip_open", 46, 46)).toEqual([3, 3, 3, 255]);
     expect(codes(pack)).toEqual([]);
-    expect(jsonOf(pack, "pack.json").render.lashBend).toBeUndefined();
+    // Set with drawn closed eyes as well.
+    expect(jsonOf(pack, "pack.json").render).toMatchObject({ lashBend: true, mouthLine: true });
   });
 
   it("keeps a closed mouth static when there is nothing to open", async () => {
@@ -398,8 +492,9 @@ describe("buildEnginePack", () => {
     const pack = await buildEnginePack(project(full()), { maxCanvas: 50, packId: "f2r-small" });
     const rig = jsonOf(pack, "rig.json");
     expect([rig.canvasWidth, rig.canvasHeight]).toEqual([50, 50]);
-    expect(rig.headPivot).toEqual([25, 24]);
-    expect(rig.parts.find((p: { id: string }) => p.id === "face_base").bounds).toEqual({ x: 15, y: 10, w: 20, h: 20 });
+    expect(rig.headPivot).toEqual([25, 21.88]);
+    // Two pixels of margin around the drawn box.
+    expect(rig.parts.find((p: { id: string }) => p.id === "face_base").bounds).toEqual({ x: 13, y: 8, w: 24, h: 24 });
   });
 
   it("recovers a browser-fallback part's colours from the source image", async () => {

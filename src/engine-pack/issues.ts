@@ -75,6 +75,13 @@ export function mouthInFaceIssue(): EnginePackIssue {
   );
 }
 
+export function faceTurnIssue(): EnginePackIssue {
+  return warning(
+    "no_face_turn",
+    "눈과 턱의 위치가 얼굴 모양이 아니어서 고개 입체 회전을 껐습니다. 얼굴 기준점을 다시 지정하세요.",
+  );
+}
+
 export function staticMouthIssue(): EnginePackIssue {
   return warning("static_mouth", "벌린 입 그림이 없어 다문 입을 고정으로 넣었습니다.");
 }

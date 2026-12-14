@@ -458,6 +458,15 @@ export interface ArtPsdPartMeta {
   visiblePx: number;
 }
 
+export interface StateLayer {
+  /** flat2rig id, e.g. `eyeL_closed`, `mouth_inner`, `mouth_lip_open`. */
+  id: string;
+  /** The part it is drawn directly above, or null for the bottom of the stack. */
+  after: string | null;
+  /** Full-canvas PNG data URL. */
+  texture: string;
+}
+
 export interface Project {
   schemaVersion: 3 | 4;
   name: string;
@@ -495,6 +504,9 @@ export interface Project {
   createdAt: string;
   /** B1: set when the project was built from a layered PSD. */
   layerSource?: LayerSourceRecord;
+  /** E1b: hidden PSD layers the live engine shows only in some state (closed eyes, open mouth).
+   * The app's own rig does not draw them. */
+  stateLayers?: StateLayer[];
   /** B6: per-part fingerprints for external art.psd roundtrip change detection. */
   artPsdMeta?: ArtPsdPartMeta[];
   /** v0.3: solved skinning read from the project file, valid for these parts until they change. */
@@ -940,7 +952,7 @@ export function inferPartRole(id: string, explicitRole?: PartRole): PartRole {
   if (norm.startsWith("hair")) return "hair_front";
   if (norm === "hat" || norm.startsWith("hat_")) return "hat";
   if (norm.startsWith("acc_") || norm.startsWith("accessory")) return "accessory";
-  if (norm === "clothes_hands" || norm === "hands" || norm.startsWith("hands_")) return "hands";
+  if (norm === "clothes_hands" || norm === "hands" || norm.startsWith("hands_") || /^arm_[LR]$/.test(norm)) return "hands";
   if (norm === "body") return "body";
   if (norm === "clothes" || norm.startsWith("clothes_")) return "clothes";
   if (norm === "neck") return "neck";
