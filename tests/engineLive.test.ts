@@ -143,6 +143,46 @@ describe("controls", () => {
   });
 });
 
+describe("our smiling faces", () => {
+  const shut = { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 3, ParamEyeRSmile: 3 };
+  const open = { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamEyeLSmile: 0, ParamEyeRSmile: 0 };
+  const smile = { id: "smile", blush: false } as const;
+  const sent = () => (host.engineAgentState.mock.calls as unknown as [{ params: unknown }][]).map((c) => c[0].params);
+
+  it("lie over every movement mode, and take the eyes from the eye slider", () => {
+    expect(controlParams("auto", {}, null, smile)).toEqual(shut);
+    expect(controlParams("mouse", {}, { x: 1, y: 0 }, smile)).toMatchObject({ ...shut, ParamAngleX: 30 });
+    expect(controlParams("manual", { eyes: 0.5, headX: 10 }, null, smile)).toEqual({ ...shut, ParamAngleX: 10 });
+    const laugh = controlParams("manual", { mouth: 0.2, headZ: 5 }, null, { id: "laugh", blush: false });
+    expect(laugh).toEqual({ ...shut, ParamMouthOpenY: 1, ParamAngleZ: -15 });
+    expect(controlParams("auto", {}, null, { id: "laugh", blush: true })).toMatchObject({ ParamCheek: 1 });
+  });
+
+  it("open the eyes once when switched off, then hand the parameters back", async () => {
+    vi.useFakeTimers();
+    try {
+      await store.toggleSmile("smile");
+      await vi.advanceTimersByTimeAsync(100);
+      await store.toggleSmile("smile");
+      await vi.advanceTimersByTimeAsync(store.BACK_MS + 100);
+      expect(sent()).toEqual([shut, open, null]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("give way to an engine expression and replace it", async () => {
+    await store.setExpression("happy");
+    await store.toggleSmile("laugh");
+    expect(store.getEngineState()).toMatchObject({ smile: "laugh", expression: "default" });
+    expect(host.engineAgentState).toHaveBeenLastCalledWith({ expression: "default", params: expect.objectContaining(shut) });
+    await store.setExpression("happy");
+    expect(store.getEngineState()).toMatchObject({ smile: null, expression: "happy" });
+    expect(host.engineAgentState).toHaveBeenLastCalledWith({ expression: "happy", params: open });
+    store.closeStage();
+  });
+});
+
 describe("live pipeline", () => {
   const built = { packId: "f2r-p", files: [{ path: "a", bytes: new Uint8Array() }], issues: [] };
 

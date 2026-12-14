@@ -109,6 +109,32 @@ export type SliderValues = Partial<Record<SliderId, number>>;
 /** Pointer position over the stage, each axis -1..1, +y down. */
 export type Pointer = { x: number; y: number } | null;
 
+/** Our own two faces: the engine's expressions never show the smiling eyes of these characters. */
+export type Smile = "smile" | "laugh";
+export const SMILES: readonly { id: Smile; label: string }[] = [
+  { id: "smile", label: "눈웃음" },
+  { id: "laugh", label: "크게 웃기" },
+];
+
+/** A face held over the movement mode; "back" opens the eyes again before the engine takes over. */
+export interface Face {
+  id: Smile | "back";
+  blush: boolean;
+}
+
+/**
+ * The eyes change in one request. The engine eases towards the value it is sent and only then limits
+ * it to 1, so 3 passes the half-way blend of both eye drawings within a frame.
+ */
+const SHUT_SMILING = { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 3, ParamEyeRSmile: 3 };
+const OPEN_AGAIN = { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamEyeLSmile: 0, ParamEyeRSmile: 0 };
+
+function faceParams({ id, blush }: Face): Record<string, number> {
+  if (id === "back") return OPEN_AGAIN;
+  if (id === "smile") return SHUT_SMILING;
+  return { ...SHUT_SMILING, ParamMouthOpenY: 1, ParamAngleZ: -15, ...(blush ? { ParamCheek: 1 } : {}) };
+}
+
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
 /**
@@ -119,6 +145,7 @@ export function controlParams(
   mode: MotionMode,
   sliders: SliderValues,
   pointer: Pointer,
+  face: Face | null = null,
 ): Record<string, number> | null {
   const params: Record<string, number> = {};
   if (mode === "mouse" && pointer) {
@@ -139,6 +166,7 @@ export function controlParams(
       if (value !== undefined) for (const id of slider.params) params[id] = value;
     }
   }
+  if (face) Object.assign(params, faceParams(face));
   return Object.keys(params).length ? params : null;
 }
 
@@ -195,7 +223,7 @@ export const talkSeconds = () => talkClip().keyframes.at(-1)!.t;
 
 const EXPRESSION_LABELS: Record<string, string> = {
   default: "기본",
-  happy: "웃음",
+  happy: "입 벌려 웃기",
   focused: "집중",
   amused: "즐거움",
   sleepy: "졸림",

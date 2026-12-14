@@ -29,6 +29,10 @@ pub struct PackSummary {
     pub has_manifest: bool,
     pub has_rig: bool,
     pub part_count: usize,
+    /// The rig draws a shut eye, which is what a smiling eye shows.
+    pub smile: bool,
+    /// The rig has cheek colour of its own.
+    pub blush: bool,
 }
 
 /// `^f2r-[a-z0-9-]{1,40}$`, so upstream characters are never touched.
@@ -239,6 +243,20 @@ pub(super) fn read_pack_folder(folder: &Path) -> Result<Vec<(String, Vec<PackFil
         .collect()
 }
 
+/// The part ids of a rig, none when it cannot be read.
+fn rig_part_ids(rig: &Path) -> Vec<String> {
+    let value: Option<serde_json::Value> = std::fs::read(rig)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    value
+        .as_ref()
+        .and_then(|v| v["parts"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
 pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
     let ids: BTreeSet<String> = ROOTS
         .iter()
@@ -253,7 +271,14 @@ pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
         .map(|id| {
             let public = dir.join(ROOTS[1]).join(&id);
             let manifest = dir.join(ROOTS[0]).join(&id).join("pack.json");
+            let parts = rig_part_ids(&public.join("rig.json"));
             PackSummary {
+                smile: parts
+                    .iter()
+                    .any(|p| p.ends_with("_closed") && p.starts_with("eye_")),
+                blush: parts
+                    .iter()
+                    .any(|p| p.contains("blush") || p.contains("cheek")),
                 name: display_name(&manifest),
                 has_manifest: manifest.is_file(),
                 has_rig: public.join("rig.json").is_file(),

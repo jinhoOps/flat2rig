@@ -39,6 +39,10 @@ export interface EnginePackSummary {
   hasManifest: boolean;
   hasRig: boolean;
   partCount: number;
+  /** It draws a smiling eye. */
+  smile: boolean;
+  /** It has cheek colour of its own. */
+  blush: boolean;
 }
 
 /** JSON the engine's agent API answers with. */

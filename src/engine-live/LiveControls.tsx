@@ -8,7 +8,7 @@ import {
   setPetPassthrough,
   type PetWindowState,
 } from "../native";
-import { expressionLabel, SLIDERS, stageUrl, type MotionMode } from "./logic";
+import { expressionLabel, SLIDERS, SMILES, stageUrl, type MotionMode } from "./logic";
 import {
   setExpression,
   setMode,
@@ -16,6 +16,7 @@ import {
   showCharacter,
   stopEngine,
   talk,
+  toggleSmile,
   useEngine,
 } from "./store";
 import { pickPackFolder } from "./pickers";
@@ -64,7 +65,8 @@ export default function LiveControls({
   /** The open project's motion settings, shown with the movement controls. */
   motion?: ReactNode;
 }) {
-  const { packs, character, live, mode, sliders, expressions, expression, talking } = useEngine();
+  const { packs, character, live, mode, sliders, expressions, expression, smile, talking } = useEngine();
+  const canSmile = !!packs.find((p) => p.id === character)?.smile;
   const [copied, setCopied] = useState(false);
   return (
     <>
@@ -124,6 +126,7 @@ export default function LiveControls({
                 max={s.max}
                 step={s.max > 1 ? 1 : 0.05}
                 value={sliders[s.id] ?? s.rest}
+                disabled={s.id === "eyes" && !!smile}
                 onChange={(e) => setSlider(s.id, +e.target.value)}
               />
             </div>
@@ -140,7 +143,7 @@ export default function LiveControls({
         {motion}
       </section>
 
-      {expressions.length > 0 && (
+      {(expressions.length > 0 || canSmile) && (
         <section>
           <div className="section-title">
             <h2>표정</h2>
@@ -150,12 +153,25 @@ export default function LiveControls({
               <button
                 key={id}
                 type="button"
-                className={`compact-pill${expression === id ? " active" : ""}`}
+                className={`compact-pill${!smile && expression === id ? " active" : ""}`}
                 onClick={() => void setExpression(id)}
               >
                 {expressionLabel(id)}
               </button>
             ))}
+            {canSmile &&
+              SMILES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`compact-pill${smile === s.id ? " active" : ""}`}
+                  data-smile={s.id}
+                  aria-pressed={smile === s.id}
+                  onClick={() => void toggleSmile(s.id)}
+                >
+                  {s.label}
+                </button>
+              ))}
           </div>
         </section>
       )}

@@ -26,6 +26,7 @@ import {
   type Pointer,
   type SliderId,
   type SliderValues,
+  type Smile,
 } from "./logic";
 
 export const DIR_KEY = "flat2rig.engineDir";
@@ -80,6 +81,8 @@ export interface EngineState {
   live: LiveState;
   expressions: string[];
   expression: string;
+  /** Our own smiling face, held over the movement mode. */
+  smile: Smile | null;
   mode: MotionMode;
   sliders: SliderValues;
   /** The test mouth movement is playing. */
@@ -107,6 +110,7 @@ const initial = (): EngineState => ({
   live: LIVE_OFF,
   expressions: [],
   expression: "default",
+  smile: null,
   mode: "auto",
   sliders: {},
   talking: false,
@@ -130,6 +134,7 @@ export const useEngine = () => useSyncExternalStore(subscribe, getEngineState, g
 export function resetEngineStore() {
   run++;
   clearTimeout(talkTimer);
+  dropFace();
   state = initial();
 }
 
@@ -280,7 +285,8 @@ let connecting = 0;
 export function closeStage() {
   run++;
   endTalk();
-  set({ live: { ...LIVE_OFF, stageKey: state.live.stageKey }, sliders: {}, mode: "auto" });
+  dropFace();
+  set({ smile: null, live: { ...LIVE_OFF, stageKey: state.live.stageKey }, sliders: {}, mode: "auto" });
 }
 
 async function connectedClients(): Promise<string[]> {
@@ -320,11 +326,12 @@ export async function connectStage(options: { timeoutMs?: number; pollMs?: numbe
       if (statusClientIds(reply).some((id) => !oldClients.includes(id))) {
         if (state.character) await host.engineAgentState({ characterId: state.character });
         await host.engineAgentState({ expression: "default", params: null });
+        dropFace();
         // The character's expression list arrives a moment after the switch.
         await new Promise((resolve) => setTimeout(resolve, pollMs));
         const after = await host.engineAgentStatus();
         if (mine !== run || attempt !== connecting) return;
-        set({ expressions: statusExpressions(after), expression: "default", sliders: {}, mode: "auto" });
+        set({ expressions: statusExpressions(after), expression: "default", smile: null, sliders: {}, mode: "auto" });
         setLive({ phase: "live", error: null });
         return;
       }
@@ -426,7 +433,8 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
     try {
       await host.engineAgentState({ characterId: id });
       await host.engineAgentState({ expression: "default", params: null });
-      set({ expression: "default", sliders: {} });
+      dropFace();
+      set({ expression: "default", smile: null, sliders: {} });
       setLive({ builtFrom: null, issues: [] });
       return "live";
     } catch (error) {
@@ -463,26 +471,82 @@ function hold(params: Record<string, number> | null) {
   sendParams(params);
 }
 
+/** How long the eyes are held open after a smile, before the engine blinks them again. */
+export const BACK_MS = 500;
+let backTimer: ReturnType<typeof setTimeout> | undefined;
+let opening = false;
+let pointerAt: Pointer = null;
+
+/** Forgets a held face without a request; what follows sends its own parameters. */
+function dropFace() {
+  clearTimeout(backTimer);
+  opening = false;
+  pointerAt = null;
+  lastSent = "null";
+}
+
+/** Everything held at this moment: the movement mode's values with our face over them. */
+function current() {
+  const id = state.smile ?? (opening ? "back" : null);
+  const blush = !!state.packs.find((p) => p.id === state.character)?.blush;
+  return controlParams(state.mode, state.sliders, pointerAt, id && { id, blush });
+}
+
 export function setMode(mode: MotionMode) {
+  pointerAt = null;
   set({ mode, sliders: {} });
   lastSent = "";
-  hold(controlParams(mode, {}, null));
+  hold(current());
 }
 
 export function setSlider(id: SliderId, value: number) {
-  const sliders = { ...state.sliders, [id]: value };
-  set({ sliders, mode: "manual" });
-  hold(controlParams("manual", sliders, null));
+  set({ sliders: { ...state.sliders, [id]: value }, mode: "manual" });
+  hold(current());
 }
 
 export function pointerMoved(pointer: Pointer) {
-  if (state.mode === "mouse" && state.live.phase === "live") hold(controlParams("mouse", {}, pointer));
+  if (state.mode !== "mouse" || state.live.phase !== "live") return;
+  pointerAt = pointer;
+  hold(current());
+}
+
+function smileOff() {
+  if (!state.smile) return;
+  set({ smile: null });
+  opening = true;
+  hold(current());
+  clearTimeout(backTimer);
+  backTimer = setTimeout(() => {
+    opening = false;
+    hold(current());
+  }, BACK_MS);
+}
+
+/** Puts one of our smiles on, or takes it off when it is already on. */
+export async function toggleSmile(smile: Smile) {
+  if (state.smile === smile) return smileOff();
+  clearTimeout(backTimer);
+  opening = false;
+  const engines = state.expression !== "default";
+  set({ smile, expression: "default" });
+  const params = current();
+  if (!engines) return hold(params);
+  // In one request, so that the engine's expression does not show under ours.
+  lastSent = JSON.stringify(params);
+  try {
+    await host.engineAgentState({ expression: "default", params });
+  } catch (error) {
+    fail(error);
+  }
 }
 
 export async function setExpression(expression: string) {
+  smileOff();
   set({ expression });
+  const params = current();
+  lastSent = JSON.stringify(params);
   try {
-    await host.engineAgentState({ expression });
+    await host.engineAgentState({ expression, params });
   } catch (error) {
     fail(error);
   }
