@@ -49,6 +49,7 @@ EYE_INFO = {
     "sclera": (8, 4, "흰자"),
     "iris": (6, 6, "눈동자"),
     "highlight_main": (4, 4, "눈동자 하이라이트"),
+    "starry": (4, 4, "눈 반짝"),
     "crease": (6, 2, "쌍꺼풀"),
     "lashes_lower": (6, 2, "아래 속눈썹"),
     "lashes_upper": (8, 4, "속눈썹"),
@@ -179,7 +180,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
         pivot = shift(pivot) if pivot else [bounds["x"] + bounds["w"] / 2, bounds["y"] + bounds["h"] / 2]
         part = {"id": name, "name": name, "group": group, "zIndex": z, "pivot": pivot, "meshCols": cols, "meshRows": rows,
                 "src": f"./characters/{pid}/parts/{name}.png", "bounds": bounds, "visible": True, "opacity": 1}
-        if name.endswith("_iris") or name.endswith("highlight_main"):
+        if name.endswith("_iris") or name.endswith("highlight_main") or name.endswith("_starry"):
             part["clipBy"] = f"eye_{name.split('_')[1]}_sclera"
         if name in ("mouth_tongue", "mouth_teeth"):
             part["clipBy"] = "mouth_cavity"
@@ -208,7 +209,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
     r = int(max(xs.max() - xs.min(), ys.max() - ys.min()) * 0.65)
     flat = lib.composite([parts[n] for n in draw_order(cfg) if n in parts and not n.startswith("mouth_c") and n not in
-                          ("mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout") and not n.endswith("_closed")] + [parts["mouth_closed"]], canvas[::-1])
+                          ("mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout") and not n.endswith(("_closed", "_starry"))] + [parts["mouth_closed"]], canvas[::-1])
     a = flat[max(cy - r, 0) : cy + r, max(cx - r, 0) : cx + r]
     lib.Image.fromarray((a * 255).astype(np.uint8), "RGBA").resize((256, 256), lib.Image.LANCZOS).save(pub / "avatar.png")
 
@@ -274,7 +275,7 @@ def main():
     for part in rig["parts"]:
         name = part["id"]
         lib.save(layers_dir / f"{name}.png", full[name])
-        hidden = name.endswith("_closed") and not name.startswith("mouth") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout")
+        hidden = name.endswith("_closed") and not name.startswith("mouth") or name.endswith("_starry") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout")
         listing.append({"name": PART_INFO[name][3], "png": f"layers/{name}.png", "hidden": hidden})
     (out / "work" / cfg["id"] / "psd.json").write_text(
         json.dumps({"width": canvas[0], "height": canvas[1], "layers": listing}, ensure_ascii=False), encoding="utf-8")

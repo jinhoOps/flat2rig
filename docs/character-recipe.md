@@ -1,6 +1,6 @@
 # 캐릭터 제작 레시피 (2026-12-14)
 
-LangCore 외부 엔진용 캐릭터 팩을 만드는 방법이다. 최종 팩은 수땡 `f2r-sutteang-v2`, 리땡 `f2r-rritteang-v4`. 엔진은 소스를 읽지 않고 파일 형식, HTTP, 화면으로만 확인했다. 그림·레이어·팩·스크린샷은 저장소에 넣지 않는다(`artifacts/`).
+LangCore 외부 엔진용 캐릭터 팩을 만드는 방법이다. 최종 팩은 수땡 `f2r-sutteang-v3`, 리땡 `f2r-rritteang-v4`. 엔진은 소스를 읽지 않고 파일 형식, HTTP, 화면으로만 확인했다. 그림·레이어·팩·스크린샷은 저장소에 넣지 않는다(`artifacts/`).
 
 ## 1. 방법: 레이어를 통째로 그리고, 정합하고, 조립하고, 점검한다
 
@@ -64,21 +64,24 @@ python tools/characters/build.py --config tools/characters/config/rritteang-full
 python tools/characters/partsheet.py <팩 public 폴더> parts.jpg [id,id,...]
 node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> [--poses poses.json]
 python tools/characters/contact.py --out sheet.png <png...>   # --crop x0,y0,x1,y1로 확대
-node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> --record 1 --motion 16
+node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> --record 1 --motion 26
 ```
 
 - 파츠 시트: 떨어진 조각, 곧게 잘린 선, 구멍, 정수리 두 개.
 - 자세: rest, x ±20·±30, y ±30, z, 웃음, 눈 0.25·0.5, 입 모양, **팔 -1·0·+0.5·+1**.
 - 머리와 어깨는 **중간 톤 배경에서 2배**로 본다. 흰 테두리와 얼룩은 흰 배경이나 축소 화면에서 안 보인다.
+- 녹화 앞부분에는 엔진의 기본 캐릭터가 남는다. 16초 영상은 길게 녹화한 뒤 끝 16초를 잘라 쓰고, 첫 프레임을 확인한다.
 - 엔진이 스스로 눈을 깜빡인다. `shots.mjs`는 세 번 찍어 고르지만, 그래도 눈이 감기면 그 자세만 다시 찍는다.
 
 ## 2. 정렬된 파츠 세트를 받은 경우 (`builder: "sutteang2"`, `char_sutteang2.py`)
 
-수땡은 정면 마스터(864×1152), 정렬 레이어, 크롭 상자가 있는 큰 원본을 받아 마스터를 3배로 키운 캔버스에 올렸다(`config/sutteang2.json`). 받은 레이어가 통째로 그려져 있으면 그리기와 정합 단계가 필요 없다.
+수땡은 정면 마스터(864×1152), 정렬 레이어, 크롭 상자가 있는 큰 원본을 받아 마스터를 3배로 키운 캔버스에 올렸다(`config/sutteang3.json`). 받은 레이어가 통째로 그려져 있으면 그리기와 정합 단계가 필요 없다.
 
 - 얼굴·눈·입·머리카락은 `raw/`의 큰 원본을 크롭 상자에 맞춰 놓고, 몸·팔·뒷머리는 정렬 레이어를 키운다. 거의 투명한 점(알파 8 이하)은 버린다.
 - 속눈썹과 감은 눈은 앞머리 위에 그린다.
-- 왼쪽 옆머리는 고개 X +30에서 얼굴 뒤로 보낸다(`behindAtTurn` → `zShiftByAngleX`).
+- 고개를 돌릴 때 옆머리를 얼굴 뒤로 보내는 `zShiftByAngleX`는 쓰지 않는다. 임계각에서 한 번에 바뀌어 머리가 튀고, 빼는 편이 X +30에서도 맨 가장자리가 없었다.
+- 나중에 다시 받은 그림은 설정의 `raws`로 바꿔 끼운다(알파 8 이하는 버림). 귀는 `ears`, 반짝이 눈은 `raws.starry`(`eye_S_starry`, 흰자로 클립)다.
+- 반짝이 눈은 정지 상태에서는 숨고 표정 `surprised`에서 나온다. 엔진은 모르는 표정 이름도 오류 없이 받으므로 화면으로 확인한다.
 - 접힌 카라는 몸에서 따로 떼어 소매 위에 덮고, 소매는 카라 위쪽을 잘라 맨 어깨를 남긴다.
 - U·O 입에는 `mouth_pout`, 이는 `mouth_teeth`(`mouth_cavity`로 클립)가 필요하다.
 

@@ -82,15 +82,18 @@ def build(cfg, original, fg, fused, crops, shape):
         out[..., 3] *= sides[side]
         return out
 
-    eyes = {k: raw(n, "eye") for k, n in (("sclera", "p4_sclera_clamped_reg"), ("iris", "p4_iris_reg"),
-                                          ("highlight_main", "p4_highlights_reg"), ("lashes_lower", "p4_lashes_lower_reg"),
-                                          ("lashes_upper", "p4_lashes_upper_reg"), ("crease", "p4_crease_reg"),
-                                          ("closed", "extra_eyes_closed_reg"))}
+    # "raws" names later redraws (and extra parts such as the starry sparkle) in place of the first delivery's.
+    names = {"sclera": "p4_sclera_clamped_reg", "iris": "p4_iris_reg", "highlight_main": "p4_highlights_reg",
+             "lashes_lower": "p4_lashes_lower_reg", "lashes_upper": "p4_lashes_upper_reg", "crease": "p4_crease_reg",
+             "closed": "extra_eyes_closed_reg"}
+    redrawn = cfg.get("raws", {})
+    eyes = {k: raw(n, "eye") for k, n in {**names, **redrawn}.items()}
+    eyes = {k: trim(v) if k in redrawn else v for k, v in eyes.items()}
     cfg["eyes"] = {}
     for side in "RL":
         for kind, layer in eyes.items():
             piece = one(layer, side)
-            if kind in ("lashes_upper", "closed"):
+            if kind in ("lashes_upper", "closed") and kind not in redrawn:
                 # One lash mass per eye: the crease has its own layer, and loose grey wisps go.
                 piece = pieces(firm(piece, 1.0, 0.25, 0.75), keep=1)
             parts[f"eye_{side}_{kind}"] = piece
@@ -119,9 +122,10 @@ def build(cfg, original, fg, fused, crops, shape):
     brows = trim(raw("p2_brows", "head", 0.3))
     for side in "RL":
         parts[f"brow_{side}"] = one(brows, side)
-    for name in ("ear_R", "ear_L"):
-        if (src / "parts" / f"{name}.png").exists():
-            parts[name] = part(name)
+    if cfg.get("ears"):  # one picture of both, drawn behind the face
+        ears = trim(raw(cfg["ears"], "head"))
+        for side in "RL":
+            parts[f"ear_{side}"] = one(ears, side)
     ys, xs = np.nonzero(parts["mouth_cavity"][..., 3] > 0.5)
     cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
 
