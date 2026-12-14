@@ -83,7 +83,7 @@ def open_mouth(rgb, colour, alpha, line, outline=None, tongue_luma=0.55, teeth_o
 
 
 def open_eye(cut, sheet):
-    """An open eye as the sheet shows it, parted into whites, iris, glints, crease and lashes."""
+    """An open eye as the sheet shows it, parted into whites, iris, glints and lashes."""
     x0, y0, x1, y1 = cut["box"]
     rgb = sheet[y0:y1, x0:x1]
     shape = rgb.shape[:2]
@@ -123,14 +123,18 @@ def open_eye(cut, sheet):
     shine_colour = np.where(glint[..., None], rgb, np.clip(iris + (rgb - iris) / np.maximum(shine, 1e-3)[..., None], 0, 1))
     # The lid fold goes with the lash: cut apart, the pieces a lash tip crosses stay behind as dashes when the eye shuts.
     # A lash bent down takes its own fold with it, whole.
-    lashes = np.maximum(lashes, outside * upper)
+    # The soft edge runs round the whole opening. The lower lashes keep only its lower part: a ring left over the top
+    # of the eye would stay standing there as the lid comes down.
+    low = np.clip((yy - cy + 0.2 * ry) / 4, 0, 1)
+    lower = outside * (1 - upper) * low
+    lashes = np.maximum(lashes, outside * np.maximum(upper, 1 - low))
     layers = {
         "sclera": lib.layer(whites, sclera),
         "iris": lib.layer(iris, disc),
         "highlight_main": lib.layer(shine_colour, shine),
         "crease": lib.layer(colour, np.zeros(shape, np.float32)),
         "lashes_upper": lib.layer(over, lashes),
-        "lashes_lower": lib.layer(colour, outside * (1 - upper)),
+        "lashes_lower": lib.layer(colour, lower),
     }
     return {f"eye_{cut['eye']}_{kind}": layer.astype(np.float32) for kind, layer in layers.items()}
 
