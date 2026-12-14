@@ -206,6 +206,13 @@ button.engine-cta {
   z-index: 2;
   background: rgba(255, 255, 255, 0.92);
 }
+/* The stage is light in either theme. */
+.engine-framing button:not(.active) {
+  color: #303544;
+}
+.engine-head-turn {
+  margin-top: 8px;
+}
 .engine-pet-menu hr {
   width: 100%;
   margin: 3px 0;

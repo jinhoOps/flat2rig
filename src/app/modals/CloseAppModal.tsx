@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Save } from "lucide-react";
 import { saveFile } from "../../native";
 import { safeName, saveProject } from "../../io";
@@ -7,6 +8,14 @@ import type { Workspace } from "../useWorkspace";
 /** Save before the window closes; the same choices as before another file replaces the work. */
 export default function CloseAppModal({ ws }: { ws: Workspace }) {
   const { project, projectRef, setModal, task, skinningRef, setDirty, isBusy } = ws;
+  // Dismissing the question while the save runs means: do not close after all.
+  const asking = useRef(true);
+  useEffect(() => {
+    asking.current = true;
+    return () => {
+      asking.current = false;
+    };
+  }, []);
   const save = async () => {
     const cur = projectRef.current;
     if (!cur) return true;
@@ -18,7 +27,7 @@ export default function CloseAppModal({ ws }: { ws: Workspace }) {
       );
       if (saved) setDirty(false);
     });
-    return saved;
+    return saved && asking.current;
   };
   return (
     <>
@@ -32,7 +41,9 @@ export default function CloseAppModal({ ws }: { ws: Workspace }) {
           <Save size={14} />
           저장
         </button>
-        <button onClick={() => void closeNow()}>저장하지 않고 닫기</button>
+        <button disabled={isBusy} onClick={() => void closeNow()}>
+          저장하지 않고 닫기
+        </button>
       </div>
       <button className="text-button full" onClick={() => setModal(null)}>
         취소

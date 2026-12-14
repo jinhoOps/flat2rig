@@ -36,8 +36,10 @@ describe("framing", () => {
     expect(full.fullBody).toBe(true);
     expect(full.cut).toBe(false);
     expect(full.full).toEqual({ x0: 200, y0: 100, x1: 800, y1: 1900 });
-    // Down to 2.8 eye distances below the chin, as wide as what reaches into it.
-    expect(full.upper).toEqual({ x0: 250, y0: 100, x1: 750, y1: 680 });
+    // Down to five eye distances below the chin, as wide as what reaches into it.
+    expect(full.upper).toEqual({ x0: 250, y0: 100, x1: 750, y1: 900 });
+    // Short art: only a little more than half of what is below the chin.
+    expect(rig(800).upper.y1).toBe(400 + (1200 - 400) * 0.55);
     expect(full.face).toEqual({ x0: 340, y0: 100, x1: 660, y1: 445 });
   });
 

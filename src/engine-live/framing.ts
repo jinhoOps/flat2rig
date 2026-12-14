@@ -76,7 +76,8 @@ export function frameData(rig: Rig): FrameData | null {
   // The pivots sit at equal distances above and below the chin.
   const chin = (rig.headPivot[1] + rig.neckPivot[1]) / 2;
 
-  const upperBottom = Math.min(full.y1, chin + eyes * 2.8);
+  // About the waist: five eye distances under the chin, less for short, large-headed art.
+  const upperBottom = chin + Math.min(eyes * 5, (full.y1 - chin) * 0.55);
   const above = boxes.filter((b) => b.y0 < upperBottom);
   const upper = { ...union(above.length ? above : boxes), y0: full.y0, y1: upperBottom };
 
