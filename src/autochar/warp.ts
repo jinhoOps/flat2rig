@@ -98,7 +98,7 @@ function smooth(cols: number, rows: number, found: ({ x: number; y: number; scor
 }
 
 function measure(drawing: Raster, target: Raster, trust: Mask, g: number): Grid {
-  const factor = Math.max(1, g / 90);
+  const factor = Math.max(1, g / 65);
   const t = edges(reduce(target, factor, "lines")),
     s = edges(reduce(drawing, factor, "lines"));
   const small = new Uint8Array(t.width * t.height);

@@ -43,7 +43,7 @@ function translated(m: Mask, dx: number): Mask {
 function travel(id: string): number {
   if (/^hair$|^brow|^eye|^mouth|^hat|^acc_/.test(id)) return 0.16;
   if (/^hair_side/.test(id)) return 0.13;
-  if (/^face/.test(id)) return 0.12;
+  if (/^face|^blush$|^nose$/.test(id)) return 0.12;
   if (/^hair_back$/.test(id)) return -0.04;
   return 0;
 }

@@ -220,18 +220,28 @@ function bodyParts(input: AssembleInput, notes: string[]): Layer[] {
   const neck = neckMask(trunk, face, skin);
   // Under the jaw the neck continues up behind the face, so a turned head never shows a gap there.
   const neckImage = cut(trunk, neck);
-  const stub = subtract(
+  const stub = and(
     and(alphaMask(drawings.bare, 8), ellipseMask(figure.width, figure.height, { x: face.chin.x, y: face.chin.y }, face.g * 0.42, face.g * 0.5)),
-    neck,
+    maskFrom(figure.width, figure.height, (_, __, y) => y < face.chin.y - face.g * 0.1),
   );
-  const under = cut(drawings.bare, stub);
+  const under = cut(drawings.bare, subtract(stub, neck));
+  // The drawing's own jaw line and shadow close what the skin colour left out under the chin.
+  const beside = and(dilate(neck, face.g * 0.06), maskFrom(figure.width, figure.height, (_, __, y) => y < face.chin.y + face.g * 0.3));
+  drawOver(under, cut(trunk, and(beside, alphaMask(trunk, 8))));
   drawOver(under, neckImage);
+  const shade = medianColor(neckImage) ?? skin;
+  const light = (r: number, gr: number, b: number) => 0.299 * r + 0.587 * gr + 0.114 * b;
+  for (let y = Math.round(face.chin.y - face.g * 0.4); y < face.chin.y + face.g * 0.15; y++)
+    for (let x = Math.round(face.chin.x - face.g * 0.5); x < face.chin.x + face.g * 0.5; x++) {
+      const k = (y * figure.width + x) * 4;
+      if (under.data[k + 3] && light(under.data[k], under.data[k + 1], under.data[k + 2]) > light(...shade) + 6) under.data.set(shade, k);
+    }
 
   // The bald head of the drawing is not clothing: everything above the neckline that is not neck goes.
   const headOnly = and(
     alphaMask(trunk, 8),
     or(
-      faceRegion(face, figure.width, figure.height),
+      dilate(faceRegion(face, figure.width, figure.height), face.g * 0.08),
       maskFrom(figure.width, figure.height, (_, __, y) => y < face.chin.y - face.g * 0.35),
     ),
   );
@@ -308,7 +318,7 @@ export function hairMasks(input: Pick<AssembleInput, "figure" | "face" | "split"
   rear: Mask;
 } {
   const { figure, face, split, drawings } = input;
-  const { g, mid } = face;
+  const { g } = face;
   const { width, height } = figure;
   const colors = hairColors(split);
   const layer = (tag: string) => {
@@ -327,7 +337,10 @@ export function hairMasks(input: Pick<AssembleInput, "figure" | "face" | "split"
   const differs = maskFrom(width, height, (i, x, y) => figure.data[i * 4 + 3] > 8 && uncovered(figure, body, x, y, step));
   const coloured = maskFrom(width, height, (i) => figure.data[i * 4 + 3] > 8 && hairLike(figure, i * 4, colors));
   // Eyes and lips differ from a bald head too, and irises can be hair-coloured: trust only the split there.
-  const features = subtract(or(eyes, lips), seen);
+  const brows = SIDES.map((side) =>
+    polygonMask(width, height, eyeOpening(face, side, 1.5).map((p) => ({ x: p.x, y: p.y - g * 0.34 }))),
+  ).reduce(or);
+  const features = subtract(or(or(eyes, lips), brows), seen);
   const cloth = dilate(
     maskFrom(width, height, (i) => bodySolid.data[i] > 0 && colorDistance(body.data, i * 4, skin) >= 30),
     g * 0.04,
@@ -338,19 +351,38 @@ export function hairMasks(input: Pick<AssembleInput, "figure" | "face" | "split"
   const onCloth = and(cloth, and(strand, dilate(seen, g * 0.012)));
   // A lock the split did not see (below its crop) is far wider than any fold or neckline.
   const wide = and(morphOpen(and(cloth, strand), g * 0.035), strand);
-  const core = subtract(or(or(onOpen, onCloth), wide), features);
+  // What the split itself saw in front needs no second opinion, so its locks stay whole on the clothes.
+  const certain = and(erode(seen, g * 0.012), coloured);
+  // Lashes reach above the eye's opening.
+  const lashes = SIDES.map((side) =>
+    polygonMask(width, height, eyeOpening(face, side, 1.6).map((p) => ({ x: p.x, y: p.y - g * 0.08 }))),
+  ).reduce(or);
+  const core = subtract(subtract(or(or(or(onOpen, onCloth), wide), certain), features), subtract(lashes, seen));
   // The strands' own drawn lines are darker than the hair: take what differs right beside it.
   const dark = maskFrom(width, height, (i) => luminance(figure.data, i * 4) < 150);
   const lines = and(and(dilate(core, g * 0.016), differs), or(open, dark));
   const hair = joinedTo(or(core, subtract(lines, features)), all, g);
 
-  // Only what lies on the body or the split saw in front: back hair showing beside the neck stays
-  // behind it, or it would swing with the locks and tear.
-  const nearBody = or(dilate(bodySolid, g * 0.03), dilate(seen, g * 0.06));
-  // A slot of bare skull or cheek is not a lock: whatever the split called front hair stays in front.
-  const faceHair = and(seen, maskFrom(width, height, (_, x) => Math.abs(x - mid.x) < g * 1.6));
-  const front = keepComponents(or(and(hair, nearBody), and(faceHair, hair)), (c) => c.size > g * g * 0.02);
-  return { front, rear: subtract(hair, front) };
+  // Every strand the original shows is the original's, curls on the open background too: the back view
+  // is another drawing with another spread, and it lies whole underneath, so moving a lock only ever
+  // uncovers it.
+  // Pale highlights and soft edges next to a strand are hair too where only background is behind.
+  const air = maskFrom(width, height, (i) => figure.data[i * 4 + 3] > 8 && !bodySolid.data[i]);
+  const edged = or(hair, and(dilate(hair, g * 0.02), air));
+  const forehead = maskFrom(width, height, (i, _, y) => y < face.eyeL.y && !seen.data[i] && colorDistance(figure.data, i * 4, skin) < 22);
+  // The body's own outline differs from the drawing by a hair's width; it is not a strand.
+  const outline = subtract(subtract(dilate(bodySolid, g * 0.035), erode(bodySolid, g * 0.035)), seen);
+  const skinEdge = and(outline, maskFrom(width, height, (i) => !coloured.data[i] || luminance(figure.data, i * 4) < 150));
+  const pieces = components(subtract(subtract(edged, forehead), skinEdge));
+  const onBody = new Map<number, number>();
+  for (let i = 0; i < pieces.labels.length; i++)
+    if (pieces.labels[i] && cloth.data[i]) onBody.set(pieces.labels[i], (onBody.get(pieces.labels[i]) ?? 0) + 1);
+  // A loose bit lying on the clothes is more likely a fold than a strand.
+  const kept = new Set(
+    pieces.list.filter((c) => c.size > g * g * ((onBody.get(c.label) ?? 0) > c.size * 0.6 ? 0.15 : 0.02)).map((c) => c.label),
+  );
+  const front = maskFrom(width, height, (i) => kept.has(pieces.labels[i]));
+  return { front, rear: subtract(edged, front) };
 }
 
 /** Matches the drawing's colours to the original's hair and shades it toward the nape. */
@@ -465,12 +497,17 @@ export function lidStroke(drawing: Raster, input: Pick<AssembleInput, "figure" |
   const line = createRaster(width, height);
   for (let i = 0; i < zone.data.length; i++) {
     if (!zone.data[i] || (hair && hair.data[i * 4 + 3] > 127)) continue;
-    const alpha = Math.min(255, (skinLum - luminance(drawing.data, i * 4) - 35) * 5) * (drawing.data[i * 4 + 3] / 255);
+    const alpha = Math.min(255, (skinLum - luminance(drawing.data, i * 4) - 55) * 6) * (drawing.data[i * 4 + 3] / 255);
     if (alpha <= 0) continue;
     line.data.set(drawing.data.subarray(i * 4, i * 4 + 3), i * 4);
     line.data[i * 4 + 3] = alpha;
   }
-  return cut(line, keepComponents(alphaMask(line, 8), (_, i) => i === 0));
+  const main = keepComponents(alphaMask(line, 8), (_, i) => i === 0);
+  // Highlights inside the lid belong to it.
+  const whole = fillHoles(close(main, g * 0.03));
+  for (let i = 0; i < whole.data.length; i++)
+    if (whole.data[i] && !line.data[i * 4 + 3]) line.data.set([...drawing.data.subarray(i * 4, i * 4 + 3), 255], i * 4);
+  return cut(line, whole);
 }
 
 function eyeParts(input: AssembleInput, side: Side, notes: string[]) {
@@ -506,8 +543,9 @@ function eyeParts(input: AssembleInput, side: Side, notes: string[]) {
   const visible = (m: Mask) => cut(figure, m);
 
   // The white is the whole opening in the white's own colour, so the iris can slide under it.
-  const whiteColor = medianColor(figure, whites) ?? medianColor(figure, subtract(opening, or(irides, lashes))) ?? [245, 242, 245];
-  const shape = fillHoles(close(or(or(irides, whites), opening), g * 0.05));
+  const sampled = medianColor(figure, whites) ?? medianColor(figure, subtract(opening, or(irides, lashes)));
+  const whiteColor: Rgb = sampled && 0.299 * sampled[0] + 0.587 * sampled[1] + 0.114 * sampled[2] > 170 ? sampled : [245, 242, 245];
+  const shape = and(fillHoles(close(or(or(irides, whites), opening), g * 0.05)), opening);
   const sclera = createRaster(width, height);
   for (let i = 0; i < shape.data.length; i++)
     if (shape.data[i] && half.data[i]) sclera.data.set([...whiteColor, 255], i * 4);
@@ -542,6 +580,7 @@ function featureParts(input: AssembleInput, bare: Raster, hair: Mask, eyes: Mask
   const { figure, face, split } = input;
   const { g, mid } = face;
   const { width, height } = figure;
+  const skin = skinColor(input);
   const gap = new Float32Array(width * height);
   for (let i = 0; i < gap.length; i++) {
     const k = i * 4;
@@ -558,30 +597,36 @@ function featureParts(input: AssembleInput, bare: Raster, hair: Mask, eyes: Mask
   for (const side of SIDES) {
     const half = maskFrom(width, height, (_, x) => (side === "L" ? x >= mid.x : x < mid.x));
     const above = polygonMask(width, height, eyeOpening(face, side, 1.7).map((p) => ({ x: p.x, y: p.y - g * 0.34 })));
-    let zone = subtract(and(above, half), eyes);
-    if (seenBrows) zone = or(zone, subtract(and(and(alphaMask(seenBrows, 60), half), above), eyes));
+    const lashes = or(eyes, polygonMask(width, height, eyeOpening(face, side, 1.6).map((p) => ({ x: p.x, y: p.y - g * 0.08 }))));
+    let zone = subtract(and(above, half), lashes);
+    if (seenBrows) zone = or(zone, subtract(and(and(alphaMask(seenBrows, 60), half), above), lashes));
     const brow = part(`brow${side}`, differs(zone, 24), 0.003);
     if (brow) out.brows.push(brow);
-    const around = subtract(and(polygonMask(width, height, eyeOpening(face, side, 1.35)), half), eyes);
+    const centre = (side === "L" ? face.eyeL : face.eyeR).y;
+    const under = maskFrom(width, height, (_, __, y) => y > centre);
+    const around = and(subtract(and(polygonMask(width, height, eyeOpening(face, side, 1.35)), half), eyes), under);
     const lower = part(`eye${side}_lower`, differs(around, 24), 0.002);
     if (lower) out.lower.push(lower);
   }
   const eyeY = (face.eyeL.y + face.eyeR.y) / 2;
   const nose = ellipseMask(width, height, { x: mid.x, y: eyeY + (face.mouth.y - eyeY) * 0.55 }, g * 0.14, (face.mouth.y - eyeY) * 0.24);
   out.nose = part("nose", differs(nose, 14), 0.0008);
-  const cheeks = or(
-    ellipseMask(width, height, { x: face.eyeL.x + g * 0.08, y: face.eyeL.y + g * 0.4 }, g * 0.3, g * 0.17),
-    ellipseMask(width, height, { x: face.eyeR.x - g * 0.08, y: face.eyeR.y + g * 0.4 }, g * 0.3, g * 0.17),
-  );
+  const cheeks = [face.eyeL.x + g * 0.08, face.eyeR.x - g * 0.08].map((x, i) => ({ x, y: (i ? face.eyeR : face.eyeL).y + g * 0.45 }));
   const blush = createRaster(width, height);
-  let painted = 0;
-  for (let i = 0; i < gap.length; i++) {
-    if (!cheeks.data[i] || eyes.data[i] || gap[i] <= 4) continue;
-    blush.data.set(figure.data.subarray(i * 4, i * 4 + 3), i * 4);
-    blush.data[i * 4 + 3] = Math.min(255, (gap[i] - 4) * 22);
-    painted++;
-  }
-  if (painted > g * g * 0.02) out.blush = { id: "blush", image: blush };
+  let tinted = 0;
+  for (const c of cheeks)
+    for (let y = Math.max(0, Math.floor(c.y - g * 0.2)); y < Math.min(height, c.y + g * 0.2); y++)
+      for (let x = Math.max(0, Math.floor(c.x - g * 0.32)); x < Math.min(width, c.x + g * 0.32); x++) {
+        const i = y * width + x;
+        const r = Math.hypot((x - c.x) / (g * 0.32), (y - c.y) / (g * 0.2));
+        if (r >= 1 || eyes.data[i] || hair.data[i] || figure.data[i * 4 + 3] < 200) continue;
+        // A thin strand lying over the cheek is not blush.
+        if (colorDistance(figure.data, i * 4, skin) > 60) continue;
+        blush.data.set(figure.data.subarray(i * 4, i * 4 + 3), i * 4);
+        blush.data[i * 4 + 3] = 255 * Math.min(1, (1 - r) / 0.5);
+        if (gap[i] > 6) tinted++;
+      }
+  if (tinted > g * g * 0.02) out.blush = { id: "blush", image: blush };
   return out;
 }
 
@@ -741,7 +786,7 @@ export function assemble(given: AssembleInput): Assembly {
     const zone = polygonMask(width, height, eyeOpening(face, side, 1.5));
     const centre = (side === "L" ? face.eyeL : face.eyeR).y;
     const iris = eyeSides[i].rest.find((l) => l.id.endsWith("_iris"));
-    for (let p = 0; p < width * Math.min(height, Math.floor(centre)); p++) {
+    for (let p = 0; p < width * Math.min(height, Math.floor(centre - g * 0.05)); p++) {
       const k = p * 4;
       if (!zone.data[p] || hair.front.data[p] || bare.data[k + 3] < 200 || (iris && iris.image.data[k + 3] > 127)) continue;
       if (luminance(bare.data, k) - luminance(figure.data, k) > 40) lid.image.data.set(figure.data.subarray(k, k + 4), k);

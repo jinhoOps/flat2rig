@@ -10,61 +10,71 @@ export const ARCH = { target: 0.18, min: 0.15, max: 0.22 } as const;
 interface Line {
   x0: number;
   x1: number;
-  /** Smoothed centre of the stroke per column, from x0. */
-  centre: number[];
+  /** Height of the stroke's bow at a column: a parabola through its centre of weight. */
+  at: (x: number) => number;
 }
 
-/** The stroke's centre line, column by column, smoothed so lash tips do not pull it about. */
-function centreLine(r: Raster): Line | undefined {
-  const raw: (number | undefined)[] = [];
+/** A least-squares parabola through the stroke, so single lash tips do not pull it about. */
+function bow(r: Raster): Line | undefined {
+  let x0 = r.width,
+    x1 = -1;
+  const columns: { x: number; y: number; w: number }[] = [];
   for (let x = 0; x < r.width; x++) {
     let sum = 0,
-      weight = 0;
+      w = 0;
     for (let y = 0; y < r.height; y++) {
       const a = r.data[(y * r.width + x) * 4 + 3];
       sum += y * a;
-      weight += a;
+      w += a;
     }
-    raw.push(weight > 255 ? sum / weight : undefined);
+    if (w <= 255) continue;
+    columns.push({ x, y: sum / w, w });
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
   }
-  const x0 = raw.findIndex((v) => v !== undefined);
-  if (x0 < 0) return undefined;
-  let x1 = x0;
-  raw.forEach((v, x) => v !== undefined && (x1 = x));
-  const filled: number[] = [];
-  for (let x = x0, last = raw[x0]!; x <= x1; x++) filled.push((last = raw[x] ?? last));
-  const reach = Math.max(1, Math.round((x1 - x0) * 0.1));
-  const centre = filled.map((_, i) => {
-    const near = filled.slice(Math.max(0, i - reach), i + reach + 1);
-    return near.reduce((a, b) => a + b, 0) / near.length;
-  });
-  return { x0, x1, centre };
+  if (columns.length < 3) return undefined;
+  const mid = (x0 + x1) / 2,
+    half = Math.max(1, (x1 - x0) / 2);
+  // Normal equations for y = a + b·u + c·u².
+  const m = [0, 0, 0, 0, 0],
+    v = [0, 0, 0];
+  for (const { x, y, w } of columns) {
+    const u = (x - mid) / half;
+    for (let k = 0; k < 5; k++) m[k] += w * u ** k;
+    for (let k = 0; k < 3; k++) v[k] += w * y * u ** k;
+  }
+  const det = (a: number[][]) =>
+    a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
+    a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+    a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+  const system = [0, 1, 2].map((row) => [m[row], m[row + 1], m[row + 2]]);
+  const whole = det(system);
+  if (!whole) return undefined;
+  const [a, b, q] = [0, 1, 2].map((col) => det(system.map((line, row) => line.map((n, i) => (i === col ? v[row] : n)))) / whole);
+  return { x0, x1, at: (x) => a + b * ((x - mid) / half) + q * ((x - mid) / half) ** 2 };
 }
 
-/** How high the stroke arches: its ends' height over its highest point, per width. Negative sags. */
+/** How high the stroke arches: its ends' height over its middle, per width. Negative sags. */
 export function archOf(r: Raster): number {
-  const line = centreLine(r);
+  const line = bow(r);
   if (!line || line.x1 - line.x0 < 4) return 0;
-  const { centre } = line;
-  const edge = Math.max(1, Math.round(centre.length * 0.08));
-  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-  const ends = (mean(centre.slice(0, edge)) + mean(centre.slice(-edge))) / 2;
-  const middle = mean(centre.slice(Math.floor(centre.length * 0.4), Math.ceil(centre.length * 0.6)));
-  return (ends - middle) / (line.x1 - line.x0);
+  const { x0, x1, at } = line;
+  return ((at(x0) + at(x1)) / 2 - at((x0 + x1) / 2)) / (x1 - x0);
 }
 
 /**
- * Moves each column of the stroke onto a parabola: ends at `baseline`, middle `arch` widths above it.
+ * Re-bows the stroke: each column moves by the difference between its own bow and a parabola with the
+ * ends at `baseline` and the middle `arch` widths above it, so lashes and taper stay as drawn.
  */
 export function bendTo(r: Raster, baseline: number, arch: number = ARCH.target): Raster {
-  const line = centreLine(r);
+  const line = bow(r);
   const out = createRaster(r.width, r.height);
   if (!line) return out;
-  const { x0, x1, centre } = line;
+  const { x0, x1, at } = line;
   const w = Math.max(1, x1 - x0);
   for (let x = x0; x <= x1; x++) {
     const u = ((x - x0) / w) * 2 - 1;
-    const shift = baseline - arch * w * (1 - u * u) - centre[x - x0];
+    const shift = baseline - arch * w * (1 - u * u) - at(x);
     for (let y = 0; y < r.height; y++) {
       const source = y - shift,
         y0 = Math.floor(source),

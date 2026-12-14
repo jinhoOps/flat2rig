@@ -205,7 +205,8 @@ describe("assembly rules", () => {
     // The lock continues below where the split stopped; the body's cloth is not hair.
     expect(at(front, 66, 200)).toBe(255);
     expect(at(front, 100, 200)).toBe(0);
-    expect(at(rear, 35, 220)).toBe(255);
+    // A curl out on the open background is the original's too; nothing on the cloth is taken for rear.
+    expect(at(front, 35, 220)).toBe(255);
     expect(at(rear, 100, 200)).toBe(0);
 
     const layers = frontParts(input, front);

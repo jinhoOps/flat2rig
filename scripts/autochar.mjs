@@ -151,6 +151,8 @@ try {
     },
   };
 
+  // A rerun replaces these; old names would otherwise stay beside the new ones.
+  for (const dir of ["layers", "steps", "pack"]) rmSync(join(out, dir), { recursive: true, force: true });
   const source = await loadImage(readFileSync(picture));
   const canvas = createCanvas(source.width, source.height);
   const context = canvas.getContext("2d");
