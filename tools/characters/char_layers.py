@@ -67,6 +67,30 @@ def conic(points):
     return dist
 
 
+def rim_line(points, lum):
+    """Distance from the bright line the frame actually shows, followed round the lens: the hand-fitted ellipse is
+    a few pixels off it, too much to tell the frame from a lash lying against it."""
+    rough, centre = conic(points), np.array(points, float).mean(0)
+    angles, offsets = [], []
+    for angle in np.radians(np.arange(-180, 180, 2)):
+        ray = np.array([np.cos(angle), np.sin(angle)])
+        steps = np.arange(20, 400, 0.5)
+        spots = centre + steps[:, None] * ray
+        t0 = steps[np.argmin(np.abs(rough(spots[:, 0], spots[:, 1])))]
+        for t in np.arange(t0 + 10, t0 - 10, -0.5):  # from outside in: bright, with a dark line or lash just beyond
+            (x, y), (ox, oy) = (centre + t * ray).astype(int), (centre + (t + 4) * ray).astype(int)
+            if lum[y, x] > 0.85 and lum[oy, ox] < 0.45:
+                angles.append(angle)
+                offsets.append(t - t0)
+                break
+    offsets = ndimage.median_filter(np.array(offsets), size=9, mode="wrap")
+
+    def dist(xx, yy):
+        return rough(xx, yy) - np.interp(np.arctan2(yy - centre[1], xx - centre[0]), angles, offsets, period=2 * np.pi)
+
+    return dist
+
+
 def build(cfg, original, fg, fused, crops, shape):
     H, W = shape
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -129,16 +153,25 @@ def build(cfg, original, fg, fused, crops, shape):
 
     frame = np.zeros(shape, bool)
     lens = {}
-    for side in "RL":
-        d = conic(cfg["lens"][side])(xx, yy)
-        lens[side] = d < 0
-        frame |= (d > -9) & (d < 8)
     hardware = np.zeros(shape, bool)
     for pts in cfg["hardware"]:
         hardware |= mask_of(pts)
+    by_hardware = ndimage.binary_dilation(hardware, iterations=14) if "rimTop" in cfg else hardware
+    for side in "RL":
+        d = conic(cfg["lens"][side])(xx, yy)
+        lens[side] = d < 0
+        band = (d > -9) & (d < 8)
+        if "rimTop" in cfg:  # on top the band is only the frame's own lines: a wider one carries lash and white with it
+            cx, cy, rx, ry = cfg["iris"][side]
+            top = (yy < cy - ry * 0.35) & (np.abs(xx - cx) < rx * 1.9) & ~by_hardware
+            line = rim_line(cfg["lens"][side], lum)(xx, yy)
+            band = np.where(top, (line > cfg["rimTop"][0]) & (line < cfg["rimTop"][1]), band)
+        frame |= band
     frame = (frame | hardware) & (ea > 0.3)
     # The lash crosses the top of the frames: its mauve must not travel with the glasses, or it stays when the lid moves.
     mauve = (erg[..., 0] > erg[..., 2] + 0.01) & (lum < 0.62) & (yy < cfg["iris"]["R"][1] - 60)
+    if "rimTop" in cfg:
+        mauve &= yy > min(cfg["iris"][s][1] - cfg["iris"][s][3] * 0.35 for s in "RL")
     frame &= ~ndimage.binary_opening(mauve, iterations=2)
     parts["glasses"] = cut(eyes, frame, 0.5)
 

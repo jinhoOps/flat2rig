@@ -189,6 +189,8 @@ def apply(cfg, parts, crops):
         if at is None:
             ys, xs = np.nonzero(parts[cut["part"]][..., 3] > 0.5)
             at = [(xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2]
+        if cut.get("solid"):  # no plain skin to solve against: the traced outline is the alpha, the pixels stay as drawn
+            colour, alpha = rgb, region(cut["outline"])
         if "parts" in cut:
             made = open_mouth(rgb, colour, alpha.astype(np.float32), cut.get("line", 3),
                               region(cut["outline"]) if "outline" in cut else None, cut.get("tongueLuma", 0.55), cut.get("teeth", True))
