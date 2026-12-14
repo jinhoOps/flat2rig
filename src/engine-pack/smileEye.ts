@@ -7,10 +7,11 @@
 import type { Point } from "../types";
 
 /**
- * The line the lash is moved to, down the eye opening from its top (0) to its bottom (1). A smiling eye
- * sits about 0.3 down; the lash rests on this line and the engine arches it up a few percent more.
+ * Where the lash's lower edge is moved to, down the eye opening from its top (0) to its bottom (1). The
+ * lash lies mostly above that edge and the engine arches it up a little, so what is seen sits about 0.3
+ * down, where a smiling eye belongs.
  */
-const LID = 0.38;
+const LID = 0.55;
 /** Thickness kept above and below the lid: strands hanging below shorten most. */
 const KEEP_ABOVE = 0.65;
 const KEEP_BELOW = 0.4;

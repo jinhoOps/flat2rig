@@ -55,9 +55,9 @@ describe("smile eye from the art's own lash", () => {
       const points = onFace(lashOnLid(lash, white, W, H, to(20, 0), to(-20, 0))!, angle).filter((p) => p.alpha > 64);
       const at = (from: number, towards: number) => points.filter((p) => p.u >= from && p.u < towards);
       const middle = at(-3, 3);
-      // The opening runs from v -10 to 10: the lash rests 38 % down it (v -2.4), part of its thickness kept.
+      // The opening runs from v -10 to 10: the lash's lower edge goes 55 % down it (v 1), thickness partly kept.
       expect(Math.min(...middle.map((p) => p.v))).toBeGreaterThan(-6);
-      expect(Math.max(...middle.map((p) => p.v))).toBeLessThan(-1);
+      expect(Math.max(...middle.map((p) => p.v))).toBeLessThan(2);
       expect(Math.max(...middle.map((p) => p.v)) - Math.min(...middle.map((p) => p.v))).toBeGreaterThan(1);
       // The wing moves less the further it is past the corner, so it lifts from the line.
       expect(Math.min(...at(17, 19).map((p) => p.v))).toBeLessThan(-7);
