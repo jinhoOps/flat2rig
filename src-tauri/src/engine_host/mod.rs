@@ -19,8 +19,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::time::{Duration, Instant};
 use tauri::Manager;
 
 pub const PINNED_COMMIT: &str = "51470564a6ac89043e51c69b62cb7f3486311e92";
@@ -30,6 +30,8 @@ pub const MARKER_FILE: &str = "flat2rig-engine.json";
 const FIRST_PORT: u16 = 17431;
 const PORT_ATTEMPTS: u16 = 20;
 const START_TIMEOUT: Duration = Duration::from_secs(90);
+/// How long closing the app waits for an install to clean up.
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(20);
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -353,6 +355,13 @@ impl EngineHost {
             flag.store(true, Ordering::SeqCst);
         }
         self.stop_locked();
+        // A cancelled install still has to delete its download before the process ends.
+        let deadline = Instant::now() + SHUTDOWN_WAIT;
+        while matches!(self.installing.try_lock(), Err(TryLockError::WouldBlock))
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     fn register_job(&self, job: u64) -> Arc<AtomicBool> {

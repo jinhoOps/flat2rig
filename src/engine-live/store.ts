@@ -160,7 +160,7 @@ async function refreshPacks() {
 export async function installEngine() {
   if (state.install) return;
   const job = Date.now();
-  set({ install: { job, step: "준비 중", done: 0, total: 6, cancelling: false }, error: null, notice: null });
+  set({ install: { job, step: "준비 중", done: 0, total: 100, cancelling: false }, error: null, notice: null });
   const unlisten = listenTaskProgress((ev) => {
     if (ev.job === job && state.install)
       set({ install: { ...state.install, step: ev.step, done: ev.done, total: ev.total } });
