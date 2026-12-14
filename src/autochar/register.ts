@@ -13,7 +13,7 @@ export interface Registration {
   score: number;
 }
 
-interface Field {
+export interface Field {
   data: Float32Array;
   width: number;
   height: number;
@@ -22,7 +22,7 @@ interface Field {
 }
 
 /** Luminance on white (lines) or alpha (outline), reduced by `factor`. */
-function reduce(r: Raster, factor: number, kind: EdgeKind): Field {
+export function reduce(r: Raster, factor: number, kind: EdgeKind): Field {
   const width = Math.max(3, Math.floor(r.width / factor)),
     height = Math.max(3, Math.floor(r.height / factor));
   const data = new Float32Array(width * height);
@@ -44,7 +44,7 @@ function reduce(r: Raster, factor: number, kind: EdgeKind): Field {
 }
 
 /** Gradient magnitude after a small blur, so near-misses still correlate. */
-function edges(f: Field): Field {
+export function edges(f: Field): Field {
   const { width: w, height: h } = f;
   const blur = new Float32Array(w * h);
   for (let y = 0; y < h; y++)

@@ -6,8 +6,8 @@ import { prepareFigure, splitHead, type Prepared } from "./prepare";
 import { buildProject, psdBytes } from "./project";
 import type { DrawingName } from "./prompts";
 import type { Raster } from "./raster";
-import { restDifference, type RestDifference } from "./restore";
-import { selfCheck, type Finding } from "./selfcheck";
+import { CHECK_TURN, restDifference, selfCheck, tears, turnSigns, type RestDifference, type Finding } from "./selfcheck";
+import { TURN } from "./pack";
 import type { AutoDeps } from "./types";
 
 export interface Character {
@@ -19,6 +19,8 @@ export interface Character {
   findings: Finding[];
   /** How far the assembled rest pose is from the master. */
   rest: RestDifference;
+  /** Head turn strength the exported pack is capped at. */
+  turn: number;
 }
 
 export interface Progress {
@@ -46,7 +48,7 @@ export async function buildCharacter(given: AutoDeps, input: Raster, name: strin
     figure: prepared.figure,
     face: prepared.face,
     split,
-    drawings: { body, bare, rear: ok("rear"), torso: ok("torso"), arms: ok("arms"), closed: drawings.images.closed, open: drawings.images.open },
+    drawings: { body, bare, rear: ok("rear"), torso: ok("torso"), arms: ok("arms"), closed: drawings.images.closed },
   });
   for (const [drawing, choice] of Object.entries(drawings.choices))
     if (choice.faults.length) assembly.notes.push(`${DRAWING_NAMES[drawing as DrawingName]}: ${choice.faults.join(", ")}. 다른 후보를 골라야 합니다.`);
@@ -55,12 +57,17 @@ export async function buildCharacter(given: AutoDeps, input: Raster, name: strin
   const findings = selfCheck(assembly.layers, prepared.face, assembly.notes);
   const worst = rest.worst && rest.worst.area > 0.02 ? `, 가장 다른 곳은 ${rest.worst.place}` : "";
   findings.push({ level: rest.mean > 1 ? "warning" : "ok", text: `정지 화면과 원본의 평균 색 차이 ${rest.mean}${worst}`, value: rest.mean });
+  const torn = [CHECK_TURN, -CHECK_TURN].some((turn) => tears(turnSigns(assembly.layers, prepared.face, turn)));
+  if (torn) findings.push({ level: "warning", text: "틈이 보일 수 있어 고개를 약하게 돌리도록 저장합니다." });
+  const project = buildProject(name, prepared.face, assembly.layers, width, height);
+  if (torn) project.engineExport = { ...project.engineExport, headTurn: "soft" };
   return {
+    turn: torn ? TURN.soft : TURN.full,
     rest,
     prepared,
     drawings,
     assembly,
-    project: buildProject(name, prepared.face, assembly.layers, width, height),
+    project,
     psd: psdBytes(assembly.layers, width, height),
     findings,
   };
@@ -94,7 +101,6 @@ export const DRAWING_NAMES: Record<DrawingName, string> = {
   rear: "뒷머리",
   bare: "맨 얼굴",
   closed: "감은 눈",
-  open: "벌린 입",
 };
 
 /** The first two steps alone. */

@@ -5,7 +5,7 @@
  */
 import type { GroundName } from "./cutout";
 
-export type DrawingName = "body" | "torso" | "arms" | "rear" | "bare" | "closed" | "open";
+export type DrawingName = "body" | "torso" | "arms" | "rear" | "bare" | "closed";
 
 const KEEP = "Do not move or resize anything, and keep the same colors and clean anime line art.";
 const ground = (g: GroundName) => `a plain flat ${g} background`;
@@ -23,9 +23,7 @@ export function drawingPrompt(name: DrawingName, g: GroundName): string {
     case "bare":
       return `Picture 1 is a character illustration. Remove all of the hair, any hood, hat, ribbons, hair clips and eyeglasses, and remove the eyes, the eyebrows and the mouth. Leave only a clean bald head with smooth blank face skin: complete skull shape, complete face outline, both ears, forehead and neck in the same skin tone and thin line art. Keep everything else exactly as it is, including size and position. Do not add anything.`;
     case "closed":
-      return `Picture 1 is a character illustration. Change only the eyes: close both eyes in a happy smile, each eye one upward curving arc like ^ ^, drawn in the same lash color, the same thickness and the same lash tips as the open upper lashes. Do not change the eyebrows, the mouth, the face, the hair, the size or the position. Do not add anything else.`;
-    case "open":
-      return `Picture 1 is a character illustration. Change only the mouth: a happy laughing open mouth, wide and flat along the top and rounded below, showing a row of white upper teeth and a pink tongue inside, about one third wider than the closed mouth, in the same lip color and line style. Do not change the eyes, the eyebrows, the nose, the face outline, the hair, the size or the position.`;
+      return `Picture 1 is a character illustration. Change only the eyes: eyes closed in a soft gentle smile, relaxed curved eyelids, each eye one shallow upward bow, neither high nor round, in the same lash color, thickness, taper and lash tips as the open upper lashes, with a soft outer end. Do not change the eyebrows, the mouth, the face, the hair, the size or the position. Do not add anything else.`;
   }
 }
 

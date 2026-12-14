@@ -1,5 +1,5 @@
 /** Cutting a picture, or a drawing made on a plain ground, out of its background. */
-import {
+import { luminance,
   alphaMask,
   area,
   colorDistance,
@@ -172,3 +172,42 @@ export function touchesTopOrSides(figure: Raster): boolean {
 }
 
 export { distanceTo };
+
+/**
+ * Removes a pale sticker edge left outside a figure's own outline: light pixels near the background
+ * that have the dark line further in.
+ */
+export function removeRim(figure: Raster, g: number): Raster {
+  const { width, height, data } = figure;
+  const outside = createMask(width, height);
+  for (let i = 0; i < outside.data.length; i++) if (data[i * 4 + 3] <= 40) outside.data[i] = 255;
+  const depth = distanceTo(outside);
+  const reach = Math.max(3, Math.round(g * 0.05));
+  const lum = (i: number) => luminance(data, i * 4);
+  const out = { width, height, data: data.slice() };
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (!depth[i] || depth[i] > reach || lum(i) < 170) continue;
+      // Walk inward, toward greater depth, looking for the line.
+      let j = i;
+      for (let step = 0; step < reach * 2; step++) {
+        const jx = j % width,
+          jy = (j - jx) / width;
+        let next = j;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = jx + dx,
+              yy = jy + dy;
+            if (xx >= 0 && yy >= 0 && xx < width && yy < height && depth[yy * width + xx] > depth[next]) next = yy * width + xx;
+          }
+        if (next === j) break;
+        j = next;
+        if (lum(j) < 120) {
+          out.data[i * 4 + 3] = 0;
+          break;
+        }
+      }
+    }
+  return out;
+}

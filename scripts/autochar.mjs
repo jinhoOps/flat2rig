@@ -182,6 +182,8 @@ try {
     const packStarted = Date.now();
     const pack = await buildEnginePack(character.project, { packId: packId ?? undefined, maxCanvas: Math.max(character.project.width, character.project.height) });
     times.push({ step: "pack", seconds: (Date.now() - packStarted) / 1000 });
+    const { capTurn } = await load("/src/autochar/pack.ts");
+    pack.files = capTurn(pack.files, character.turn);
     for (const file of pack.files) {
       save(join("pack", file.path), file.bytes);
       if (engine) save(resolve(engine, file.path), file.bytes);

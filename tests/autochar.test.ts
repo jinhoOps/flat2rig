@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { armMasks, dropIslands, faceRegion, frontParts, hairMasks, type AssembleInput } from "../src/autochar/assemble";
-import { cutOut, keyOut, pickGround } from "../src/autochar/cutout";
+import { cutOut, keyOut, pickGround, removeRim } from "../src/autochar/cutout";
+import { drawMouth } from "../src/autochar/mouth";
+import { capTurn, TURN } from "../src/autochar/pack";
+import { ARCH, archOf, bendTo } from "../src/autochar/smile";
+import { warpOnto } from "../src/autochar/warp";
 import { cropsFor, drawingSize, faceFrom, type Face, type FaceDetection } from "../src/autochar/face";
 import {
   alphaMask,
@@ -14,6 +18,7 @@ import {
   ellipseMask,
   fillHoles,
   maskBounds,
+  maskFrom,
   place,
   polygonMask,
   rectMask,
@@ -22,10 +27,9 @@ import {
   type Rect,
   type Rgb,
 } from "../src/autochar/raster";
-import { restDifference, restoreVisible } from "../src/autochar/restore";
 import { register } from "../src/autochar/register";
 import { chooseSeed, faults, LIMITS, type Signs } from "../src/autochar/select";
-import { selfCheck, straightCut, turnGaps } from "../src/autochar/selfcheck";
+import { selfCheck, straightCut, tears, turnGaps, turnSigns } from "../src/autochar/selfcheck";
 
 function paint(r: Raster, box: Rect, color: Rgb, alpha = 255) {
   for (let y = box.y; y < box.y + box.h; y++)
@@ -212,28 +216,6 @@ describe("assembly rules", () => {
   });
 });
 
-describe("master pixels at rest", () => {
-  it("shows the original wherever it is visible and leaves hidden paint under it", () => {
-    const skinColor: Rgb = [240, 210, 190];
-    const image = (box: Rect, color: Rgb) => paint(createRaster(200, 320), box, color);
-    const figure = paint(image({ x: 60, y: 40, w: 80, h: 100 }, skinColor), { x: 92, y: 104, w: 16, h: 3 }, [150, 60, 60]);
-    // The drawings are off in colour, miss the mouth line and reach outside the figure.
-    const layers = [
-      { id: "hair_back", image: image({ x: 50, y: 30, w: 100, h: 130 }, [90, 40, 90]) },
-      { id: "face", image: image({ x: 60, y: 40, w: 80, h: 100 }, [200, 180, 170]) },
-      { id: "mouth_cavity", state: true, image: image({ x: 92, y: 104, w: 16, h: 8 }, [80, 20, 20]) },
-    ];
-    const bare = image({ x: 60, y: 40, w: 80, h: 100 }, skinColor);
-    const out = restoreVisible(layers, { figure, face, bare, hair: createMask(200, 320), front: createMask(200, 320), colors: [] });
-    expect(restDifference(out, figure, face).mean).toBe(0);
-    const at = (id: string, x: number, y: number) => Array.from(out.find((l) => l.id === id)!.image.data.slice((y * 200 + x) * 4, (y * 200 + x) * 4 + 4));
-    // The mouth line goes to its own layer; the face keeps its painted skin underneath.
-    expect(at("mouth_closed", 100, 105)).toEqual([150, 60, 60, 255]);
-    expect(at("face", 100, 105)).toEqual([200, 180, 170, 255]);
-    expect(at("hair_back", 55, 150)[3]).toBe(0);
-  });
-});
-
 describe("self check", () => {
   const image = (box: Rect, color: Rgb = [200, 180, 170]) => paint(createRaster(200, 320), box, color);
 
@@ -262,5 +244,77 @@ describe("self check", () => {
     expect(turnGaps(layers, face, 1)).toBeGreaterThan(0.05);
     const whole = [{ id: "hair_back", image: drawOver(image({ x: 30, y: 20, w: 140, h: 120 }), createRaster(200, 320)) }, layers[1]];
     expect(turnGaps(whole, face, 1)).toBeLessThan(0.02);
+  });
+});
+
+describe("shaped states", () => {
+  it("bends a flat lid into a gentle bow that keeps its thickness", () => {
+    const flat = paint(createRaster(200, 320), { x: 60, y: 80, w: 40, h: 4 }, [30, 20, 20]);
+    expect(Math.abs(archOf(flat))).toBeLessThan(0.02);
+    const bent = bendTo(flat, 90);
+    expect(archOf(bent)).toBeGreaterThan(ARCH.min - 0.03);
+    expect(archOf(bent)).toBeLessThan(ARCH.max);
+    const column = (x: number) => Array.from({ length: 320 }, (_, y) => bent.data[(y * 200 + x) * 4 + 3]).reduce((a, b) => a + b, 0) / 255;
+    expect(column(80)).toBeCloseTo(4, 0);
+    // The middle is higher than the ends.
+    const box = maskBounds(alphaMask(bent, 60))!;
+    expect(box.y).toBeLessThan(90 - 0.15 * 39);
+  });
+
+  it("draws a centred soft smile whose tongue and teeth stay inside the mouth", () => {
+    const m = drawMouth(200, 320, { cx: 100, cy: 100, width: 40, height: 22 }, [120, 50, 60]);
+    const inner = maskBounds(alphaMask(m.inner, 127))!;
+    expect(Math.abs(inner.x + inner.w / 2 - 100)).toBeLessThanOrEqual(1);
+    expect(inner.y + inner.h).toBeLessThanOrEqual(100 + 22 + 1);
+    for (const part of [m.tongue, m.teeth]) {
+      expect(area(alphaMask(part, 127))).toBeGreaterThan(20);
+      expect(area(subtract(alphaMask(part, 200), alphaMask(m.inner, 1)))).toBe(0);
+    }
+  });
+});
+
+describe("head turn", () => {
+  const rigFile = (rig: object) => [{ path: "f/model/rig.json", bytes: new TextEncoder().encode(JSON.stringify(rig)) }];
+  const strength = (files: { bytes: Uint8Array }[]) => JSON.parse(new TextDecoder().decode(files[0].bytes)).head9Axis.parallaxScale;
+
+  it("caps the pack's turn without raising a softer one", () => {
+    expect(strength(capTurn(rigFile({}), TURN.full))).toBe(TURN.full);
+    expect(strength(capTurn(rigFile({ head9Axis: { version: 1, parallaxScale: 0.2 } }), TURN.full))).toBe(0.2);
+  });
+
+  it("finds the tear a turn opens and passes a whole drawing", () => {
+    const image = (box: Rect) => paint(createRaster(200, 320), box, [200, 180, 170]);
+    const rear = image({ x: 30, y: 20, w: 140, h: 120 });
+    for (let y = 50; y < 110; y++) for (let x = 60; x < 140; x++) rear.data[(y * 200 + x) * 4 + 3] = 0;
+    const front = { id: "face", image: image({ x: 60, y: 50, w: 80, h: 60 }) };
+    expect(tears(turnSigns([{ id: "hair_back", image: rear }, front], face, 0.5))).toBe(true);
+    expect(tears(turnSigns([{ id: "hair_back", image: image({ x: 30, y: 20, w: 140, h: 120 }) }, front], face, 0.5))).toBe(false);
+  });
+});
+
+describe("master lines", () => {
+  it("warps a drawing that sits beside the original onto its lines", { timeout: 30000 }, () => {
+    const g = 90;
+    const picture = (shift: number) => {
+      const r = paint(createRaster(360, 360), { x: 20, y: 20, w: 320, h: 320 }, [220, 220, 225]);
+      for (let k = 0; k < 8; k++) paint(r, { x: 50 + k * 34 + shift, y: 40 + (k % 3) * 20, w: 4, h: 240 }, [40, 30, 50]);
+      for (let k = 0; k < 7; k++) paint(r, { x: 40 + shift, y: 70 + k * 36, w: 280, h: 3 }, [40, 30, 50]);
+      return r;
+    };
+    const warped = warpOnto(picture(4), picture(0), maskFrom(360, 360, () => true), g);
+    const dark = (r: Raster, x: number, y: number) => r.data[(y * 360 + x) * 4] < 130;
+    let off = 0;
+    for (let x = 80; x < 280; x++) if (dark(warped, x, 200) !== dark(picture(0), x, 200)) off++;
+    expect(off).toBeLessThan(12);
+  });
+
+  it("clears the pale rim left around a cut-out", () => {
+    const r = paint(createRaster(120, 120), { x: 20, y: 20, w: 80, h: 80 }, [250, 250, 250]);
+    paint(r, { x: 23, y: 23, w: 74, h: 74 }, [40, 30, 40]);
+    paint(r, { x: 26, y: 26, w: 68, h: 68 }, [230, 200, 190]);
+    const out = removeRim(r, 80);
+    expect(out.data[(20 * 120 + 60) * 4 + 3]).toBe(0);
+    expect(out.data[(24 * 120 + 60) * 4 + 3]).toBe(255);
+    expect(out.data[(60 * 120 + 60) * 4 + 3]).toBe(255);
   });
 });

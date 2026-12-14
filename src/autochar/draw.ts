@@ -4,7 +4,8 @@
  */
 import { resizeRaster } from "../engine-pack/textures";
 import { keyOut, pickGround, GROUNDS } from "./cutout";
-import { armMasks, eyeOpening, faceRegion, hairMasks, skinColor } from "./assemble";
+import { armMasks, eyeOpening, faceRegion, hairMasks, skinColor, lidStroke } from "./assemble";
+import { ARCH, archOf } from "./smile";
 import { drawingSize } from "./face";
 import type { Prepared } from "./prepare";
 import { drawingPrompt, type DrawingName } from "./prompts";
@@ -125,6 +126,13 @@ function changed(edit: Raster, figure: Raster, m: Mask): number {
     if (Math.hypot(edit.data[k] - figure.data[k], edit.data[k + 1] - figure.data[k + 1], edit.data[k + 2] - figure.data[k + 2]) > 40) hit++;
   }
   return n ? hit / n : 0;
+}
+
+/** How far the two drawn lids are from a gentle, matching arch; 0 when both are in range. */
+export function archFault(image: Raster, input: Parameters<typeof lidStroke>[1]): number {
+  const [l, r] = (["L", "R"] as const).map((side) => archOf(lidStroke(image, input, side)));
+  const off = (v: number) => Math.max(0, ARCH.min - v, v - ARCH.max);
+  return Math.min(1, off(l) + off(r) + Math.abs(l - r));
 }
 
 interface Plan {
@@ -314,19 +322,9 @@ export async function drawLayers(deps: AutoDeps, prepared: Prepared, onDrawing?:
     box: crops.head,
     target: figure,
     mask: () => steady,
-    limits: { score: 0.45, colour: 25, cut: 1, change: 0.35 },
-    measure: (image) => ({ change: changed(image, figure, irisZone) }),
-  });
-  await run({
-    name: "open",
-    input: figure,
-    box: crops.head,
-    target: figure,
-    mask: () => steady,
-    limits: { score: 0.45, colour: 25, cut: 1, change: 0.08 },
-    measure: (image) => ({
-      change: Math.min(1, changed(image, figure, ellipseMask(width, height, face.mouth, g * 0.25, g * 0.18))),
-    }),
+    limits: { score: 0.45, colour: 25, cut: 1, change: 0.35, leftover: 0.08 },
+    // The seed whose two lids arch gently and alike wins.
+    measure: (image) => ({ change: changed(image, figure, irisZone), leftover: archFault(image, { figure, face, split }) }),
   });
   return { images, choices };
 }

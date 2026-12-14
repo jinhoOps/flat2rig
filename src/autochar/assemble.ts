@@ -1,10 +1,16 @@
 /**
  * Drawings and visible layers → parts the engine knows, bottom to top. Every region comes from the
  * face points (in eye distances) and from masks of these pictures, never from fixed coordinates.
+ *
+ * Whatever a turn can uncover is ONE drawing from edge to edge: the body, the rear hair and the face.
+ * The original's pixels are used for what rides on top (front hair, features, worn things) and, on the
+ * body, only far from any hair.
  */
-import { resizeRaster } from "../engine-pack/textures";
 import type { Face } from "./face";
-import { restoreVisible } from "./restore";
+import { removeRim } from "./cutout";
+import { drawMouth } from "./mouth";
+import { bendTo, smileBaseline } from "./smile";
+import { warpOnto } from "./warp";
 import {
   alphaMask,
   and,
@@ -16,6 +22,7 @@ import {
   createRaster,
   cut,
   dilate,
+  distanceTo,
   drawOver,
   ellipseMask,
   erode,
@@ -28,7 +35,6 @@ import {
   medianColor,
   open as morphOpen,
   or,
-  place,
   polygonMask,
   subtract,
   type Mask,
@@ -48,7 +54,6 @@ export interface Drawings {
   /** The hair seen from behind, fitted to the hair's outline. */
   rear?: Raster;
   closed?: Raster;
-  open?: Raster;
 }
 
 export interface Layer {
@@ -294,9 +299,9 @@ function joinedTo(m: Mask, seed: Mask, g: number): Mask {
 }
 
 /**
- * Where the original is hair: it has the hair's colour and differs from the same figure drawn without
- * hair (the layer split only votes, it does not cut). In front is what lies on the body and head and
- * just beyond them; the rest hangs behind.
+ * Where the original is hair in front of the body. Over clothes a pixel counts only when the layer
+ * split saw a strand there or it belongs to a wide lock: losing a thin strand is harmless (the whole
+ * body lies under it), taking cloth along is not. `rear` is the hair seen beside and behind it.
  */
 export function hairMasks(input: Pick<AssembleInput, "figure" | "face" | "split"> & { drawings: Pick<Drawings, "body"> }): {
   front: Mask;
@@ -308,42 +313,44 @@ export function hairMasks(input: Pick<AssembleInput, "figure" | "face" | "split"
   const colors = hairColors(split);
   const layer = (tag: string) => {
     const r = split.get(tag);
-    return r ? alphaMask(r, 40) : createMask(width, height);
+    return r ? alphaMask(r, 60) : createMask(width, height);
   };
   const seen = layer("front hair");
   const all = or(seen, layer("back hair"));
   const body = drawings.body;
   const bodySolid = alphaMask(body, 127);
-  const step = Math.max(1, Math.round(g * 0.012));
+  const step = Math.max(1, Math.round(g * 0.022));
   const eyes = or(polygonMask(width, height, eyeOpening(face, "L", 1.25)), polygonMask(width, height, eyeOpening(face, "R", 1.25)));
   const lips = ellipseMask(width, height, face.mouth, g * 0.34, g * 0.2);
+  const skin = skinColor(input);
 
   const differs = maskFrom(width, height, (i, x, y) => figure.data[i * 4 + 3] > 8 && uncovered(figure, body, x, y, step));
   const coloured = maskFrom(width, height, (i) => figure.data[i * 4 + 3] > 8 && hairLike(figure, i * 4, colors));
   // Eyes and lips differ from a bald head too, and irises can be hair-coloured: trust only the split there.
   const features = subtract(or(eyes, lips), seen);
-  // Over clothes of a colour like the hair's, a fold the drawing shifted looks like a strand. There
-  // only the split's strands and pieces wide enough to be a lock count; thin lines do not.
-  const skin = skinColor(input as AssembleInput);
-  const near = dilate(seen, g * 0.05);
-  // The margin covers the few pixels a drawn neckline can be off by.
-  const cloth = dilate(maskFrom(width, height, (i) => bodySolid.data[i] > 0 && colorDistance(body.data, i * 4, skin) >= 30), g * 0.05);
-  const open = or(near, invert(cloth));
-  const found = and(or(and(coloured, differs), and(seen, coloured)), or(open, morphOpen(and(coloured, differs), g * 0.022)));
-  const trusted = or(open, dilate(found, g * 0.02));
-  const core = subtract(found, features);
+  const cloth = dilate(
+    maskFrom(width, height, (i) => bodySolid.data[i] > 0 && colorDistance(body.data, i * 4, skin) >= 30),
+    g * 0.04,
+  );
+  const open = invert(cloth);
+  const strand = and(coloured, differs);
+  const onOpen = and(open, or(strand, and(seen, coloured)));
+  const onCloth = and(cloth, and(strand, dilate(seen, g * 0.012)));
+  // A lock the split did not see (below its crop) is far wider than any fold or neckline.
+  const wide = and(morphOpen(and(cloth, strand), g * 0.035), strand);
+  const core = subtract(or(or(onOpen, onCloth), wide), features);
   // The strands' own drawn lines are darker than the hair: take what differs right beside it.
-  const edged = or(core, subtract(and(and(dilate(core, g * 0.02), differs), trusted), features));
-  const hair = joinedTo(edged, all, g);
+  const dark = maskFrom(width, height, (i) => luminance(figure.data, i * 4) < 150);
+  const lines = and(and(dilate(core, g * 0.016), differs), or(open, dark));
+  const hair = joinedTo(or(core, subtract(lines, features)), all, g);
 
   // Only what lies on the body or the split saw in front: back hair showing beside the neck stays
   // behind it, or it would swing with the locks and tear.
   const nearBody = or(dilate(bodySolid, g * 0.03), dilate(seen, g * 0.06));
-  const front = and(hair, nearBody);
-  const beyond = subtract(hair, front);
   // A slot of bare skull or cheek is not a lock: whatever the split called front hair stays in front.
   const faceHair = and(seen, maskFrom(width, height, (_, x) => Math.abs(x - mid.x) < g * 1.6));
-  return { front: or(front, and(faceHair, hair)), rear: beyond };
+  const front = keepComponents(or(and(hair, nearBody), and(faceHair, hair)), (c) => c.size > g * g * 0.02);
+  return { front, rear: subtract(hair, front) };
 }
 
 /** Matches the drawing's colours to the original's hair and shades it toward the nape. */
@@ -384,42 +391,45 @@ function recolour(drawing: Raster, figure: Raster, hair: Mask, face: Face): Rast
   return out;
 }
 
-/** Back hair, split below the shoulders when it is long so the tips do not turn like a board. */
-function fadeBottom(layer: Raster, rows: number): Raster {
-  const bounds = maskBounds(alphaMask(layer, 8));
-  if (!bounds) return layer;
-  const out = { ...layer, data: layer.data.slice() };
-  const end = bounds.y + bounds.h;
-  for (let y = Math.max(0, Math.floor(end - rows)); y < layer.height; y++) {
-    const keep = Math.max(0, Math.min(1, (end - y) / rows));
-    for (let x = 0; x < layer.width; x++) out.data[(y * layer.width + x) * 4 + 3] *= keep;
-  }
-  return out;
-}
-
-function rearParts(input: AssembleInput, rear: Mask, hair: Mask): Layer[] {
+/**
+ * The back view as one layer: nothing of the original or of the split is pasted into it. Cloth or
+ * headwear colours the model put there become hair, and nothing reaches outside the figure's outline.
+ */
+function rearParts(input: AssembleInput, hair: Mask, others: Rgb[], notes: string[]): Layer[] {
   const { face, figure, split, drawings } = input;
   const { g } = face;
-  // The original's pixels where hair is visible; painted hair under them where it is hidden.
-  const under = drawings.rear ? recolour(drawings.rear, figure, hair, face) : undefined;
-  const painted = split.get("back hair");
-  const base = createRaster(figure.width, figure.height);
-  // The split's painted back hair fills behind the face and between locks; its crop edge is faded out.
-  if (painted) drawOver(base, under ? fadeBottom(painted, g * 0.6) : painted);
-  if (under) drawOver(base, under);
-  const image = dropIslands(drawOver(cut(base, alphaMask(figure, 8)), cut(figure, rear)), g, 0.05);
-  return maskBounds(alphaMask(image, 8)) ? [{ id: "hair_back", image }] : [];
+  let source = drawings.rear ? recolour(drawings.rear, figure, hair, face) : undefined;
+  if (!source) {
+    const painted = split.get("back hair");
+    if (!painted) return [];
+    source = painted;
+    notes.push("뒷머리 그림이 없어 나눠진 뒷머리를 그대로 썼습니다.");
+  }
+  const colors = hairColors(split);
+  const own = colors[0] ?? medianColor(source) ?? [90, 70, 90];
+  const image = createRaster(figure.width, figure.height);
+  const outline = fillHoles(alphaMask(figure, 127));
+  const lowest = maskBounds(hair);
+  const bottom = lowest ? lowest.y + lowest.h + g * 0.25 : figure.height;
+  for (let y = 0; y < Math.min(figure.height, bottom); y++)
+    for (let x = 0; x < figure.width; x++) {
+      const i = y * figure.width + x,
+        k = i * 4;
+      if (!source.data[k + 3] || !outline.data[i]) continue;
+      image.data.set(source.data.subarray(k, k + 4), k);
+      const foreign = others.some((c) => colorDistance(source.data, k, c) < 26) && !hairLike(source, k, colors);
+      if (foreign) image.data.set(own, k);
+    }
+  const clean = dropIslands(image, g, 0.08);
+  return maskBounds(alphaMask(clean, 8)) ? [{ id: "hair_back", image: clean }] : [];
 }
 
 /** Front hair in the original's pixels; side locks below the temple move on their own. */
 export function frontParts(input: AssembleInput, front: Mask): Layer[] {
-  const { face, figure, split } = input;
+  const { face, figure } = input;
   const { g, mid } = face;
-  const seen = split.get("front hair");
-  // The split's layer keeps soft strand edges; the rest of the locks comes straight from the picture.
-  const hairImage = cut(figure, front);
-  if (seen) drawOver(hairImage, cut(seen, alphaMask(seen, 8)));
-  const hair = dropIslands(hairImage, g, 0.03);
+  // The original's own pixels and nothing else.
+  const hair = dropIslands(cut(figure, front), g, 0.03);
 
   // A lock is a whole strand hanging beside the face below the temple; the only cut is across its top.
   const top = mid.y + g * 0.45;
@@ -438,6 +448,29 @@ export function frontParts(input: AssembleInput, front: Mask): Layer[] {
     bangs = cut(bangs, subtract(all, subtract(own, band)));
   }
   return [...out, { id: "hair", image: bangs }];
+}
+
+/** The dark line of one closed eye in the drawing: its largest stroke, without the small marks. */
+export function lidStroke(drawing: Raster, input: Pick<AssembleInput, "figure" | "face" | "split">, side: "L" | "R"): Raster {
+  const { figure, face, split } = input;
+  const { g, mid } = face;
+  const { width, height } = figure;
+  const skin = skinColor(input);
+  const skinLum = 0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2];
+  const eyewear = split.get("eyewear");
+  const covered = eyewear ? dilate(alphaMask(eyewear, 60), g * 0.02) : createMask(width, height);
+  const hair = split.get("front hair");
+  const half = maskFrom(width, height, (_, x) => (side === "L" ? x >= mid.x : x < mid.x));
+  const zone = subtract(and(polygonMask(width, height, eyeOpening(face, side, 1.6)), half), covered);
+  const line = createRaster(width, height);
+  for (let i = 0; i < zone.data.length; i++) {
+    if (!zone.data[i] || (hair && hair.data[i * 4 + 3] > 127)) continue;
+    const alpha = Math.min(255, (skinLum - luminance(drawing.data, i * 4) - 35) * 5) * (drawing.data[i * 4 + 3] / 255);
+    if (alpha <= 0) continue;
+    line.data.set(drawing.data.subarray(i * 4, i * 4 + 3), i * 4);
+    line.data[i * 4 + 3] = alpha;
+  }
+  return cut(line, keepComponents(alphaMask(line, 8), (_, i) => i === 0));
 }
 
 function eyeParts(input: AssembleInput, side: Side, notes: string[]) {
@@ -469,7 +502,8 @@ function eyeParts(input: AssembleInput, side: Side, notes: string[]) {
     irides = subtract(irides, lashes);
     whites = subtract(whites, dark(whites));
   }
-  const visible = (m: Mask, name: string) => (split.get(name) ? cut(split.get(name)!, m) : createRaster(width, height));
+  // What shows is the original's; the split only says where.
+  const visible = (m: Mask) => cut(figure, m);
 
   // The white is the whole opening in the white's own colour, so the iris can slide under it.
   const whiteColor = medianColor(figure, whites) ?? medianColor(figure, subtract(opening, or(irides, lashes))) ?? [245, 242, 245];
@@ -477,57 +511,120 @@ function eyeParts(input: AssembleInput, side: Side, notes: string[]) {
   const sclera = createRaster(width, height);
   for (let i = 0; i < shape.data.length; i++)
     if (shape.data[i] && half.data[i]) sclera.data.set([...whiteColor, 255], i * 4);
-  drawOver(sclera, visible(whites, "eyewhite"));
+  drawOver(sclera, visible(whites));
 
   const rest: Layer[] = [{ id: `eye${side}_white`, image: sclera }];
-  if (area(irides) > g * g * 0.01) rest.push({ id: `eye${side}_iris`, image: visible(irides, "irides") });
+  if (area(irides) > g * g * 0.01) rest.push({ id: `eye${side}_iris`, image: visible(irides) });
   else notes.push(`${label} 눈동자를 찾지 못했습니다.`);
   const lid: Layer | undefined =
     area(lashes) > g * g * 0.004
-      ? { id: `eye${side}_upper`, image: dropIslands(fallback ? cut(figure, lashes) : visible(lashes, "eyelash"), g, 0.001) }
+      ? { id: `eye${side}_upper`, image: dropIslands(visible(lashes), g, 0.001) }
       : undefined;
   if (!lid) notes.push(`${label} 속눈썹을 찾지 못했습니다.`);
 
   let closed: Layer | undefined;
   if (drawings.closed) {
-    const skin = skinColor(input);
-    const skinLum = 0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2];
-    const covered = or(tag("eyewear", around), createMask(width, height));
-    const hair = split.get("front hair");
-    const zone = subtract(and(polygonMask(width, height, eyeOpening(face, side, 1.6)), half), dilate(covered, g * 0.02));
-    const source = drawings.closed;
-    const line = createRaster(width, height);
-    for (let i = 0; i < zone.data.length; i++) {
-      if (!zone.data[i] || (hair && hair.data[i * 4 + 3] > 127)) continue;
-      const dark = skinLum - luminance(source.data, i * 4);
-      const alpha = Math.min(255, (dark - 35) * 5) * (source.data[i * 4 + 3] / 255);
-      if (alpha <= 0) continue;
-      line.data.set(source.data.subarray(i * 4, i * 4 + 3), i * 4);
-      line.data[i * 4 + 3] = alpha;
-    }
-    const clean = dropIslands(line, g, 0.003);
-    if (area(alphaMask(clean)) > g * g * 0.008) closed = { id: `eye${side}_closed`, image: clean, state: true };
+    let stroke = lidStroke(drawings.closed, input, side);
+    if (area(alphaMask(stroke)) <= g * g * 0.008 && lid) stroke = lid.image;
+    const box = maskBounds(alphaMask(stroke, 40));
+    const socket = maskBounds(opening);
+    if (box && socket) closed = { id: `eye${side}_closed`, image: bendTo(stroke, smileBaseline(socket, box.w)), state: true };
   }
   if (!closed) notes.push(`${label} 감은 눈 그림을 만들지 못했습니다.`);
   return { rest, lid, closed };
 }
 
-function browPart(input: AssembleInput, side: Side): Layer | undefined {
-  const { face, split, figure } = input;
-  const layer = split.get("eyebrow");
-  if (!layer) return undefined;
-  const half = maskFrom(figure.width, figure.height, (_, x) => (side === "L" ? x >= face.mid.x : x < face.mid.x));
-  const eyes = or(
-    polygonMask(figure.width, figure.height, eyeOpening(face, "L", 1.05)),
-    polygonMask(figure.width, figure.height, eyeOpening(face, "R", 1.05)),
+/**
+ * What the original shows that the bare face does not: brows, the lower eye line, nose and blush, each
+ * in its own zone and never where front hair lies.
+ */
+function featureParts(input: AssembleInput, bare: Raster, hair: Mask, eyes: Mask) {
+  const { figure, face, split } = input;
+  const { g, mid } = face;
+  const { width, height } = figure;
+  const gap = new Float32Array(width * height);
+  for (let i = 0; i < gap.length; i++) {
+    const k = i * 4;
+    if (bare.data[k + 3] < 200 || figure.data[k + 3] < 200 || hair.data[i]) continue;
+    gap[i] = Math.hypot(figure.data[k] - bare.data[k], figure.data[k + 1] - bare.data[k + 1], figure.data[k + 2] - bare.data[k + 2]);
+  }
+  const differs = (zone: Mask, min: number) => maskFrom(width, height, (i) => zone.data[i] > 0 && gap[i] > min);
+  const part = (id: string, m: Mask, smallest: number): Layer | undefined => {
+    const kept = keepComponents(m, (c) => c.size > g * g * smallest);
+    return area(kept) > g * g * smallest ? { id, image: cut(figure, dilate(kept, 1)) } : undefined;
+  };
+  const out: { brows: Layer[]; lower: Layer[]; nose?: Layer; blush?: Layer } = { brows: [], lower: [] };
+  const seenBrows = split.get("eyebrow");
+  for (const side of SIDES) {
+    const half = maskFrom(width, height, (_, x) => (side === "L" ? x >= mid.x : x < mid.x));
+    const above = polygonMask(width, height, eyeOpening(face, side, 1.7).map((p) => ({ x: p.x, y: p.y - g * 0.34 })));
+    let zone = subtract(and(above, half), eyes);
+    if (seenBrows) zone = or(zone, subtract(and(and(alphaMask(seenBrows, 60), half), above), eyes));
+    const brow = part(`brow${side}`, differs(zone, 24), 0.003);
+    if (brow) out.brows.push(brow);
+    const around = subtract(and(polygonMask(width, height, eyeOpening(face, side, 1.35)), half), eyes);
+    const lower = part(`eye${side}_lower`, differs(around, 24), 0.002);
+    if (lower) out.lower.push(lower);
+  }
+  const eyeY = (face.eyeL.y + face.eyeR.y) / 2;
+  const nose = ellipseMask(width, height, { x: mid.x, y: eyeY + (face.mouth.y - eyeY) * 0.55 }, g * 0.14, (face.mouth.y - eyeY) * 0.24);
+  out.nose = part("nose", differs(nose, 14), 0.0008);
+  const cheeks = or(
+    ellipseMask(width, height, { x: face.eyeL.x + g * 0.08, y: face.eyeL.y + g * 0.4 }, g * 0.3, g * 0.17),
+    ellipseMask(width, height, { x: face.eyeR.x - g * 0.08, y: face.eyeR.y + g * 0.4 }, g * 0.3, g * 0.17),
   );
-  const m = subtract(and(alphaMask(layer, 40), half), eyes);
-  if (area(m) < face.g * face.g * 0.003) return undefined;
-  return { id: `brow${side}`, image: dropIslands(cut(layer, m), face.g, 0.001) };
+  const blush = createRaster(width, height);
+  let painted = 0;
+  for (let i = 0; i < gap.length; i++) {
+    if (!cheeks.data[i] || eyes.data[i] || gap[i] <= 4) continue;
+    blush.data.set(figure.data.subarray(i * 4, i * 4 + 3), i * 4);
+    blush.data[i * 4 + 3] = Math.min(255, (gap[i] - 4) * 22);
+    painted++;
+  }
+  if (painted > g * g * 0.02) out.blush = { id: "blush", image: blush };
+  return out;
+}
+
+/** The drawn face in the original's skin tone, so features lifted from the original sit on it. */
+function toneMatched(drawing: Raster, figure: Raster, where: Mask): Raster {
+  const shift = [0, 1, 2].map((c) => {
+    const d: number[] = [];
+    for (let i = 0; i < where.data.length; i += 3) {
+      const k = i * 4;
+      if (!where.data[i] || drawing.data[k + 3] < 200 || figure.data[k + 3] < 200) continue;
+      const v = figure.data[k + c] - drawing.data[k + c];
+      if (Math.abs(v) < 30) d.push(v);
+    }
+    d.sort((a, b) => a - b);
+    return d[Math.floor(d.length / 2)] ?? 0;
+  });
+  const out = { ...drawing, data: drawing.data.slice() };
+  for (let k = 0; k < out.data.length; k += 4) for (let c = 0; c < 3; c++) out.data[k + c] = out.data[k + c] + shift[c];
+  return out;
+}
+
+/**
+ * On the body only, far below any hair and where the two already agree, the original's sharper pixels
+ * take over, fading in so there is no seam to uncover.
+ */
+function sharpenFar(layers: Layer[], figure: Raster, near: Mask, g: number) {
+  const distance = distanceTo(near);
+  const { width, height } = figure;
+  for (let i = 0; i < width * height; i++) {
+    const k = i * 4;
+    const t = Math.min(1, (distance[i] - g) / (g * 0.25));
+    if (t <= 0 || figure.data[k + 3] < 250) continue;
+    let top = layers.length - 1;
+    while (top >= 0 && layers[top].image.data[k + 3] < 250) top--;
+    if (top < 0) continue;
+    const d = layers[top].image.data;
+    if (Math.hypot(figure.data[k] - d[k], figure.data[k + 1] - d[k + 1], figure.data[k + 2] - d[k + 2]) > 45) continue;
+    for (let c = 0; c < 3; c++) d[k + c] = d[k + c] + (figure.data[k + c] - d[k + c]) * t;
+  }
 }
 
 function mouthParts(input: AssembleInput, notes: string[]) {
-  const { figure, face, split, drawings } = input;
+  const { figure, face, split } = input;
   const { g, mouth } = face;
   const { width, height } = figure;
   const zone = ellipseMask(width, height, mouth, g * 0.55, g * 0.38);
@@ -541,87 +638,29 @@ function mouthParts(input: AssembleInput, notes: string[]) {
     area(lips) > g * g * 0.002 ? { id: "mouth_closed", image: original(figure, dilate(lips, g * 0.035)) } : undefined;
   if (!rest) notes.push("다문 입을 찾지 못했습니다.");
 
-  const states: Layer[] = [];
-  const openDraw = drawings.open;
-  if (openDraw) {
-    const changed = keepComponents(
-      morphOpen(
-        maskFrom(width, height, (i) => {
-          if (!zone.data[i] || openDraw.data[i * 4 + 3] < 128) return false;
-          return (
-            Math.hypot(
-              openDraw.data[i * 4] - figure.data[i * 4],
-              openDraw.data[i * 4 + 1] - figure.data[i * 4 + 1],
-              openDraw.data[i * 4 + 2] - figure.data[i * 4 + 2],
-            ) > 34
-          );
-        }),
-        g * 0.008,
-      ),
-      (c, i) => i < 3 && c.size > g * g * 0.004,
-    );
-    const shape = fillHoles(close(changed, g * 0.05));
-    const skinLum = 0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2];
-    // Inside of the mouth: what is clearly darker than skin, holes (tongue, teeth) included.
-    const dark = and(
-      shape,
-      maskFrom(width, height, (i) => skinLum - luminance(openDraw.data, i * 4) > 42),
-    );
-    const cavity = keepComponents(fillHoles(close(dark, g * 0.035)), (_, i) => i === 0);
-    if (area(cavity) > g * g * 0.008) {
-      const inner = cut(openDraw, cavity);
-      const tongueMask = morphOpen(
-        maskFrom(width, height, (i) => {
-          const k = i * 4;
-          if (!cavity.data[i]) return false;
-          const red = openDraw.data[k] - (openDraw.data[k + 1] + openDraw.data[k + 2]) / 2;
-          return red > 35 && luminance(openDraw.data, k) > 100;
-        }),
-        g * 0.01,
-      );
-      const deep = medianColor(openDraw, subtract(cavity, dilate(tongueMask, g * 0.01))) ?? [110, 40, 55];
-      for (let i = 0; i < tongueMask.data.length; i++)
-        if (tongueMask.data[i]) inner.data.set(deep, i * 4);
-      states.push({ id: "mouth_inner", image: inner, state: true });
-      if (area(tongueMask) > g * g * 0.003)
-        states.push({ id: "mouth_tongue", image: cut(openDraw, tongueMask), state: true });
-      const middle = maskBounds(cavity)!;
-      const teeth = morphOpen(
-        maskFrom(width, height, (i, _, y) => {
-          const k = i * 4;
-          if (!cavity.data[i] || y > middle.y + middle.h * 0.5) return false;
-          const low = Math.min(openDraw.data[k], openDraw.data[k + 1], openDraw.data[k + 2]);
-          return low > 190;
-        }),
-        g * 0.008,
-      );
-      if (area(teeth) > g * g * 0.002) {
-        for (let i = 0; i < teeth.data.length; i++) if (teeth.data[i]) inner.data.set(deep, i * 4);
-        states.push({ id: "mouth_teeth", image: cut(openDraw, teeth), state: true });
-      }
-      const ring = subtract(dilate(cavity, g * 0.04), erode(cavity, g * 0.012));
-      states.push({ id: "mouth_lip_open", image: cut(openDraw, and(ring, alphaMask(openDraw, 8))), state: true });
-    }
-  }
-  // The model tends to draw a much larger mouth than asked: bring it to the size the face takes.
-  const drawn = states.reduce((m, l) => or(m, alphaMask(l.image, 8)), createMask(width, height));
-  const box = maskBounds(drawn);
-  const wanted = Math.max(g * 0.5, (maskBounds(lips)?.w ?? 0) * 1.35);
-  if (box && box.w > wanted * 1.1) {
-    const k = wanted / box.w;
-    const shift = { scale: 1, dx: Math.round(mouth.x * (1 - k)), dy: Math.round(mouth.y * (1 - k)) };
-    for (const state of states)
-      state.image = place(resizeRaster(state.image, Math.round(width * k), Math.round(height * k)), shift, width, height);
-  }
-  if (!states.length) notes.push("벌린 입 그림을 만들지 못했습니다.");
+  const box = maskBounds(lips);
+  const wide = Math.min(g * 0.52, Math.max(g * 0.34, (box?.w ?? 0) * 1.4));
+  const centre = box ? box.x + box.w / 2 : mouth.x;
+  const corners = (box ? box.y + box.h / 2 : mouth.y) - wide * 0.06;
+  // Clear of the chin line.
+  const tall = Math.min(wide * 0.55, Math.max(g * 0.08, face.chin.y - g * 0.14 - corners));
+  const dark = where(figure, (i) => lips.data[i / 4] > 0 && luminance(figure.data, i) < (0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2]) - 50);
+  const line = medianColor(figure, dark) ?? [126, 62, 74];
+  const pictures = drawMouth(width, height, { cx: centre, cy: corners, width: wide, height: tall }, line);
+  const states: Layer[] = [
+    { id: "mouth_inner", image: pictures.inner, state: true },
+    { id: "mouth_tongue", image: pictures.tongue, state: true },
+    { id: "mouth_teeth", image: pictures.teeth, state: true },
+    { id: "mouth_lip_open", image: pictures.lip, state: true },
+  ];
   return { rest, states };
 }
 
 /** Glasses and headwear are the original's own pixels, when the split really found them. */
-function wornParts(input: AssembleInput): { glasses?: Layer; headwear?: Layer } {
-  const { face, split } = input;
+function wornParts(input: AssembleInput, hair: Mask): { glasses?: Layer; headwear?: Layer; backing?: Layer; colour?: Rgb } {
+  const { face, split, figure } = input;
   const { g } = face;
-  const out: { glasses?: Layer; headwear?: Layer } = {};
+  const out: ReturnType<typeof wornParts> = {};
   const eyewear = split.get("eyewear");
   if (eyewear) {
     const m = alphaMask(eyewear, 60);
@@ -634,45 +673,110 @@ function wornParts(input: AssembleInput): { glasses?: Layer; headwear?: Layer } 
         c.bounds.h > g * 0.35 &&
         c.size > g * g * 0.08,
     );
-    if (frame) out.glasses = { id: "acc_glasses", image: dropIslands(cut(eyewear, m), g, 0.002) };
+    if (frame) out.glasses = { id: "acc_glasses", image: dropIslands(cut(figure, m), g, 0.002) };
   }
   const headwear = split.get("headwear");
   if (headwear) {
     const m = alphaMask(headwear, 60);
-    const hair = split.get("front hair");
+    const front = split.get("front hair");
     const own = medianColor(headwear, m);
-    const hairColor = hair && medianColor(hair);
+    const hairColor = front && medianColor(front);
     const differs = !own || !hairColor || Math.hypot(own[0] - hairColor[0], own[1] - hairColor[1], own[2] - hairColor[2]) > 45;
-    if (area(m) > g * g * 0.15 && differs) out.headwear = { id: "hat", image: dropIslands(cut(headwear, m), g, 0.01) };
+    if (area(m) > g * g * 0.15 && differs) {
+      // Its own outline is part of it: take what differs from hair right around what the split found.
+      const grown = and(dilate(m, g * 0.05), and(alphaMask(figure, 8), invert(hair)));
+      out.headwear = { id: "hat", image: dropIslands(cut(figure, grown), g, 0.01) };
+      out.colour = own;
+      const inside = erode(fillHoles(close(m, g * 0.1)), g * 0.09);
+      const backing = createRaster(figure.width, figure.height);
+      if (own) for (let i = 0; i < inside.data.length; i++) if (inside.data[i]) backing.data.set([...own, 255], i * 4);
+      if (area(inside) > 0) out.backing = { id: "hat_back", image: backing };
+    }
   }
   return out;
 }
 
 /** All layers, bottom to top. */
-export function assemble(input: AssembleInput): Assembly {
+export function assemble(given: AssembleInput): Assembly {
   const notes: string[] = [];
-  const worn = wornParts(input);
-  // Worn things are drawn above; the hair and body drawings must not repeat them.
-  const eyes = SIDES.map((side) => eyeParts(input, side, notes));
-  const brows = SIDES.map((side) => browPart(input, side)).filter((l): l is Layer => !!l);
-  const mouth = mouthParts(input, notes);
-  const hair = hairMasks(input);
-  const front = frontParts(input, hair.front);
+  const g = given.face.g;
+  const figure = removeRim(given.figure, g);
+  const input = { ...given, figure };
+  const { face, split } = input;
+  const { width, height } = figure;
+
+  // Every drawing is bent onto the original's lines where hair and features do not hide them.
+  const colors = hairColors(split);
+  const rough = maskFrom(width, height, (i) => figure.data[i * 4 + 3] > 8 && hairLike(figure, i * 4, colors));
+  const splitHair = ["front hair", "back hair", "headwear"].reduce((m, tag) => {
+    const layer = split.get(tag);
+    return layer && tag !== "back hair" ? or(m, alphaMask(layer, 60)) : m;
+  }, createMask(width, height));
+  const hidden = dilate(or(and(rough, dilate(splitHair, g * 0.1)), splitHair), g * 0.06);
+  const clear = subtract(maskFrom(width, height, (i) => i >= 0), hidden);
+  const bodyTrust = and(clear, maskFrom(width, height, (_, __, y) => y > face.chin.y - g * 0.3));
+  const bend = (drawing: Raster | undefined, trust: Mask) => drawing && warpOnto(drawing, figure, trust, g);
+  const eyes = or(polygonMask(width, height, eyeOpening(face, "L", 1.4)), polygonMask(width, height, eyeOpening(face, "R", 1.4)));
+  const faceTrust = and(subtract(subtract(faceRegion(face, width, height), splitHair), eyes), alphaMask(figure, 8));
+  const drawings: Drawings = {
+    ...given.drawings,
+    body: bend(given.drawings.body, bodyTrust)!,
+    torso: bend(given.drawings.torso, bodyTrust),
+    arms: bend(given.drawings.arms, bodyTrust),
+    bare: toneMatched(bend(given.drawings.bare, faceTrust)!, figure, faceTrust),
+  };
+  const bent = { ...input, drawings };
+
+  const hair = hairMasks(bent);
+  const allHair = or(hair.front, hair.rear);
+  const worn = wornParts(bent, hair.front);
+  const eyeSides = SIDES.map((side) => eyeParts(bent, side, notes));
+  const bare = facePart(bent);
+  const mouth = mouthParts(bent, notes);
+  const features = featureParts(bent, bare, hair.front, or(polygonMask(width, height, eyeOpening(face, "L", 1.12)), polygonMask(width, height, eyeOpening(face, "R", 1.12))));
+  const front = frontParts(bent, hair.front);
+  for (const [i, side] of SIDES.entries()) {
+    const lid = eyeSides[i].lid;
+    if (!lid) continue;
+    const zone = polygonMask(width, height, eyeOpening(face, side, 1.5));
+    const centre = (side === "L" ? face.eyeL : face.eyeR).y;
+    const iris = eyeSides[i].rest.find((l) => l.id.endsWith("_iris"));
+    for (let p = 0; p < width * Math.min(height, Math.floor(centre)); p++) {
+      const k = p * 4;
+      if (!zone.data[p] || hair.front.data[p] || bare.data[k + 3] < 200 || (iris && iris.image.data[k + 3] > 127)) continue;
+      if (luminance(bare.data, k) - luminance(figure.data, k) > 40) lid.image.data.set(figure.data.subarray(k, k + 4), k);
+    }
+  }
+
+  const body = bodyParts(bent, notes);
+  const nearHair = [hair.front, hair.rear, ...(worn.headwear ? [alphaMask(worn.headwear.image, 60)] : [])].reduce(or);
+  sharpenFar(
+    body.filter((l) => l.id !== "neck"),
+    figure,
+    or(nearHair, maskFrom(width, height, (_, __, y) => y < face.chin.y + g * 0.6)),
+    g,
+  );
+
+  const clothesColour = medianColor(drawings.torso ?? drawings.body, maskFrom(width, height, (_, __, y) => y > face.chin.y + g * 0.8));
+  const others = [clothesColour, worn.colour].filter((c): c is Rgb => !!c);
   const layers: Layer[] = [
-    ...rearParts(input, hair.rear, or(hair.front, hair.rear)),
-    ...bodyParts(input, notes),
-    { id: "face", image: facePart(input) },
+    ...(worn.backing ? [worn.backing] : []),
+    ...rearParts(bent, allHair, others, notes),
+    ...body,
+    { id: "face", image: bare },
+    ...(features.blush ? [features.blush] : []),
+    ...(features.nose ? [features.nose] : []),
     ...mouth.states,
     ...(mouth.rest ? [mouth.rest] : []),
-    ...eyes.flatMap((e) => e.rest),
+    ...eyeSides.flatMap((e) => e.rest),
+    ...features.lower,
     ...front,
     // Lashes, closed lids and brows read through the fringe, as this art style draws them.
-    ...eyes.flatMap((e) => (e.lid ? [e.lid] : [])),
-    ...eyes.flatMap((e) => (e.closed ? [e.closed] : [])),
-    ...brows,
+    ...eyeSides.flatMap((e) => (e.lid ? [e.lid] : [])),
+    ...eyeSides.flatMap((e) => (e.closed ? [e.closed] : [])),
+    ...features.brows,
     ...(worn.glasses ? [worn.glasses] : []),
     ...(worn.headwear ? [worn.headwear] : []),
   ];
-  const restored = restoreVisible(layers, { figure: input.figure, face: input.face, bare: input.drawings.bare, hair: or(hair.front, hair.rear), front: hair.front, colors: hairColors(input.split) });
-  return { layers: restored.filter((l) => maskBounds(alphaMask(l.image, 8))), notes };
+  return { layers: layers.filter((l) => maskBounds(alphaMask(l.image, 8))), notes };
 }
