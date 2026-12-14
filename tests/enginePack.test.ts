@@ -78,6 +78,8 @@ function project(parts: Part[], extra: Partial<Project> = {}): Project {
     provider: "layers",
     ...createDefaultProjectRigState("ld"),
     createdAt: "2026-12-13T00:00:00.000Z",
+    // These small drawings are about the full rig; "auto" has its own tests.
+    engineExport: { headTurn: "large" },
     ...extra,
   };
 }
@@ -367,7 +369,7 @@ describe("buildEnginePack", () => {
     for (const lang of ["zh-CN", "en", "ko"])
       expect(Object.values(info.i18n[lang]).every((v) => typeof v === "string" && v.length > 0)).toBe(true);
     expect(decodePngRgba(bytesOf(pack, "avatar.png")).width).toBe(256);
-    expect(codes(pack)).toEqual(["no_closed_eyes"]);
+    expect(codes(pack)).toEqual(["drawn_closed_eyes"]);
     const iris = rig.parts.find((p: { id: string }) => p.id === "eye_L_iris");
     expect(iris.clipBy).toBe("eye_L_sclera");
   });
@@ -518,5 +520,33 @@ describe("nose", () => {
     expect(idsOf(nose)).toContain("nose");
     const blush = await buildEnginePack(project([...full(), part("face_detail", [32, 34, 68, 40], [240, 150, 150])]));
     expect(idsOf(blush)).toContain("face_detail");
+  });
+});
+
+describe("closed eyes and head turn in the pack", () => {
+  it("draws a smile eye for art without one, and says so", async () => {
+    const pack = await buildEnginePack(project(full()), { packId: "arc" });
+    expect(idsOf(pack)).toEqual(expect.arrayContaining(["eye_L_closed", "eye_R_closed"]));
+    expect(codes(pack)).toContain("drawn_closed_eyes");
+    expect(codes(pack)).not.toContain("no_closed_eyes");
+  });
+
+  it("turns softly on auto when the art cannot carry it, with the reason", async () => {
+    // No rear hair at all.
+    const art = full().filter((p) => p.id !== "hair_back");
+    const pack = await buildEnginePack(project(art, { engineExport: undefined }), { packId: "auto" });
+    expect(pack.headTurn).toBe("soft");
+    expect(pack.issues.find((i) => i.code === "soft_head_turn")?.message).toContain("뒷머리가 얼굴 뒤로");
+  });
+
+  it("writes a soft rig at texture size without a face turn", async () => {
+    const large = await buildEnginePack(project(full(), { engineExport: { headTurn: "large" } }), { packId: "turn" });
+    expect(large.headTurn).toBe("large");
+    const soft = await buildEnginePack(project(full(), { engineExport: { headTurn: "soft" } }), { packId: "turn" });
+    expect(soft.headTurn).toBe("soft");
+    expect(jsonOf(soft, "rig.json").faceTurn).toBeUndefined();
+    expect(jsonOf(soft, "rig.json").canvasWidth).toBe(W);
+    // Chosen by hand, so there is nothing to explain.
+    expect(codes(soft)).not.toContain("soft_head_turn");
   });
 });

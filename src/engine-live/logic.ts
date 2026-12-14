@@ -84,6 +84,7 @@ export function packSources(project: Project): unknown[] {
     project.rigProfile,
     project.shapeAssets,
     project.shapePresets,
+    project.engineExport,
   ];
 }
 

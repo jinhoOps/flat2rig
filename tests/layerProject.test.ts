@@ -201,6 +201,16 @@ describe("B1 layered PSD → project", () => {
     expect(strFromU8(again["project.json"])).toBe(strFromU8(first["project.json"]));
   });
 
+  it("keeps the head-turn choice with the project and rejects an unknown one", async () => {
+    const { project } = await built();
+    const saved = await saveProject({ ...project, engineExport: { headTurn: "soft" } }, { version: 3 });
+    expect(loadProject(saved).engineExport).toEqual({ headTurn: "soft" });
+    const files = unzipSync(saved);
+    const meta = JSON.parse(strFromU8(files["project.json"]));
+    const bad = { ...files, "project.json": strToU8(JSON.stringify({ ...meta, engineExport: { headTurn: "hard" } })) };
+    expect(() => loadProject(zipSync(bad))).toThrow(/라이브 내보내기/);
+  });
+
   it("rejects a malformed layer record instead of loading it half-validated", async () => {
     const { project } = await built();
     const files = unzipSync(await saveProject(project, { version: 3 }));

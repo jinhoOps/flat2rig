@@ -467,6 +467,9 @@ export interface StateLayer {
   texture: string;
 }
 
+/** How far the head turns in the live engine: chosen from the art, fully, or calmly. */
+export type HeadTurn = "auto" | "large" | "soft";
+
 export interface Project {
   schemaVersion: 3 | 4;
   name: string;
@@ -507,6 +510,8 @@ export interface Project {
   /** E1b: hidden PSD layers the live engine shows only in some state (closed eyes, open mouth).
    * The app's own rig does not draw them. */
   stateLayers?: StateLayer[];
+  /** Choices for the live engine pack. */
+  engineExport?: { headTurn: HeadTurn };
   /** B6: per-part fingerprints for external art.psd roundtrip change detection. */
   artPsdMeta?: ArtPsdPartMeta[];
   /** v0.3: solved skinning read from the project file, valid for these parts until they change. */

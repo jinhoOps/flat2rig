@@ -3,17 +3,21 @@
  * Works from the engine's public file format; no engine code is used (LangCore is AGPL-3.0).
  */
 import { effectiveMask } from "../engine";
+import { drawClosedEye } from "./closedEye";
+import { softTurnReason, turnSigns } from "./headTurn";
 import { encodePngRgba } from "../layerProject";
 import type { Part, Project, ShapeSubstituteAsset } from "../types";
 import { engineTarget, isValidPackId, makePackId, uniqueId, type EngineGroup, type PartPlace } from "./ids";
 import {
   blendIssue,
+  drawnClosedEyeIssue,
   faceTurnIssue,
   landmarkIssues,
   layerIssues,
   missingEyeWhiteIssue,
   mouthInFaceIssue,
   singleLayerEyeIssue,
+  softTurnIssue,
   staticMouthIssue,
   unmappedIssue,
   type EnginePackIssue,
@@ -55,6 +59,8 @@ export interface EnginePackFile {
 export interface EnginePack {
   packId: string;
   files: EnginePackFile[];
+  /** How far the head turns, after "auto" was resolved. */
+  headTurn?: "large" | "soft";
   /** When any issue is an `error`, `files` is empty. */
   issues: EnginePackIssue[];
 }
@@ -252,6 +258,8 @@ export function planEngineLayers(
 
   const missingWhite = addEyeApertures(layers, used, width, height);
   if (missingWhite.length) issues.push(missingEyeWhiteIssue(missingWhite));
+  const drawn = addDrawnClosedEyes(project, layers, used);
+  if (drawn.length) issues.push(drawnClosedEyeIssue(drawn));
 
   // A mouth painted into the face cannot be hidden, so drawings are not laid over it.
   const hasMouth = parts.some((p) => p.id.startsWith("mouth"));
@@ -341,6 +349,30 @@ function addEyeApertures(layers: EnginePackLayer[], used: Set<string>, width: nu
   return sides;
 }
 
+/**
+ * A smile swaps the open eye for `eye_*_closed`; without that layer the eye vanishes. Draws it from
+ * the upper lash where neither the art nor a shape asset has one. Returns the sides drawn.
+ */
+function addDrawnClosedEyes(project: Project, layers: EnginePackLayer[], used: Set<string>): string[] {
+  const { width, height, landmarks } = project;
+  const sides: string[] = [];
+  for (const side of ["L", "R"]) {
+    const id = `eye_${side}_closed`;
+    const find = (piece: string) => layers.find((l) => l.id === `eye_${side}_${piece}`);
+    const lash = find("lashes_upper");
+    if (used.has(id) || !lash) continue;
+    const opening = find("sclera") ?? find("iris");
+    const pixels = drawClosedEye(lash.pixels(), opening?.pixels(), width, height, landmarks.eyeL, landmarks.eyeR);
+    if (!pixels) continue;
+    let last = 0;
+    layers.forEach((l, i) => l.id.startsWith(`eye_${side}_`) && (last = i));
+    used.add(id);
+    layers.splice(last + 1, 0, { id, name: `감은 눈 ${side}`, group: "face", partIds: [], pixels: () => pixels });
+    sides.push(side);
+  }
+  return sides;
+}
+
 /** Which layer each layer is clipped to. */
 export function clipTarget(id: string, ids: ReadonlySet<string>): string | undefined {
   const eye = /^eye_([LR])_(iris|highlight_main|highlight_sub|starry)/.exec(id);
@@ -390,15 +422,14 @@ export async function buildEnginePack(
   const textureHeight = Math.max(1, Math.round(height * scale));
   const { eyeL, eyeR, chin, crown } = project.landmarks;
   const gap = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y) * scale;
-  const k = rigScale(gap);
-  const units = (v: number) => Math.round(v * k * 100) / 100;
 
   const plan = planEngineLayers(project);
   issues.push(...plan.issues);
 
   const root = `public/characters/${packId}`;
   const files: EnginePackFile[] = [];
-  const specs: RigPartSpec[] = [];
+  const rendered: { layer: EnginePackLayer; bounds: Bounds; shoulder?: [number, number] }[] = [];
+  const seen: { id: string; data: Uint8ClampedArray }[] = [];
   const rest: Uint8ClampedArray[] = [];
   let accent: string | undefined;
   for (const layer of plan.layers) {
@@ -412,17 +443,32 @@ export async function buildEnginePack(
     if (!/^(eye_[LR]_closed|mouth_cavity|mouth_lip_open|mouth_tongue|mouth_teeth)/.test(layer.id))
       rest.push(raster.data);
     files.push({ path: `${root}/parts/${layer.id}.png`, bytes: encodePngRgba(crop.data, bounds.w, bounds.h) });
-    const shoulder = /^arm_[LR]$/.test(layer.id) ? shoulderPoint(crop, bounds) : undefined;
-    specs.push({
-      id: layer.id,
-      name: layer.name,
-      group: layer.group,
-      bounds: { x: units(bounds.x), y: units(bounds.y), w: units(bounds.w), h: units(bounds.h) },
-      ...(shoulder ? { pivot: [units(shoulder[0]), units(shoulder[1])] as Vec } : {}),
-    });
+    if (/^(back_hair|hair_|headdress|face_base)/.test(layer.id)) seen.push({ id: layer.id, data: raster.data });
+    rendered.push({ layer, bounds, shoulder: /^arm_[LR]$/.test(layer.id) ? shoulderPoint(crop, bounds) : undefined });
     // Let the webview stay responsive on large projects.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
+
+  const choice = project.engineExport?.headTurn ?? "auto";
+  const at = (p: { x: number; y: number }) => ({ x: p.x * scale, y: p.y * scale });
+  const reason =
+    choice === "auto"
+      ? softTurnReason(
+          turnSigns(seen, textureWidth, textureHeight, { eyeL: at(eyeL), eyeR: at(eyeR), chin: at(chin), crown: at(crown) }),
+        )
+      : undefined;
+  const headTurn = choice === "soft" || reason ? "soft" : "large";
+  if (reason) issues.push(softTurnIssue(reason));
+  // Soft: rig units are texture pixels and there is no face turn, so the engine's motion stays small.
+  const k = headTurn === "soft" ? 1 : rigScale(gap);
+  const units = (v: number) => Math.round(v * k * 100) / 100;
+  const specs: RigPartSpec[] = rendered.map(({ layer, bounds, shoulder }) => ({
+    id: layer.id,
+    name: layer.name,
+    group: layer.group,
+    bounds: { x: units(bounds.x), y: units(bounds.y), w: units(bounds.w), h: units(bounds.h) },
+    ...(shoulder ? { pivot: [units(shoulder[0]), units(shoulder[1])] as Vec } : {}),
+  }));
 
   const ids = new Set(specs.map((s) => s.id));
   issues.push(
@@ -441,8 +487,8 @@ export async function buildEnginePack(
   }
 
   const pivots = derivePivots(project, scale * k);
-  const turn = chinHeight(project);
-  if (turn === undefined) issues.push(faceTurnIssue());
+  const turn = headTurn === "soft" ? undefined : chinHeight(project);
+  if (headTurn === "large" && turn === undefined) issues.push(faceTurnIssue());
   const rig = buildRig({
     packId,
     modelName: project.name,
@@ -465,6 +511,7 @@ export async function buildEnginePack(
   });
   return {
     packId,
+    headTurn,
     files: [
       { path: `src/characters/${packId}/pack.json`, bytes: json(pack) },
       { path: `${root}/rig.json`, bytes: json(rig) },
