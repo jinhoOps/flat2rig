@@ -136,18 +136,26 @@ node tools/characters/build.mjs --char sutteang --drawing <원화> --matte <누�
 
 ## 전신 조립 (`builder: "full"`, `char_full.py`)
 
-분리 파츠는 머리에 쓰고 몸은 정리 시트의 선 전신에서 잘라 냅니다(설정 예: `config/rritteang-full.json`). 리땡(`f2r-rritteang-v3`)에서 확인한 규칙입니다.
+머리(후드·리본·핀·눈 위 앞머리·얼굴·눈·안경·입·후드 뒤 테두리)는 분리 파츠를, 치마·다리·신발은 정리 시트의 선 전신을 씁니다. 후드티·팔·카라, 눈 아래 앞·옆머리, 뒷머리는 로컬 이미지 모델이 **통째로 그린 레이어**를 전신에 정합해 씁니다(설정 예: `config/rritteang-full.json`, 리땡 `f2r-rritteang-v4`).
 
-- 머리 파츠는 눈 선 기울기만큼 세운 뒤, 시트 전신의 눈 간격과 턱에 맞춥니다. 턱·볼 윤곽은 설정의 매끈한 곡선 하나(`faceContour`)로 다시 그립니다.
-- 웃는 눈(`eye_*_closed`)은 `ParamEyeLOpen 0` + `ParamEyeLSmile 1`일 때 보입니다. 눈만 감으면 `lashBend`가 속눈썹을 휩니다.
-- 머리에 쓰는 후드는 앞머리 파츠에 합칩니다(`hoodInBangs`). 액세서리로 두면 고개를 돌릴 때 머리카락보다 늦게 움직여 틈이 생깁니다.
-- 후드 뒤(`headdress_back`)는 후드 외곽을 안으로 줄이고 귀 같은 돌기를 지운 털색 복제본입니다. 정면에서는 안 보이고 돌리면 가까운 쪽에 테두리만 나옵니다. 돌기를 남기면 늘어진 꼬리처럼 보입니다.
-- 앞 곱슬머리는 앞머리 파츠에서 턱 높이에서 가닥 끝으로 끝내고, 그 아래는 시트 전신에서 가져와 얼굴 앞에 그립니다. 파츠 이미지가 끝난 자리를 그대로 두면 세로 직선이 남습니다.
-- 뒷머리는 후드 안쪽에서 얼굴 전체 뒤까지 한 덩어리의 어두운 머리로 채웁니다(`massInset`). 윗바깥 모서리는 안으로 좁혀 돌려도 후드 밖으로 나오지 않게 합니다.
-- 머리를 걷어 낸 어깨는 남은 얼룩을 고치지 말고 후드 천 색과 외곽선으로 새로 칠합니다(`shoulder`).
-- 소매는 다각형 안의 천 색 덩어리에 선 두께만 더해 잘라야 뒤의 머리카락이 따라오지 않습니다. 소맷단 아래(`cuffFrom`)는 다각형 안을 모두 남겨야 손목이 파이지 않습니다.
-- 시트 종이의 흰 테두리와 선 사이에 갇힌 종이 조각은 몸 파츠에서 지웁니다. 흰 배경에서는 안 보이므로 중간 톤 배경에서 확인합니다.
-- 남은 한계: 고개 ±30에서 아래쪽 옆머리 끝이 거칠게 보입니다.
+평평한 그림 한 장에서 머리카락과 옷을 잘라 스크립트로 메우면 어깨 얼룩, 뭉툭한 머리끝, 렌즈 위 잔상이 반복해서 남았습니다. 가려진 쪽이 있는 파츠는 처음부터 통째로 그립니다.
+
+```
+python tools/characters/register_layers.py prepare --figure front3x-cut.png --sheet concept-sheet.png --dir WHOLE
+python tools/characters/qwen_edit.py --jobs WHOLE/jobs.json --comfy-dir <ComfyUI>
+python tools/characters/register_layers.py register --figure ... --sheet ... --dir WHOLE --body 2 --front 1 --rear 2
+python tools/characters/build.py --config tools/characters/config/rritteang-full.json --drawing front3x.png --crop parts=<받은 파츠> --crop whole=WHOLE --out <out>
+```
+
+- 그리기 지시는 `prompts/whole_{body,front,rear}.txt`입니다. 리땡은 세 레이어 모두 시드 3개 안에서 쓸 만하게 나왔고, 정합 오차는 눈으로 겹쳐 확인합니다.
+- 몸은 초록 배경, 머리카락은 흰 배경에서 그려야 잘 빠집니다.
+- 그린 색은 시트의 천 색·머리 색 중앙값에 맞춥니다.
+- 옆머리는 눈·안경보다 아래 순번(`after`)에 둡니다. 관자놀이 덮개가 렌즈 위에 올라오면 붓 자국처럼 보입니다.
+- 머리 파츠의 앞머리는 관자놀이에서 앞머리 가운데로 매끄럽게 내려 끝냅니다(`fringe`). 구간을 나눠 자르면 곧은 선이 남습니다.
+- 몸통은 소매 밑에도 옷으로 이어 그립니다(`trunkSide`). 얼굴 뒤 카라는 평평한 그늘색으로 채우고 목 선을 다시 긋습니다.
+- 시트 종이의 흰 테두리는 지우되, 손가락은 테두리보다 가늘어 살색(따뜻한 색)은 남깁니다. 흰 배경에서는 안 보이므로 중간 톤 배경에서 2배로 확인합니다.
+- 고개를 돌려 찍은 정지 화면은 엔진의 자동 깜빡임에 걸릴 수 있어 `shots.mjs`가 세 번 찍어 눈 뜬 장면을 고릅니다.
+- 남은 한계: 팔을 바깥으로 끝까지 들면(`ParamArm +1`) 몸통 옆선이 거칠게 보입니다.
 
 ## 정렬된 파츠 세트를 받은 경우 (`builder: "sutteang2"`, `char_sutteang2.py`)
 

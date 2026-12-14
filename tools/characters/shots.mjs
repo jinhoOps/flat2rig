@@ -82,7 +82,14 @@ for (const [name, params] of Object.entries(args.motion ? {} : poses)) {
   const { expression, ...values } = params;
   await post({ expression: expression ?? "neutral", params: { ...NEUTRAL, ...values } });
   await page.waitForTimeout(1600);
-  await page.screenshot({ path: path.join(out, `${name}.png`), omitBackground: true });
+  // The engine blinks on its own: open eyes carry more detail, so the largest of a few stills is the one without a blink.
+  let best = null;
+  for (let i = 0; i < 3; i++) {
+    const shot = await page.screenshot({ omitBackground: true });
+    if (!best || shot.length > best.length) best = shot;
+    await page.waitForTimeout(350);
+  }
+  fs.writeFileSync(path.join(out, `${name}.png`), best);
 }
 await post({ params: NEUTRAL });
 

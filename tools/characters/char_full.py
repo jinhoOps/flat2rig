@@ -2,8 +2,9 @@
 
   crops["parts"]/  the four head parts of char_layers (a tilted bust), and concept-sheet.png
 
-The head parts are cut as in char_layers, turned upright and laid on the sheet's front figure. Body, arms, legs and
-the loose front locks come from that figure, the rear hair from the sheet's back view, all upscaled by cfg["scale"].
+The head parts are cut as in char_layers, turned upright and laid on the sheet's front figure. Legs, shoes and skirt come from that figure; hoodie, arms, collar, front
+locks and rear hair are whole layers drawn by the local image model and registered onto it (register_layers.py).
+  crops["whole"]/  layer_body.png, layer_front.png, layer_rear.png
 """
 
 import copy
@@ -216,178 +217,133 @@ def build(cfg, original, fg, fused, crops, shape):
     fur_rgb = fur * (1 - rim) + line * rim
     parts["headdress_back"] = lib.layer(fur_rgb.astype(np.float32), ndimage.gaussian_filter(sil.astype(np.float32), 0.8))
 
-    # Front hair ends beside the jaw; the loose locks below come from the sheet. No hood line travels with it.
+    # The head art keeps the fringe: everything of it below the eye line beside the fringe is redrawn hair.
     seen = hood_mask | (parts["hair_bangs"][..., 3] > 0.5)
     outer = ndimage.distance_transform_edt(ndimage.binary_fill_holes(ndimage.binary_closing(seen, iterations=12)))
-    side_out = lib.smoothstep(gap * 0.66, gap * 1.0, np.abs(xx - split))
-    end = recut.jagged(xx, yy, eye_y + gap * 0.3 + side_out * (chin - eye_y + gap * 0.3), gap * 0.3)
-    for name in ("hair_bangs", "hair_side_R", "hair_side_L"):
-        piece = parts.pop(name, None)
-        if piece is None:
-            continue
-        piece[..., 3] *= end
-        piece[..., 3] *= ~((outer < 34) & (yy < eye_y) & ndimage.binary_dilation(hood_mask, iterations=26))
-        parts[name] = piece
-    bangs = parts.pop("hair_bangs")
-    for side in ("hair_side_R", "hair_side_L"):
-        if side in parts:
-            bangs = lib.over(bangs, parts.pop(side))
-    # Hood scraps and locks that hooked under the jaw do not belong to a level head.
-    pale = (bangs[..., :3] @ LUMA > 0.6) & (yy > eye_y + gap * 0.3)
-    bangs[..., 3] *= ~ndimage.binary_dilation(ndimage.binary_opening(pale, iterations=1), iterations=4)
-    far = np.abs(xx - split) - gap * cfg["bangsReach"]
-    below = recut.jagged(xx, yy, eye_y + gap * 0.15 - np.clip(far, 0, gap) * 0.6, gap * 0.3)
-    bangs[..., 3] *= np.where(far > -gap * 0.3, below, 1)
+    for name in ("hair_side_R", "hair_side_L"):
+        parts.pop(name, None)
+    bangs = parts["hair_bangs"]
+    across = np.abs(xx - split)
+    # Its end drops smoothly from the temples into the fringe, so no straight edge is left.
+    bangs[..., 3] *= recut.jagged(xx, yy, eye_y - gap * 0.2 + np.clip(gap * cfg["fringe"] * 1.3 - across, 0, None) * 2.5, gap * 0.3)
+    bangs[..., 3] *= ~((outer < 34) & (yy < eye_y) & ndimage.binary_dilation(hood_mask, iterations=26))
     parts["hair_bangs"] = islands(bangs, 2500)
     for name in ("ear_R", "ear_L"):
         parts[name] = islands(parts[name], 800)
 
-    # Body from the sheet's front figure.
+    # Whole layers drawn by the image model and registered to the figure (register_layers.py).
+    whole = Path(crops["whole"])
+    drawn = {name: lib.load(whole / f"layer_{name}.png").astype(np.float32) for name in ("body", "front", "rear")}
     sheet = Image.open(pdir / "concept-sheet.png").convert("RGB")
-    front = sheet_crop(sheet, cfg["front"], scale)
-    assert front.shape[:2] == shape, (front.shape, shape)
-    rgb, a = front[..., :3], front[..., 3]
-    lum = rgb @ LUMA
-    hairish = (lum < 0.66) & (a > 0.05)
+    figure = sheet_crop(sheet, cfg["front"], scale)
+    assert figure.shape[:2] == shape == drawn["body"].shape[:2], (figure.shape, drawn["body"].shape, shape)
+    ink = lambda l, low, high: (l[..., 3] > 0.95) & (l[..., :3] @ LUMA > low) & (l[..., :3] @ LUMA < high)
 
-    locks = {}
-    for side, pts in cfg["locks"].items():
-        area = mask_of(pts)
-        strand = area & hairish
-        strand = ndimage.binary_opening(ndimage.binary_closing(strand, iterations=4), iterations=2) & area & (lum < 0.8)
-        locks[side] = strand
-        lock = front.copy()
-        hair_only = ndimage.binary_opening(strand & (lum < 0.74), iterations=2)
-        lock[..., 3] = a * ndimage.gaussian_filter(hair_only.astype(np.float32), 0.7).clip(0, 1)
-        # Its upper end thins into strand tips under the front hair.
-        lock[..., 3] *= 1 - recut.jagged(xx, yy, to_canvas([0, cfg["lockTop"]])[1], 60)
-        # The outer strands end in tips at chin height; only the front lock runs down onto the chest.
-        hem = recut.jagged(xx, yy, to_canvas([0, cfg["outerEnd"]])[1] + ((np.abs(xx - split) / gap - 1.7) * -90).clip(-60, 90), 90)
-        lock[..., 3] *= np.where(np.abs(xx - split) > gap * 1.2, hem, 1)
-        parts[f"hair_side_{side}"] = islands(lock, 1500)
-    covered = ndimage.binary_dilation(locks["R"] | locks["L"], iterations=cfg["lockCover"])
-    covered |= ndimage.binary_dilation((lum < 0.66) & ndimage.binary_dilation(covered, iterations=55), iterations=7)
+    def tint(layer, ref, low, high):
+        """Shift a drawn layer so its typical colour is the sheet's; lines and highlights move less."""
+        offset = np.median(ref, axis=0) - np.median(layer[..., :3][ink(layer, low, high)], axis=0)
+        weight = lib.smoothstep(0.12, low, layer[..., :3] @ LUMA)[..., None]
+        layer[..., :3] = np.clip(layer[..., :3] + offset * weight, 0, 1)
+        return layer
 
-    arms = {side: mask_of(pts) & ~mask_of(cfg["skirt"]) for side, pts in cfg["arms"].items()}
-    torso_area = mask_of(cfg["torso"]) & ~arms["R"] & ~arms["L"]
-    neck_area = mask_of(cfg["neck"])
-    skin = neck_area & (rgb[..., 0] > rgb[..., 2] + 0.02) & (lum > 0.6) & (a > 0.9)
-    torso_mask = torso_area & (a > 0.02) & ~skin
-    # Where a lock lay on the sweater, paint the sweater back and close the lines it crossed.
-    cloth = ndimage.binary_erosion((a > 0.9) & (lum > 0.74) & ~covered & ~skin, iterations=3)
-    fill = torso_mask & covered & (yy > chin)
-    torso_rgb = smooth_fill(rgb, cloth, fill)
-    seam = np.array(cfg["outline"], np.float32) / 255
-    torso = lib.layer(torso_rgb, np.where(fill, 1.0, a * torso_mask))
-    # Its sides go on a little under the arms.
-    under = ndimage.binary_dilation(torso_mask & (yy > chin + gap * 0.3), iterations=40) & (arms["R"] | arms["L"]) & (a > 0.5)
-    under &= yy < to_canvas([0, cfg["underArmBottom"]])[1]
-    torso[..., :3][under] = lib.nearest_fill(torso_rgb, torso_mask & (lum > 0.6) & (a > 0.9))[under]
-    torso[..., 3][under] = 1
-    torso[..., 3] *= ndimage.binary_dilation(ndimage.binary_opening(torso[..., 3] > 0.5, iterations=8), iterations=2)
-    cloth_tone = np.median(rgb[cloth & torso_area & (yy > chin) & (yy < chin + gap * 1.5)], axis=0)
-    painted = np.zeros(shape, np.float32)
+    hair_ref = parts["hair_bangs"][..., :3][ink(parts["hair_bangs"], 0.2, 0.5) & (yy < eye_y - gap * 0.3)]
+    body_new = drawn["body"]
+    seam = to_canvas([0, cfg["bodySeam"]])[1]
+    cloth_ref = figure[..., :3][ink(figure, 0.74, 0.9) & (yy > to_canvas([0, 1000])[1]) & (yy < seam - 100)]
+    body_new = tint(body_new, cloth_ref, 0.74, 0.9)
+    # Hoodie, arms and collar are the new drawing; skirt hem, legs and shoes stay the sheet's.
+    take = lib.smoothstep(seam + 4, seam - 4, yy)[..., None]
+    body = body_new * take + figure * (1 - take)
+    keep = ~mask_of(cfg["headCut"], smooth=False)
+    body[..., 3] *= ndimage.gaussian_filter(keep.astype(np.float32), 0.7)
+    rgb = body[..., :3]
+    a, lum = body[..., 3], rgb @ LUMA
+
+    side_line = cfg["trunkSide"]
+    trunk = mask_of(side_line + [[810 - x, y] for x, y in side_line[::-1]], smooth=False)
+    skirt = mask_of(cfg["skirt"])
+    arms = {side: (ndimage.binary_dilation(mask_of(pts), iterations=24) & ~trunk | mask_of(pts)) & ~skirt for side, pts in cfg["arms"].items()}
+    arm_any = arms["R"] | arms["L"]
+    # The hoodie's sides run on under the sleeves as drawn cloth, so a raised arm shows a whole torso.
+    zone = trunk | (yy < to_canvas([0, side_line[0][1]])[1]) | (yy > to_canvas([0, side_line[-1][1]])[1]) | skirt
+    torso = body.copy()
+    torso[..., 3] = a * zone * ~arm_any
+    cloth = (a > 0.9) & (lum > 0.6) & trunk & ~arm_any
+    under = trunk & arm_any & (a > 0.5)
+    # Behind the face the inner collar goes on as flat shade, leaving the neck opening to the neck part.
+    hidden = mask_of(cfg["underChin"], smooth=False) & ~mask_of(cfg["neck"], smooth=False) & (torso[..., 3] < 0.5)
+    shade = body[..., :3][ndimage.binary_dilation(hidden, iterations=30) & (a > 0.99) & (lum > 0.55) & (rgb[..., 2] > rgb[..., 0])]
+    torso[..., :3][under] = lib.nearest_fill(body[..., :3], cloth)[under]
+    torso[..., :3][hidden] = np.median(shade, axis=0)
+    fill = under | hidden
+    # The neck keeps its outline against that shade.
+    for pts in cfg["neckLines"]:
+        stroke = (lib.stroke_mask(shape, [list(to_canvas(p)) for p in pts], [9, 10, 9]) * ndimage.binary_dilation(hidden, iterations=8))[..., None]
+        torso[..., :3] = torso[..., :3] * (1 - stroke) + np.array(cfg["jaw"], np.float32) / 255 * stroke
+        torso[..., 3] = np.maximum(torso[..., 3], stroke[..., 0])
+    torso[..., 3][fill] = 1
+    ink_line = np.array(cfg["outline"], np.float32) / 255
     for flip in (False, True):
-        def side(points):
-            return [list(to_canvas([810 - px if flip else px, py])) for px, py in points]
-
-        shoulder = lib.poly_mask(shape, side(cfg["shoulder"]["shape"]), smooth=False)
-        edge = np.zeros(shape, np.float32)
-        for pts in cfg["shoulder"]["outline"]:
-            edge = np.maximum(edge, lib.stroke_mask(shape, side(pts), [8, 9, 8]))
-        shade = cloth_tone * (1 - 0.09 * np.clip(1 - ndimage.distance_transform_edt(edge < 0.5) / 34, 0, 1))[..., None]
-        for pts in cfg["shoulder"]["lines"]:
-            stroke = lib.stroke_mask(shape, side(pts), [8, 9, 8])[..., None]
-            shade = shade * (1 - stroke) + seam * stroke
-        shade = shade * (1 - edge[..., None]) + seam * edge[..., None]
-        # The paint fades into the drawn cloth on its inner and lower sides.
-        sheet_x = xx / scale + cfg["front"][0]
-        across_x = 810 - sheet_x if flip else sheet_x
-        sheet_y = yy / scale + cfg["front"][1]
-        fade = lib.smoothstep(358, 336, across_x) * lib.smoothstep(1004, 970, sheet_y)
-        alpha = np.maximum(shoulder * fade, edge)
-        # Whatever stuck out past the new outline on this side goes.
-        outer = lib.poly_mask(shape, side(cfg["shoulder"]["clear"]), smooth=False) > 0.5
-        torso[..., 3][outer & (shoulder < 0.5)] = 0
-        torso = lib.over(lib.layer(shade.astype(np.float32), alpha.astype(np.float32)), torso).astype(np.float32)
-        painted = np.maximum(painted, np.maximum(alpha, outer.astype(np.float32)))
+        pts = [list(to_canvas([810 - x if flip else x, y])) for x, y in side_line]
+        stroke = (lib.stroke_mask(shape, pts, [9] * len(pts)) * (arm_any & (a > 0.5)))[..., None]
+        torso[..., :3] = torso[..., :3] * (1 - stroke) + ink_line * stroke
+        torso[..., 3] = np.maximum(torso[..., 3], stroke[..., 0])
     parts["jacket_torso"] = islands(torso, 3000)
-    # Bits of paper left between hair and clothes are neither.
-    paper = (rgb.min(-1) > 0.9) & (rgb.max(-1) - rgb.min(-1) < 0.035)
     for side in "RL":
-        arm = front.copy()
-        arm[..., 3] = a * ndimage.gaussian_filter((arms[side] & ~(covered & (yy < cfg["armTop"]))).astype(np.float32), 0.7)
-        arm_fill = arms[side] & covered & (a > 0.5)
-        if arm_fill.any():
-            arm[..., :3] = smooth_fill(arm[..., :3], cloth & arms[side], arm_fill)
-        arm[..., 3][arm_fill] = 1
-        # The sleeve is its pale cloth plus one line width around it; the rear hair behind it is not.
-        label, count = ndimage.label(ndimage.binary_opening(arms[side] & (lum > 0.62) & (a > 0.5) & ~paper, iterations=2))
-        sizes = ndimage.sum_labels(np.ones_like(lum), label, range(1, count + 1))
-        cloth_arm = np.isin(label, 1 + np.nonzero(sizes > 600)[0])
-        cloth_arm = ndimage.binary_fill_holes(ndimage.binary_closing(cloth_arm, iterations=14))
-        low_arm = yy > to_canvas([0, cfg["cuffFrom"]])[1]
-        arm[..., 3] *= ndimage.binary_dilation(cloth_arm, iterations=11) | (low_arm & arms[side])
-        arm[..., 3] *= ndimage.binary_dilation(ndimage.binary_opening(arm[..., 3] > 0.5, iterations=8), iterations=1) | low_arm
+        arm = body.copy()
+        arm[..., 3] = a * ndimage.gaussian_filter(arms[side].astype(np.float32), 0.7)
         parts[f"arm_{side}"] = islands(arm, 3000, keep_largest=True)
-        # The repainted shoulder lies over the sleeve's top, only where the sweater under it is solid.
-        parts[f"arm_{side}"][..., 3] *= 1 - painted * (parts["jacket_torso"][..., 3] > 0.99)
 
     # The sheet's paper leaves a pale rim outside the ink line, which shows on any darker background.
-    body = ("jacket_torso", "arm_R", "arm_L")
-    outside = ~np.logical_or.reduce([parts[name][..., 3] > 0.5 for name in body])
+    outline_names = ("jacket_torso", "arm_R", "arm_L")
+    outside = ~np.logical_or.reduce([parts[name][..., 3] > 0.5 for name in outline_names])
     near = ndimage.distance_transform_edt(~outside) <= 6
-    for name in body:
+    for name in outline_names:
         colour = parts[name][..., :3]
         # Paper caught between two shapes is a neutral pale patch open to the outside; drawn white is closed by ink.
         pale = (colour.min(-1) > 0.86) & (colour.max(-1) - colour.min(-1) < 0.04) & ~outside
         label, _ = ndimage.label(pale)
         scrap = np.isin(label, np.setdiff1d(label[pale & ndimage.binary_dilation(outside, iterations=2)], 0))
-        rim = scrap | near & (colour @ LUMA > 0.72)
+        rim = scrap | near & (colour @ LUMA > 0.72) & ((yy > seam) | (colour[..., 2] >= colour[..., 0]))  # skin is warm: fingers stay whole
         parts[name][..., 3] *= 1 - ndimage.gaussian_filter(rim.astype(np.float32), 0.7)
 
+    skin = mask_of(cfg["neck"]) & (rgb[..., 0] > rgb[..., 2] + 0.02) & (lum > 0.6) & (a > 0.9)
+    neck_tone = np.median(rgb[skin & (yy > to_canvas([0, cfg["neckShade"]])[1])], axis=0)
     pink = skin & (yy > to_canvas([0, cfg["neckShade"]])[1])
-    neck_tone = np.median(rgb[pink], axis=0)
     neck_rgb = np.where(pink[..., None], rgb, neck_tone).astype(np.float32)
-    ink = np.array(cfg["jaw"], np.float32) / 255
+    jaw_ink = np.array(cfg["jaw"], np.float32) / 255
     for pts in cfg["neckLines"]:
         stroke = lib.stroke_mask(shape, [list(to_canvas(p)) for p in pts], [7, 8, 7])[..., None]
-        neck_rgb = neck_rgb * (1 - stroke) + ink * stroke
-    parts["body_inner"] = lib.layer(neck_rgb.astype(np.float32), ndimage.gaussian_filter(neck_area.astype(np.float32), 1.0))
+        neck_rgb = neck_rgb * (1 - stroke) + jaw_ink * stroke
+    parts["body_inner"] = lib.layer(neck_rgb.astype(np.float32), ndimage.gaussian_filter(mask_of(cfg["neck"]).astype(np.float32), 1.0))
 
-    collar_area = mask_of(cfg["collar"]) & (a > 0.02) & ~skin
-    collar = torso.copy()
-    collar[..., 3] = torso[..., 3] * ndimage.gaussian_filter(collar_area.astype(np.float32), 0.7)
+    collar = parts["jacket_torso"].copy()
+    collar[..., 3] *= ndimage.gaussian_filter((mask_of(cfg["collar"]) & ~skin).astype(np.float32), 0.7)
     parts["collar_front"] = islands(collar, 2000)
 
-    # Rear hair: the back view, mirrored onto the front, and only below the hood's lower rim.
+    # Front and side locks, whole from the temple to the tip, under the fringe, the glasses and the lashes.
+    front = tint(drawn["front"], hair_ref, 0.2, 0.5)
+    fringe = (across < gap * 0.72) & (yy < eye_y + gap * 0.1 - (across / gap) ** 2 * gap * 0.2)
+    front[..., 3] *= ~fringe
+    crown = ndimage.binary_fill_holes(ndimage.binary_closing(hood_mask | (parts["hair_bangs"][..., 3] > 0.5), iterations=12))
+    front[..., 3] *= ~((yy < eye_y - gap * 0.45) & ~ndimage.binary_erosion(crown, iterations=cfg["crownInset"]))
+    front[..., 3] *= yy > eye_y - gap * 1.1
+    for side, half in (("R", xx < split), ("L", xx >= split)):
+        piece = front.copy()
+        piece[..., 3] *= half
+        parts[f"hair_side_{side}"] = islands(piece, 1500)
+
+    # Rear hair: drawn as seen from behind, mirrored onto the front.
     mid = cfg["back"]
-    back = sheet_crop(sheet, mid["box"], scale)
-    brgb, ba = back[..., :3], back[..., 3]
+    back = tint(drawn["rear"], hair_ref, 0.2, 0.5)
     mirrored = np.array([[-1.0, 0.0], [0.0, 1.0]])
     shift = np.array([to_canvas([mid["frontCentre"], 0])[0] + (mid["centre"] - mid["box"][0]) * scale,
                       (mid["box"][1] - origin[1]) * scale + mid["dy"] * scale])
-    strands = (ba > 0.05) & (brgb @ LUMA < 0.68)
-    strands = ndimage.binary_closing(strands, iterations=6) & (ba > 0.05) & (brgb @ LUMA < 0.84)
-    strands = ndimage.binary_dilation(strands, iterations=2) & (ba > 0.05) & (brgb @ LUMA < 0.9)
-    back[..., 3] = ba * ndimage.gaussian_filter(strands.astype(np.float32), 0.7).clip(0, 1)
     rear = warp(back, mirrored, shift, size)
-    top = to_canvas([0, mid["top"]])[1]
-    rear[..., 3] *= yy < to_canvas([0, mid["bottom"]])[1]
-    # Under the hood the hair is one mass behind the whole face, well inside the hood and front hair on every turn.
-    across = np.abs(xx - split)
-    corner = top + np.maximum(across - gap * 1.55, 0) * 1.1
-    rear[..., 3] *= 1 - recut.jagged(xx, yy, corner, gap * 0.25)
-    over_head = ndimage.binary_closing(np.pad(hood_mask | (face_a > 0.5) | (parts["hair_bangs"][..., 3] > 0.5), 200), iterations=60)
+    # Above the eyes it stays inside the hood and the fringe, so no dome shows when the head turns.
+    over_head = ndimage.binary_closing(np.pad(crown, 200), iterations=60)
     over_head = ndimage.binary_erosion(ndimage.binary_fill_holes(over_head)[200:-200, 200:-200], iterations=cfg["massInset"])
-    oval = (across / (gap * 1.1)) ** 2 + ((yy - eye_y - gap * 0.15) / (gap * 1.2)) ** 2 < 1
-    mass = over_head & oval & (recut.jagged(xx, yy, eye_y + gap * 0.75 - (across / gap) ** 2 * gap * 0.45, gap * 0.4) > 0.5)
-    mass |= (across < gap * 0.9) & (yy >= top) & (yy < top + mid["band"] * scale)
-    dark = np.median(rear[..., :3][(rear[..., 3] > 0.9) & (yy < top + gap * 0.9) & (rear[..., :3] @ LUMA < 0.45)], axis=0)
-    mass_rgb = np.ones(shape + (3,), np.float32) * dark
-    mass_rgb *= (1 + 0.08 * np.clip((yy - eye_y) / (gap * 2), 0, 1))[..., None]
-    mass_layer = lib.layer(mass_rgb.astype(np.float32), ndimage.gaussian_filter(mass.astype(np.float32), 1.0))
-    rear = lib.over(rear, mass_layer).astype(np.float32)
+    rear[..., 3] *= (yy > eye_y - gap * 0.5) | over_head
     split_y = to_canvas([0, mid["split"]])[1]
     low = rear.copy()
     low[..., 3] *= 1 - recut.jagged(xx, yy, split_y - 150, 90)
