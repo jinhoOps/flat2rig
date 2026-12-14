@@ -59,7 +59,7 @@ export function PetButtons() {
 }
 
 export default function LiveControls() {
-  const { packs, character, live, mode, sliders, expressions, expression } = useEngine();
+  const { packs, character, live, mode, sliders, expressions, expression, talking } = useEngine();
   const [copied, setCopied] = useState(false);
   return (
     <>
@@ -123,8 +123,14 @@ export default function LiveControls() {
               />
             </div>
           ))}
-        <button type="button" className="full" data-action="engine-talk" onClick={() => void talk()}>
-          말하기 (입 움직임 시험)
+        <button
+          type="button"
+          className={`full${talking ? " active" : ""}`}
+          data-action="engine-talk"
+          aria-pressed={talking}
+          onClick={() => void talk()}
+        >
+          {talking ? "말하는 중… 멈추기" : "말하기 (입 움직임 시험)"}
         </button>
       </section>
 

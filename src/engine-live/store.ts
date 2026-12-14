@@ -19,6 +19,7 @@ import {
   statusClientIds,
   statusExpressions,
   talkClip,
+  talkSeconds,
   type EngineError,
   type LiveStep,
   type MotionMode,
@@ -81,6 +82,8 @@ export interface EngineState {
   expression: string;
   mode: MotionMode;
   sliders: SliderValues;
+  /** The test mouth movement is playing. */
+  talking: boolean;
 }
 
 const LIVE_OFF: LiveState = {
@@ -106,6 +109,7 @@ const initial = (): EngineState => ({
   expression: "default",
   mode: "auto",
   sliders: {},
+  talking: false,
 });
 
 let state = initial();
@@ -125,6 +129,7 @@ export const useEngine = () => useSyncExternalStore(subscribe, getEngineState, g
 /** Tests only. */
 export function resetEngineStore() {
   run++;
+  clearTimeout(talkTimer);
   state = initial();
 }
 
@@ -274,6 +279,7 @@ let connecting = 0;
 
 export function closeStage() {
   run++;
+  endTalk();
   set({ live: { ...LIVE_OFF, stageKey: state.live.stageKey }, sliders: {}, mode: "auto" });
 }
 
@@ -482,10 +488,27 @@ export async function setExpression(expression: string) {
   }
 }
 
+let talkTimer: ReturnType<typeof setTimeout> | undefined;
+
+function endTalk() {
+  clearTimeout(talkTimer);
+  if (state.talking) set({ talking: false });
+}
+
+/** Plays the test mouth movement, or stops the one that is playing. */
 export async function talk() {
+  const stop = state.talking;
+  endTalk();
   try {
+    if (stop) {
+      await host.engineAgentInterrupt({ target: "all" });
+      return;
+    }
+    set({ talking: true });
+    talkTimer = setTimeout(endTalk, talkSeconds() * 1000 + 300);
     await host.engineAgentPerform(talkClip());
   } catch (error) {
+    endTalk();
     fail(error);
   }
 }

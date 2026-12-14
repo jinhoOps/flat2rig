@@ -155,15 +155,43 @@ export function stagePointer(
   };
 }
 
+/** Mouth shapes of a few vowels: how open, how wide (+) or narrow (-), how rounded. */
+const SHAPES = {
+  shut: [0, 0, 0],
+  a: [1, 0.2, 0],
+  i: [0.3, 1, 0],
+  u: [0.35, -0.8, 1],
+  e: [0.6, 0.7, 0],
+  o: [0.8, -0.5, 0.8],
+} as const;
+
+/** Three made-up phrases with a breath between them, about five seconds in all. */
+const PHRASES: (keyof typeof SHAPES)[][] = [
+  ["a", "i", "o", "shut", "e", "a", "u"],
+  ["o", "a", "shut", "i", "e", "o", "a", "i"],
+  ["u", "e", "a", "shut", "o", "i", "a"],
+];
+
 /** A short mouth movement, sent as a performance so no audio is played. */
 export function talkClip() {
-  const openness = [0, 0.8, 0.2, 1, 0.1, 0.6, 0, 0.9, 0.3, 1, 0.2, 0.7, 0];
-  return {
-    mode: "interrupt",
-    target: "all",
-    keyframes: openness.map((v, i) => ({ t: i * 0.18, params: { ParamMouthOpenY: v } })),
+  const keyframes: { t: number; params: Record<string, number> }[] = [];
+  let t = 0;
+  const add = (shape: keyof typeof SHAPES, gap: number) => {
+    t = Math.round((t + gap) * 100) / 100;
+    const [open, form, round] = SHAPES[shape];
+    keyframes.push({ t, params: { ParamMouthOpenY: open, ParamMouthForm: form, ParamMouthPucker: round } });
   };
+  add("shut", 0);
+  for (const phrase of PHRASES) {
+    for (const shape of phrase) add(shape, 0.18);
+    add("shut", 0.2);
+    add("shut", 0.22);
+  }
+  return { mode: "interrupt", target: "all", keyframes };
 }
+
+/** How long {@link talkClip} plays. */
+export const talkSeconds = () => talkClip().keyframes.at(-1)!.t;
 
 const EXPRESSION_LABELS: Record<string, string> = {
   default: "기본",
