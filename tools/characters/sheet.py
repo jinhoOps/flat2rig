@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import ConvexHull
 
 import lib
 
@@ -58,7 +59,11 @@ def open_mouth(rgb, colour, alpha, line, outline=None, tongue_luma=0.55, teeth_o
     if outline is None:  # the drawn lip line closes around the mouth
         label, _ = ndimage.label(alpha > 0.6)
         ring = label == np.argmax(np.bincount(label.ravel())[1:]) + 1
-        mouth = ndimage.binary_fill_holes(ndimage.binary_closing(ring, iterations=2))
+        # An open mouth is a convex shape. Its hull also takes in what the line leaves open at the top, where
+        # white teeth would otherwise stay outside and the face's skin would show in their place.
+        ys, xs = np.nonzero(ring)
+        points = np.stack([xs, ys], 1)
+        mouth = lib.poly_mask(ring.shape, points[ConvexHull(points).vertices].tolist(), smooth=False) > 0.5
     else:  # a line with a gap in it: the mouth is traced
         mouth = outline > 0.5
     inner = ndimage.binary_erosion(mouth, iterations=line)

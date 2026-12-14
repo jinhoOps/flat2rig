@@ -1,6 +1,26 @@
-# 캐릭터 제작 레시피 (2026-12-14)
+# 캐릭터 제작 레시피 (2026-12-15)
 
-LangCore 외부 엔진용 캐릭터 팩을 만드는 방법이다. 최종 팩은 수땡 `f2r-sutteang-v3`, 리땡 `f2r-rritteang-v4`. 엔진은 소스를 읽지 않고 파일 형식, HTTP, 화면으로만 확인했다. 그림·레이어·팩·스크린샷은 저장소에 넣지 않는다(`artifacts/`).
+LangCore 외부 엔진용 캐릭터 팩을 만드는 방법이다. 최종 팩은 수땡 `f2r-sutteang-v4`, 리땡 `f2r-rritteang-v5`(직전의 `v3`·`v4`는 그대로 둔다). 엔진은 소스를 읽지 않고 파일 형식, HTTP, 화면으로만 확인했다. 그림·레이어·팩·스크린샷은 저장소에 넣지 않는다(`artifacts/`).
+
+## 0. 규칙: 보이는 파츠는 받은 그림에서 자르고, 가려진 부분만 채운다
+
+눈·눈웃음·입·속눈썹·머리카락·옷처럼 **화면에 보이는 것은 모델로도 코드로도 그리지 않는다.** 받은 시트에서 잘라 쓴다. 다른 파츠에 가려졌던 부분만 채운다.
+
+- 해도 되는 것: 자르기, 배경·피부 제거(주변 피부에 대해 색과 알파를 푼다), 이동, 비율 유지 확대·축소, 수평 맞추기 회전, 전체 색 맞춤.
+- 하지 않는 것: 선 긋기, 구부리기, 모양 바꾸기, 덧칠, 생성.
+- 아래 1절의 통째로 그린 레이어와 리땡의 정지 입(작은 곡선)은 이 규칙 전에 만든 것이고 그대로 쓴다.
+
+### 시트에서 자르기 (`sheet.py`, 설정의 `sheet.cuts`)
+
+- 조립기가 만든 파츠를 시트 조각으로 **갈아 끼운다.** `box`(시트 좌표), `anchor` → `at`(캔버스), `scale`, `rotate`로 놓는다. 크기는 시트의 눈 사이 거리에 대한 비를 지키고, 입은 더 크게 늘리지 않는다.
+- 피부 위의 선화는 `skin` 좌표의 색에 대해 푼다. 같은 상자에 다른 것이 있으면 `within` 다각형, 볼터치처럼 번진 것은 `soft` 타원을 쓴다. 볼터치 빗금은 `eye_S_closed` 안에 넣으면 웃을 때만 나온다.
+- 배경이 고른 피부가 아니면(회색 바탕의 분리 파츠) `solid` + `outline`으로 따낸 그대로 쓴다. 바깥 선이 원본에서 끊겨 있으면 끊긴 대로 둔다.
+- 뜬 눈은 흰자·눈동자·반짝임·속눈썹으로 가른다. 반짝임은 `glints` 타원으로 하나씩 짚는다(밝기만으로 고르면 눈동자 옆 흰자가 따라온다). 눈동자 둘레에 흰 점이 남으면 안 된다.
+- **속눈썹 층의 옅은 가장자리를 눈 둘레 전체에 남기지 않는다.** 아래 속눈썹은 움직이지 않으므로, 위쪽 반원이 남으면 눈을 감을 때 허공에 선이 선다. 위쪽은 위 속눈썹과 함께 내려가게 한다.
+- 쌍꺼풀 선은 따로 떼면 속눈썹 끝에 걸린 곳이 점선으로 남는다. 위 속눈썹에 붙여 함께 내린다.
+- 안경 위쪽 테에 속눈썹이 얹혀 있으면, 테의 흰 선을 각도별로 따라가 그 선만 안경에 남긴다(`rimTop`). 손으로 맞춘 타원은 몇 픽셀 어긋나 속눈썹이 테에 남는다.
+- 눈웃음의 높이는 뜬 눈 높이의 20~30%만큼 아래가 자연스러웠다(수땡 30%, 리땡 20%: 30%는 렌즈 테에 걸렸다). 렌즈 밖으로 나가는 꼬리는 안쪽으로 옮기거나 92% 안에서 줄인다.
+- 옆머리 층의 계단진 알파 가장자리는 흰자 앞에서 점선으로 보인다(`lockEdge`).
 
 ## 1. 방법: 레이어를 통째로 그리고, 정합하고, 조립하고, 점검한다
 
@@ -64,13 +84,16 @@ python tools/characters/build.py --config tools/characters/config/rritteang-full
 python tools/characters/partsheet.py <팩 public 폴더> parts.jpg [id,id,...]
 node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> [--poses poses.json]
 python tools/characters/contact.py --out sheet.png <png...>   # --crop x0,y0,x1,y1로 확대
-node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> --record 1 --motion 26
+node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> --scale 2 --settle 5000 --poses poses.json
+node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> --record 1 --timeline keys.json
 ```
 
 - 파츠 시트: 떨어진 조각, 곧게 잘린 선, 구멍, 정수리 두 개.
 - 자세: rest, x ±20·±30, y ±30, z, 웃음, 눈 0.25·0.5, 입 모양, **팔 -1·0·+0.5·+1**.
 - 머리와 어깨는 **중간 톤 배경에서 2배**로 본다. 흰 테두리와 얼룩은 흰 배경이나 축소 화면에서 안 보인다.
-- 녹화 앞부분에는 엔진의 기본 캐릭터가 남는다. 16초 영상은 길게 녹화한 뒤 끝 16초를 잘라 쓰고, 첫 프레임을 확인한다.
+- 2배 스크린샷은 `--settle 5000`이 필요하다. 짧으면 웃음으로 넘어가는 중간이 찍혀 감은 선이 겹쳐 보인다.
+- `--timeline`은 `[{t, params, expression, talk}]` 키를 따라 움직인다(깜빡임, 웃음, 말하기, 갸웃 웃음, 좌우 고개).
+- 녹화 앞부분에는 엔진의 기본 캐릭터가 남는다. 16초 영상은 길게 녹화한 뒤 끝의 필요한 길이만 잘라 쓰고, 첫 프레임을 확인한다.
 - 엔진이 스스로 눈을 깜빡인다. `shots.mjs`는 세 번 찍어 고르지만, 그래도 눈이 감기면 그 자세만 다시 찍는다.
 
 ## 2. 정렬된 파츠 세트를 받은 경우 (`builder: "sutteang2"`, `char_sutteang2.py`)
@@ -101,6 +124,17 @@ node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> --reco
 - `rig.json`의 캔버스·피벗·중심·범위를 눈 사이 거리 약 115가 되게 줄여 적는다. 파츠 PNG는 원래 해상도 그대로 둔다.
 - 3D 머리 면은 `faceTurn`이 있어야 켜진다: `"faceTurn": {"chinHeight": (턱 y - 눈높이 y) / 눈 사이 거리}`, 범위 0.5~1.5.
 
+### 고개 회전 폭
+
+- `rig.json`의 `head9Axis.parallaxScale`(설정의 `turn`)로 좌우·끄덕임 폭을 줄인다. 0.5면 X ±30이 예전 ±15만큼 돌고, 끄덕임은 비례해 줄고, 갸웃(Z)은 그대로다.
+- 형식: `{"version": 1, "parallaxScale": 0.5, "groups": {"hair": {"center": {"dx": [0 ×16], "dy": [0 ×16]}}}}`.
+
+### 눈웃음과 깜빡임
+
+- 엔진의 감은 눈 그림은 `eye_S_closed` 하나이고 눈웃음이 쓴다. 깜빡임은 `render.lashBend: true`로 위 속눈썹을 구부려 만들므로 감은 눈 그림을 따로 둘 수 없다.
+- 눈웃음 중에는 쌍꺼풀 파츠가 숨는다. 아래 속눈썹은 깜빡일 때 움직이지 않는다.
+- 반쯤 감은 눈의 눈동자 가장자리에 생기는 작은 홈은 엔진의 클립 메시에서 나온다(눈동자·흰자 층은 매끈하다).
+
 ### 파츠
 
 - 목은 `body_inner`(피벗 `neckPivot`)와 옷으로 나눈다. `headPivot`은 턱 끝 아래 중앙, `neckPivot`은 그보다 아래다.
@@ -117,6 +151,8 @@ node tools/characters/shots.mjs --engine <엔진> --char <id> --out <dir> --reco
 - **전체 그림 한 번의 자동 분해(Ming 11겹)**만으로 팩 만들기. 가닥이 옷에 붙어 나온다. 좁게 잘라 다시 분해하면 나아지지만 통째로 그린 레이어만 못했다.
 - **"가려진 부분까지 그려 달라"(complete) 프롬프트와 포즈 참고 방식.** 캐릭터가 달라졌다.
 - **코드로 그린 열린 입.** 원화보다 진하고 도형처럼 보인다.
+- **모델(Qwen)이나 코드로 그린 눈웃음·큰 웃음.** 소유자가 받아들이지 않았다. 시트에서 자른다(0절).
+- **작은 그림의 입을 몇 배로 키우기.** 3.2배에서는 외곽선이 점선처럼 탁해졌다. 더 큰 원본이 있으면 그것을 줄여 쓴다.
 
 이 방식들의 조립기(`char_sutteang.py`, `char_master.py`, `char_chibi.py`, `char_layers.py`)와 보조 도구(`build.mjs`, `eyes.py`, `mouth.py`, `hair.py`, `split_jobs.py`, `recut.py`, `face_refine.py`, `reframe.py`, `despill.py`, `master_clean.py`)는 `tools/characters/`에 남아 있지만 최종 두 팩의 조립기는 아니다(`lib.py`, `build.py`는 계속 쓴다).
 

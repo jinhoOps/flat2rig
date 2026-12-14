@@ -1,5 +1,5 @@
 // Capture posed screenshots of packs in a running LangCore stage (black-box: URL + HTTP API only).
-//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--scale 2 (device scale of the stills)] [--settle ms before each still] [--record 1] [--motion seconds]
+//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--scale 2 (device scale of the stills)] [--settle ms before each still] [--record 1] [--motion seconds | --timeline keys.json]
 import fs from "node:fs";
 import path from "node:path";
 import { startEngine } from "./engine-server.mjs";
@@ -79,7 +79,25 @@ if (args.motion) {
     t = (Date.now() - start) / 1000;
   }
 }
-for (const [name, params] of Object.entries(args.motion ? {} : poses)) {
+// --timeline <file>: play scripted keys [{t, params, expression, talk}] at 30 Hz (use with --record). Values ease from one key
+// to the next, the expression holds from its key on, and "talk": true moves the mouth until the next key.
+const keys = args.timeline ? JSON.parse(fs.readFileSync(args.timeline, "utf8")) : null;
+if (keys) {
+  const start = Date.now();
+  const end = keys[keys.length - 1].t;
+  for (let t = 0; t < end; t = (Date.now() - start) / 1000) {
+    const i = keys.findLastIndex((k) => k.t <= t);
+    const from = keys[i], to = keys[i + 1] ?? from;
+    const f = (t - from.t) / (to.t - from.t || 1);
+    const a = { ...NEUTRAL, ParamEyeLSmile: 0, ParamEyeRSmile: 0, ...from.params };
+    const b = { ...NEUTRAL, ParamEyeLSmile: 0, ParamEyeRSmile: 0, ...to.params };
+    const params = Object.fromEntries(Object.keys(a).map((n) => [n, a[n] + (b[n] - a[n]) * f]));
+    if (from.talk) params.ParamMouthOpenY = 0.8 * Math.abs(Math.sin((t / 0.7) * 2 * Math.PI));
+    await post({ expression: from.expression ?? "neutral", params });
+    await page.waitForTimeout(33);
+  }
+}
+for (const [name, params] of Object.entries(args.motion || keys ? {} : poses)) {
   const { expression, ...values } = params;
   await post({ expression: expression ?? "neutral", params: { ...NEUTRAL, ...values } });
   await page.waitForTimeout(Number(args.settle ?? 1600));
