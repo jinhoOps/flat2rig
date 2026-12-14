@@ -5,7 +5,7 @@ import { createDefaultProjectRigState, type Part, type Project } from "../types"
 import { alphaBounds, cropRaster } from "../engine-pack/textures";
 import type { Layer } from "./layers";
 import type { Face } from "./face";
-import { createRaster, drawOver, type Raster } from "./raster";
+import { alphaMask, maskBounds, createRaster, drawOver, type Raster } from "./raster";
 
 export function restComposite(layers: readonly Layer[], width: number, height: number): Raster {
   const out = createRaster(width, height);
@@ -42,7 +42,11 @@ export function buildProject(name: string, face: Face, layers: readonly Layer[],
       compositeOrder: parts.length,
     });
   }
-  const { eyeL, eyeR, mouth, chin, crown } = face;
+  const { eyeL, eyeR, chin, crown } = face;
+  // The engine opens the mouth about this point, so it is where the drawn mouth lies: the detector's can be well off.
+  const closed = layers.find((l) => l.id === "mouth_closed" && !l.state);
+  const lips = closed && maskBounds(alphaMask(closed.image, 40));
+  const mouth = lips ? { x: lips.x + lips.w / 2, y: lips.y + lips.h / 2 } : face.mouth;
   return {
     schemaVersion: 3,
     name,

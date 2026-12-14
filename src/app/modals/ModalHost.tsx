@@ -1,5 +1,8 @@
 import { X } from "lucide-react";
 import HelpModal from "./HelpModal";
+import AiPartsModal from "./AiPartsModal";
+import SheetReportModal from "./SheetReportModal";
+import PartsModal from "./PartsModal";
 import ArtReimportModal from "./ArtReimportModal";
 import SeeThroughSettingsModal from "./SeeThroughSettingsModal";
 import MingSettingsModal from "./MingSettingsModal";
@@ -38,11 +41,17 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
       }}
     >
       <div
-        className={`modal${modal === "spriteGuide" ? " modal-wide" : ""}`}
+        className={`modal${modal === "spriteGuide" || modal === "parts" ? " modal-wide" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={
-          modal === "engine"
+          modal === "aiParts"
+            ? "AI로 파츠 그림 만들기"
+            : modal === "sheetReport"
+              ? "파츠 시트 결과"
+              : modal === "parts"
+                ? "파츠 바꾸기"
+                : modal === "engine"
             ? "라이브 엔진"
             : modal === "export"
             ? "내보내기"
@@ -77,7 +86,13 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
         >
           <X size={19} />
         </button>
-        {modal === "engine" ? (
+        {modal === "aiParts" ? (
+          <AiPartsModal ws={ws} />
+        ) : modal === "sheetReport" ? (
+          <SheetReportModal ws={ws} />
+        ) : modal === "parts" ? (
+          <PartsModal ws={ws} />
+        ) : modal === "engine" ? (
           <EngineModal
             onShowStage={() => {
               setModal(null);

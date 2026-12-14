@@ -16,6 +16,7 @@ import { useAutoSeparation } from "./autoSeparation/useAutoSeparation";
 import { useDocument } from "./useDocument";
 import { useExports } from "./useExports";
 import { useSeeThrough } from "./useSeeThrough";
+import { useSheets } from "./useSheets";
 import { useMing } from "./useMing";
 import { useFileDrop } from "./useFileDrop";
 import { useShortcuts } from "./useShortcuts";
@@ -43,6 +44,7 @@ export function useWorkspace() {
   const seeThrough = useSeeThrough(runner, view, doc);
   const ming = useMing(runner, view, doc);
   const fileDrop = useFileDrop(runner, view, doc);
+  const sheets = useSheets(runner, store, view, doc);
   const shortcuts = useShortcuts(runner, store, view, doc);
   const menuBar = useMenus(runner, store, view, appUpdate, models, partList, doc, exports, seeThrough, ming);
   return {
@@ -66,6 +68,7 @@ export function useWorkspace() {
     ...seeThrough,
     ...ming,
     ...fileDrop,
+    ...sheets,
     ...shortcuts,
     ...menuBar,
   };

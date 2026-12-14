@@ -78,6 +78,9 @@ export function useWorkspaceView() {
     | "spriteGuide"
     | "updates"
     | "engine"
+    | "aiParts"
+    | "sheetReport"
+    | "parts"
     | null
   >(null);
   const [guideZoom, setGuideZoom] = useState<"fit" | 100 | 150 | 200>("fit");

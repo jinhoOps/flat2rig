@@ -1,4 +1,4 @@
-import { CircleHelp, FileImage, ImagePlus, RefreshCw, Save, Upload } from "lucide-react";
+import { CircleHelp, FileImage, ImagePlus, RefreshCw, Replace, Save, Upload } from "lucide-react";
 import { readCsvTemplate } from "./io";
 import MenuBar from "./workspace/MenuBar";
 import { BrandMark } from "./brand/Brand";
@@ -45,6 +45,8 @@ export default function App() {
     partInput,
     replacePart,
     csvInput,
+    sheetsInput,
+    openSheets,
     task,
     setCsv,
     notify,
@@ -197,6 +199,20 @@ export default function App() {
         }}
       />
       <input
+        aria-label="파츠 시트 폴더 입력"
+        ref={sheetsInput}
+        type="file"
+        hidden
+        multiple
+        // A folder, not files: React has no type for the attribute.
+        {...{ webkitdirectory: "" }}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) openSheets(files);
+        }}
+      />
+      <input
         aria-label="수정된 PSD 다시 가져오기 입력"
         ref={reimportPsdInput}
         type="file"
@@ -280,6 +296,10 @@ export default function App() {
             onClick={() => setModal("help")}
           >
             <CircleHelp size={17} />
+          </button>
+          <button data-action="replace-parts" disabled={!total || !!busy} onClick={() => setModal("parts")} title="눈웃음 · 입만 다른 그림으로 바꾸기">
+            <Replace size={15} />
+            파츠 바꾸기
           </button>
           <button data-action="save" disabled={!project || !!busy} onClick={save} title="저장 (Ctrl+S)">
             <Save size={15} />

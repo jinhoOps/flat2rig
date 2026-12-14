@@ -24,8 +24,10 @@ import { applyAnalysisResponse } from "./landmarks";
 import type { AutoSeparation } from "./autoSeparation/useAutoSeparation";
 
 interface PendingDrop {
-  kind: "image" | "project" | "psd";
+  kind: "image" | "project" | "psd" | "sheets";
   file: File;
+  /** How to open what this hook does not load itself (a sheet folder; `file` is its `sheets.json`). */
+  resume?: () => void;
 }
 
 /** Opening projects, layered PSDs and illustrations. */
@@ -61,10 +63,10 @@ export function useDocument(
     setDoneNotice(null);
   };
   /** Holds the file back behind the save dialog while there is work that it would replace. */
-  const asksBeforeReplacing = (kind: PendingDrop["kind"], file: File) => {
+  const asksBeforeReplacing = (kind: PendingDrop["kind"], file: File, resume?: () => void) => {
     const cur = projectRef.current;
     if (!cur || !(dirty || cur.parts.length > 0)) return false;
-    setPendingDrop({ kind, file });
+    setPendingDrop({ kind, file, resume });
     setModal("replaceWorkspace");
     return true;
   };
@@ -195,8 +197,8 @@ export function useDocument(
     setPendingDrop(null);
     setModal(null);
     if (!drop) return;
-    const open = { project: openProjectFile, psd: openPsd, image: openImage }[drop.kind];
-    open(drop.file, true);
+    if (drop.kind === "sheets") drop.resume?.();
+    else ({ project: openProjectFile, psd: openPsd, image: openImage })[drop.kind](drop.file, true);
   };
   /** Start screen or PSD mapping: one task fills the window, so the editing panels stay away. */
   const focusMode = !project || !!psdSession;
@@ -217,6 +219,10 @@ export function useDocument(
     openImage,
     openPsd,
     generateFromPsd,
+    asksBeforeReplacing,
+    clearPendingDrop: () => setPendingDrop(null),
+    /** Shows a project built elsewhere in place of the open one. */
+    showProject: reset,
     openIncomingFile,
     openPendingDrop,
     focusMode,
