@@ -3,7 +3,7 @@
  * Works from the engine's public file format; no engine code is used (LangCore is AGPL-3.0).
  */
 import { effectiveMask } from "../engine";
-import { drawClosedEye } from "./closedEye";
+import { lashOnLid } from "./smileEye";
 import { softTurnReason, turnSigns, turnStrength } from "./headTurn";
 import { encodePngRgba } from "../layerProject";
 import type { Part, Project, ShapeSubstituteAsset } from "../types";
@@ -11,7 +11,7 @@ import { partLabel } from "../types";
 import { engineTarget, isValidPackId, makePackId, uniqueId, type EngineGroup, type PartPlace } from "./ids";
 import {
   blendIssue,
-  drawnClosedEyeIssue,
+  noSmileDrawingIssue,
   faceTurnIssue,
   landmarkIssues,
   layerIssues,
@@ -259,8 +259,13 @@ export function planEngineLayers(
 
   const missingWhite = addEyeApertures(layers, used, width, height);
   if (missingWhite.length) issues.push(missingEyeWhiteIssue(missingWhite));
-  const drawn = addDrawnClosedEyes(project, layers, used);
-  if (drawn.length) issues.push(drawnClosedEyeIssue(drawn));
+  const moved = addLashSmileEyes(project, layers, used);
+  // A drawing named for the smile is what it should show; anything else in that slot is standing in.
+  const unsmiled = ["L", "R"].filter(
+    (side) =>
+      used.has(`eye_${side}_closed`) && !project.stateLayers?.some((s) => s.smile && s.id === `eye${side}_closed`),
+  );
+  if (unsmiled.length) issues.push(noSmileDrawingIssue(moved.length > 0));
 
   // A mouth painted into the face cannot be hidden, so drawings are not laid over it.
   const hasMouth = parts.some((p) => p.id.startsWith("mouth"));
@@ -351,19 +356,19 @@ function addEyeApertures(layers: EnginePackLayer[], used: Set<string>, width: nu
 }
 
 /**
- * A smile swaps the open eye for `eye_*_closed`; without that layer the eye vanishes. Draws it from
- * the upper lash where neither the art nor a shape asset has one. Returns the sides drawn.
+ * A smile swaps the open eye for `eye_*_closed`; without that layer the eye vanishes. Where neither the
+ * art nor a shape asset has one, the art's own upper lash is moved down to stand in. Returns those sides.
  */
-function addDrawnClosedEyes(project: Project, layers: EnginePackLayer[], used: Set<string>): string[] {
+function addLashSmileEyes(project: Project, layers: EnginePackLayer[], used: Set<string>): string[] {
   const { width, height, landmarks } = project;
   const sides: string[] = [];
   for (const side of ["L", "R"]) {
     const id = `eye_${side}_closed`;
     const find = (piece: string) => layers.find((l) => l.id === `eye_${side}_${piece}`);
-    const lash = find("lashes_upper");
-    if (used.has(id) || !lash) continue;
+    const lash = find("lashes_upper") ?? find("iris");
     const opening = find("sclera") ?? find("iris");
-    const pixels = drawClosedEye(lash.pixels(), opening?.pixels(), width, height, landmarks.eyeL, landmarks.eyeR);
+    if (used.has(id) || !lash || !opening) continue;
+    const pixels = lashOnLid(lash.pixels(), opening.pixels(), width, height, landmarks.eyeL, landmarks.eyeR);
     if (!pixels) continue;
     let last = 0;
     layers.forEach((l, i) => l.id.startsWith(`eye_${side}_`) && (last = i));

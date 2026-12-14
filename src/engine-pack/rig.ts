@@ -283,7 +283,7 @@ export function buildPackJson(input: {
     avatar: { candidates: ["avatar.png"], badgeStyle: "portrait" },
     render: {
       bangsShadow: { alpha: 0.1, offsetY: Math.max(1, Math.round(7 * input.scale)) },
-      // With a drawn closed eye too: it keeps half-shut eyes sharp and a blink distinct from a smile.
+      // With a closed-eye picture too: it keeps half-shut eyes sharp and a blink distinct from a smile.
       lashBend: true,
       mouthLine: true,
     },

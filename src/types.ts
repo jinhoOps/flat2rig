@@ -465,6 +465,8 @@ export interface StateLayer {
   after: string | null;
   /** Full-canvas PNG data URL. */
   texture: string;
+  /** Drawn for the smile itself (눈웃음), not just a closed eye. */
+  smile?: boolean;
 }
 
 /** How far the head turns in the live engine: chosen from the art, fully, or calmly. */

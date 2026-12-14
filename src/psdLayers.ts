@@ -390,6 +390,7 @@ const EXACT_RULES: readonly (readonly [RegExp, string])[] = [
 /** The same, for names that only mean this when the layer is hidden (an alternate state). */
 const HIDDEN_STATE_RULES: readonly (readonly [RegExp, string])[] = [
   [/^(눈 감음|감은 눈) ?[LR]?$/, "eye{S}_closed"],
+  [/^(눈 ?웃음 ?[LR]?|eye_[LR]_smile)$/, "eye{S}_closed"],
   [/^입 ?속$/, "mouth_inner"],
   [/^혀$/, "mouth_tongue"],
   [/^이$/, "mouth_teeth"],
@@ -399,6 +400,9 @@ const HIDDEN_STATE_RULES: readonly (readonly [RegExp, string])[] = [
 ];
 
 const STATE_TARGET_RE = /^(eye(\{S\}|[LR])_(closed|starry)|mouth_(inner|tongue|teeth|lip_open|pout))$/;
+
+/** A drawing made for the smile itself; it wins over a closed-eye drawing in the same slot. */
+export const SMILE_NAME_RE = /^(눈 ?웃음 ?[LR]?|eye_[LR]_smile)$/;
 
 /** A hidden layer kept for the live engine only: it never becomes a part of the app's rig. */
 export function isStateLayer(node: Pick<PsdLayerNode, "effectiveHidden">, target: string | null): boolean {
@@ -672,7 +676,7 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
       include = false;
       note = "빈 레이어";
     } else if (node.effectiveHidden && !node.guide && exactRule(node) && isStateLayer(node, target)) {
-      note = "숨김 상태 레이어 · 라이브 팩의 감은 눈·반짝 눈·벌린 입에 사용";
+      note = "숨김 상태 레이어 · 라이브 팩의 눈웃음·감은 눈·반짝 눈·벌린 입에 사용";
     } else if (node.effectiveHidden) {
       include = false;
       note = node.guide ? "숨김 · 가이드 레이어" : "숨김 레이어";

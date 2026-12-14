@@ -274,9 +274,8 @@ export function buildPsdParts(
 }
 
 function stateLayersOf(session: PsdSession, build: LayerPartsBuild) {
-  return buildStateLayers(session.psd, session.mappings, build).map(({ id, after, rgba }) => ({
-    id,
-    after,
+  return buildStateLayers(session.psd, session.mappings, build).map(({ rgba, ...state }) => ({
+    ...state,
     texture: pngDataUrl(rgba, build.width, build.height),
   }));
 }

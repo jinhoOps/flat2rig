@@ -196,6 +196,29 @@ describe("engine part ids and hidden states", () => {
       ["eyeL_starry", "mouth_all"],
     ]);
   });
+
+  it("gives the smile drawing the closed-eye slot when the art has both", () => {
+    const red: Px = [200, 50, 50, 255],
+      blue: Px = [50, 50, 200, 255];
+    const psd = parsePsd(
+      psdBytes(100, 100, [
+        rect("face_base", 30, 20, 70, 60),
+        rect("눈 감음 L", 56, 34, 64, 36, red, { hidden: true }),
+        rect("눈웃음 L", 56, 38, 64, 40, blue, { hidden: true }),
+        rect("눈 감음 R", 36, 34, 44, 36, red, { hidden: true }),
+      ]),
+    );
+    const { mappings, midlineX } = suggestMapping(psd);
+    const build = buildLayerParts(psd, mappings, { width: 100, height: 100, midlineX });
+    const states = buildStateLayers(psd, mappings, build);
+    expect(states.map((s) => [s.id, s.smile ?? false]).sort()).toEqual([
+      ["eyeL_closed", true],
+      ["eyeR_closed", false],
+    ]);
+    const left = states.find((s) => s.id === "eyeL_closed")!.rgba;
+    expect(Array.from(left.slice((39 * 100 + 60) * 4, (39 * 100 + 60) * 4 + 4))).toEqual(blue);
+    expect(left[(35 * 100 + 60) * 4 + 3]).toBe(0);
+  });
 });
 
 describe("B1 layered PSD — parsing", () => {

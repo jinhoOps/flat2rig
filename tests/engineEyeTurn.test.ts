@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawClosedEye } from "../src/engine-pack/closedEye";
+import { lashOnLid } from "../src/engine-pack/smileEye";
 import { softTurnReason, turnSigns, type TurnSigns } from "../src/engine-pack/headTurn";
 
 const W = 100,
@@ -31,9 +31,9 @@ function onFace(rgba: Uint8ClampedArray, angle: number) {
   return points;
 }
 
-describe("drawn closed eye", () => {
+describe("smile eye from the art's own lash", () => {
   for (const degrees of [0, 20]) {
-    it(`arcs gently upward from the lash's own shape, head tilted ${degrees}°`, () => {
+    it(`moves the lash down onto the lid line, head tilted ${degrees}°`, () => {
       const angle = (degrees * Math.PI) / 180;
       const to = (u: number, v: number): Point => ({
         x: 50 + u * Math.cos(angle) - v * Math.sin(angle),
@@ -43,57 +43,38 @@ describe("drawn closed eye", () => {
         u: (x - 50) * Math.cos(angle) + (y - 50) * Math.sin(angle),
         v: (y - 50) * Math.cos(angle) - (x - 50) * Math.sin(angle),
       });
-      // A 30 px wide, 3 px thick upper lash over an eye opening 20 px deep.
+      // A 4 px lash along the top of an eye opening 20 px deep, with a wing past its corner.
       const lash = paint((x, y) => {
         const p = local(x, y);
-        return Math.abs(p.u) <= 15 && p.v >= -10 && p.v <= -7;
+        return p.u >= -15 && p.u <= 19 && p.v >= -13 && p.v <= -9;
       });
       const white = paint((x, y) => {
         const p = local(x, y);
         return Math.abs(p.u) <= 14 && p.v >= -10 && p.v <= 10;
       }, [255, 255, 255]);
-      const drawn = drawClosedEye(lash, white, W, H, to(20, 0), to(-20, 0))!;
-      const points = onFace(drawn, angle);
-      expect(Math.min(...points.map((p) => p.u))).toBeGreaterThan(-16.5);
-      expect(Math.max(...points.map((p) => p.u))).toBeLessThan(16.5);
-      expect(Math.max(...points.map((p) => p.u)) - Math.min(...points.map((p) => p.u))).toBeGreaterThan(27);
-      // ^: the middle is higher than the ends, and the whole line stays within the eye.
-      const meanV = (from: number, to: number) => {
-        const band = points.filter((p) => Math.abs(p.u) >= from && Math.abs(p.u) <= to);
-        return band.reduce((s, p) => s + p.v * p.alpha, 0) / band.reduce((s, p) => s + p.alpha, 0);
-      };
-      expect(meanV(12, 15) - meanV(0, 3)).toBeGreaterThan(3);
-      // Low: the arc rises 15–22 % of the width, between the eye's centre (v 0) and the lid line (v 6).
-      expect(meanV(14, 15.5) - meanV(0, 1)).toBeLessThan(0.22 * 31);
-      expect(Math.min(...points.map((p) => p.v))).toBeGreaterThan(-2.5);
-      expect(Math.max(...points.map((p) => p.v))).toBeLessThan(8);
-      // Tapered ends, in the lash's colour.
-      const ink = (from: number, to: number) =>
-        points.filter((p) => p.u >= from && p.u < to).reduce((s, p) => s + p.alpha, 0);
-      expect(ink(-15, -12)).toBeLessThan(ink(-1.5, 1.5) * 0.7);
-      const i = points.find((p) => p.alpha === 255)!.i;
+      const points = onFace(lashOnLid(lash, white, W, H, to(20, 0), to(-20, 0))!, angle).filter((p) => p.alpha > 64);
+      const at = (from: number, towards: number) => points.filter((p) => p.u >= from && p.u < towards);
+      const middle = at(-3, 3);
+      // The lid line is 65 % down the opening (v 3); the lash keeps part of its thickness there.
+      expect(Math.min(...middle.map((p) => p.v))).toBeGreaterThan(0);
+      expect(Math.max(...middle.map((p) => p.v))).toBeLessThan(5);
+      expect(Math.max(...middle.map((p) => p.v)) - Math.min(...middle.map((p) => p.v))).toBeGreaterThan(1);
+      // The wing moves less the further it is past the corner, so it lifts from the line.
+      expect(Math.min(...at(17, 19).map((p) => p.v))).toBeLessThan(-3);
+      // The art's own colour, the same width, nothing painted beyond it.
+      expect(Math.min(...points.map((p) => p.u))).toBeGreaterThan(-16);
+      expect(Math.max(...points.map((p) => p.u))).toBeLessThan(20);
+      const i = middle.find((p) => p.alpha === 255)?.i ?? middle[0].i;
+      const drawn = lashOnLid(lash, white, W, H, to(20, 0), to(-20, 0))!;
       expect(Array.from(drawn.slice(i * 4, i * 4 + 3))).toEqual([20, 10, 40]);
     });
   }
 
-  it("is fine at the inner corner and heaviest past the middle, on either eye", () => {
-    // The lash is 30 px wide around x 70 (the character's left eye) or x 30 (the right).
-    for (const [centre, outward] of [[70, 1], [30, -1]]) {
-      const lash = paint((x, y) => Math.abs(x - centre) <= 15 && y >= 40 && y <= 43);
-      const drawn = drawClosedEye(lash, undefined, W, H, { x: 70, y: 50 }, { x: 30, y: 50 })!;
-      const ink = (from: number, to: number) =>
-        onFace(drawn, 0)
-          .filter((p) => outward * (p.u + 50 - centre) >= from && outward * (p.u + 50 - centre) < to)
-          .reduce((s, p) => s + p.alpha, 0);
-      expect(ink(2, 6)).toBeGreaterThan(ink(-6, -2));
-      expect(ink(-15, -11)).toBeLessThan(ink(2, 6));
-      expect(ink(11, 15)).toBeLessThan(ink(2, 6));
-    }
-  });
-
-  it("draws nothing without a lash", () => {
-    const empty = new Uint8ClampedArray(W * H * 4);
-    expect(drawClosedEye(empty, undefined, W, H, { x: 60, y: 50 }, { x: 40, y: 50 })).toBeUndefined();
+  it("draws nothing without a lash or an opening", () => {
+    const empty = new Uint8ClampedArray(W * H * 4),
+      some = paint((x, y) => x > 40 && x < 60 && y > 40 && y < 50);
+    expect(lashOnLid(empty, some, W, H, { x: 60, y: 50 }, { x: 40, y: 50 })).toBeUndefined();
+    expect(lashOnLid(some, empty, W, H, { x: 60, y: 50 }, { x: 40, y: 50 })).toBeUndefined();
   });
 });
 

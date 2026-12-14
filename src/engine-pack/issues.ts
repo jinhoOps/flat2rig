@@ -86,8 +86,12 @@ export function softTurnIssue(reason: string): EnginePackIssue {
   return warning("soft_head_turn", reason);
 }
 
-export function drawnClosedEyeIssue(sides: string[]): EnginePackIssue {
-  return warning("drawn_closed_eyes", `감은 눈 그림이 없어 속눈썹을 본뜬 웃는 눈(${sides.join(", ")})을 그려 넣었습니다.`);
+export function noSmileDrawingIssue(fromLash: boolean): EnginePackIssue {
+  const stand = fromLash ? "원래 속눈썹을 내려 감은 눈으로 보여 줍니다" : "감은 눈 그림을 씁니다";
+  return warning(
+    "no_smile_drawing",
+    `눈웃음 그림이 없어, 웃을 때는 ${stand}. PSD에 숨긴 레이어 ‘눈웃음 L’, ‘눈웃음 R’을 그려 넣으면 그 그림을 씁니다.`,
+  );
 }
 
 export function staticMouthIssue(): EnginePackIssue {

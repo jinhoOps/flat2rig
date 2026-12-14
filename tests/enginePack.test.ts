@@ -370,7 +370,7 @@ describe("buildEnginePack", () => {
     for (const lang of ["zh-CN", "en", "ko"])
       expect(Object.values(info.i18n[lang]).every((v) => typeof v === "string" && v.length > 0)).toBe(true);
     expect(decodePngRgba(bytesOf(pack, "avatar.png")).width).toBe(256);
-    expect(codes(pack)).toEqual(["drawn_closed_eyes"]);
+    expect(codes(pack)).toEqual(["no_smile_drawing"]);
     const iris = rig.parts.find((p: { id: string }) => p.id === "eye_L_iris");
     expect(iris.clipBy).toBe("eye_L_sclera");
   });
@@ -440,8 +440,9 @@ describe("buildEnginePack", () => {
     );
     expect(pixel(pack, "mouth_cavity", 46, 46)).toEqual([2, 2, 2, 255]);
     expect(pixel(pack, "mouth_lip_open", 46, 46)).toEqual([3, 3, 3, 255]);
-    expect(codes(pack)).toEqual([]);
-    // Set with drawn closed eyes as well.
+    // A closed eye, not a smile drawing, so the pack says one can be added.
+    expect(codes(pack)).toEqual(["no_smile_drawing"]);
+    // Set with a closed-eye picture as well.
     expect(jsonOf(pack, "pack.json").render).toMatchObject({ lashBend: true, mouthLine: true });
   });
 
@@ -528,7 +529,7 @@ describe("closed eyes and head turn in the pack", () => {
   it("draws a smile eye for art without one, and says so", async () => {
     const pack = await buildEnginePack(project(full()), { packId: "arc" });
     expect(idsOf(pack)).toEqual(expect.arrayContaining(["eye_L_closed", "eye_R_closed"]));
-    expect(codes(pack)).toContain("drawn_closed_eyes");
+    expect(codes(pack)).toContain("no_smile_drawing");
     expect(codes(pack)).not.toContain("no_closed_eyes");
   });
 
