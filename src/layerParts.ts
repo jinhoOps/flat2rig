@@ -24,6 +24,7 @@ import {
   expandTarget,
   isFoldable,
   isStateLayer,
+  SMILE_NAME_RE,
   maskAt,
   sideOf,
   type LayerMapping,
@@ -908,14 +909,14 @@ export function buildLayerParts(
 }
 
 /**
- * Hidden state layers (closed eyes, open mouth), one full-canvas picture per id at the working size,
+ * State layers (closed and smiling eyes, open mouth), one full-canvas picture per id at the working size,
  * bottom → top. `after` is the built part each one is drawn directly above.
  */
 export function buildStateLayers(
   psd: ParsedPsd,
   mappings: readonly LayerMapping[],
   build: Pick<LayerPartsBuild, "width" | "height" | "parts" | "midlineX">,
-): { id: string; after: string | null; rgba: Uint8ClampedArray }[] {
+): { id: string; after: string | null; rgba: Uint8ClampedArray; smile?: true }[] {
   const { width: W, height: H } = build;
   const byPath = new Map(psd.layers.map((n) => [n.path, n]));
   const wanted = new Map<string, { pieces: Piece[]; order: number }>();
@@ -931,7 +932,7 @@ export function buildStateLayers(
         const want = partSide(id) === "L" ? 1 : 0;
         piece.side = splitComponentsLR(px, build.midlineX).side.map((v) => (v === want ? 1 : 0));
       }
-      // The layer is hidden, so its own opacity counts and the hidden flag does not.
+      // Its own opacity counts and a hidden flag does not.
       entry.pieces.push(piece);
       entry.order = Math.max(entry.order, node.order);
       wanted.set(id, entry);
@@ -939,7 +940,10 @@ export function buildStateLayers(
   }
   return [...wanted]
     .sort((a, b) => a[1].order - b[1].order)
-    .flatMap(([id, { pieces, order }]) => {
+    .flatMap(([id, { pieces: all, order }]) => {
+      // A closed eye and a smile drawing share the slot: stacking them would show both, so the smile's wins.
+      const smiles = id.endsWith("_closed") ? all.filter((p) => SMILE_NAME_RE.test(p.node.name.trim())) : [];
+      const pieces = smiles.length ? smiles : all;
       const c = compositePart(pieces, psd.width, psd.height);
       const scaled =
         W === psd.width && H === psd.height
@@ -958,7 +962,7 @@ export function buildStateLayers(
       }
       if (!drawn) return [];
       const below = [...build.parts].reverse().find((p) => p.order < order);
-      return [{ id, after: below?.id ?? null, rgba }];
+      return [{ id, after: below?.id ?? null, rgba, ...(smiles.length ? { smile: true as const } : {}) }];
     });
 }
 

@@ -492,6 +492,9 @@ fn install_is_atomic_and_reinstall_keeps_our_packs() {
         Ok(())
     };
 
+    // What an install left behind when the app was killed in the middle of it.
+    write(&parent, ".langcore.download-1.zip", "half");
+    write(&parent, ".langcore.installing-1/package.json", "{}");
     let failing = |_: &Path, _: &AtomicBool| Err("npm exploded".to_string());
     assert!(host
         .install_from(&dir, &source, &cancel, &|_, _, _| {}, &failing)
@@ -510,7 +513,7 @@ fn install_is_atomic_and_reinstall_keeps_our_packs() {
     assert_eq!(inspect(&dir), EngineState::Installed);
     assert_eq!(read_marker(&dir).unwrap().commit, COMMIT);
     assert_eq!(leftovers(&parent), ["langcore"]);
-    assert_eq!(steps.lock().unwrap().last(), Some(&(6, 6)));
+    assert_eq!(steps.lock().unwrap().last(), Some(&(100, 100)));
 
     // Already installed: nothing runs.
     host.install_from(&dir, &source, &cancel, &|_, _, _| {}, &failing)

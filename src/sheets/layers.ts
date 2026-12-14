@@ -8,6 +8,8 @@ export interface Layer {
   image: Raster;
   /** Shown only in some state (closed eyes, open mouth): the engine hides it at rest. */
   state?: boolean;
+  /** Drawn for the smile itself (눈웃음), not a closed eye standing in. */
+  smile?: boolean;
 }
 
 export type Side = "L" | "R";

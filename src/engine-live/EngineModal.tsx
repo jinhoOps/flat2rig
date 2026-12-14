@@ -56,7 +56,7 @@ export default function EngineModal({
         <li>
           <strong>내 선택으로</strong> GitHub에서 이 PC에 직접 내려받아요.
         </li>
-        <li>약 230MB를 받고, 설치하면 약 450MB를 씁니다.</li>
+        <li>약 240MB를 받고, 설치하면 약 480MB를 씁니다.</li>
         <li>프로그램 라이선스는 AGPL-3.0입니다.</li>
         <li>
           함께 들어 있는 기본 캐릭터에는 따로 조건이 있어요. 대부분 비상업·변경 금지(CC BY-NC-ND
@@ -148,7 +148,7 @@ export default function EngineModal({
               fraction={install.done / install.total}
               step={install.cancelling ? "취소하는 중…" : install.step}
             />
-            <p className="muted tiny">몇 분 걸릴 수 있어요. 창을 닫아도 설치는 계속됩니다.</p>
+            <p className="muted tiny">몇 분 걸릴 수 있어요. 이 안내를 닫아도 설치는 계속되지만, 앱을 끄면 취소돼요.</p>
             <button type="button" disabled={install.cancelling} onClick={cancelInstall}>
               취소
             </button>

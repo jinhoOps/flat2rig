@@ -40,7 +40,7 @@ export default function LayerPreparePanel(props: LayerPreparePanelProps) {
         </div>
       </div>
       {!!project.stateLayers?.length && (
-        <p className="muted tiny">숨긴 표정 레이어 {project.stateLayers.length}개는 파츠 수와 별도로 라이브 모드에 씁니다.</p>
+        <p className="muted tiny">표정 레이어 {project.stateLayers.length}개는 파츠 수와 별도로 라이브 모드에 씁니다.</p>
       )}
       {remaining > 0 && (
         <button type="button" className="full" disabled={busy} onClick={props.onReview}>

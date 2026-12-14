@@ -21,7 +21,10 @@ const MAX_ENTRIES: usize = 50_000;
 const REQUIRED_FREE_BYTES: u64 = 1536 * 1024 * 1024;
 const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 const NPM_TIMEOUT: Duration = Duration::from_secs(20 * 60);
-const STEPS: u32 = 6;
+/// Progress is in percent, weighted by how long each step usually takes.
+const DONE: u32 = 100;
+/// Size of the pinned commit's archive, for the download's share of the progress.
+const ARCHIVE_BYTES: u64 = 237_000_000;
 pub(super) const CANCELLED: &str = "엔진 설치를 취소했습니다.";
 
 pub(super) type Progress<'a> = &'a dyn Fn(&str, u32, u32);
@@ -271,6 +274,22 @@ fn free_bytes(_dir: &Path) -> Option<u64> {
     None
 }
 
+/// Removes what an install that was killed left next to `name`: its archive and temp folder.
+/// Call only while holding the `installing` lock.
+fn remove_leftovers(parent: &Path, name: &str) {
+    let archive = format!(".{name}.download-");
+    let staging = format!(".{name}.installing-");
+    for entry in std::fs::read_dir(parent).into_iter().flatten().flatten() {
+        let file = entry.file_name();
+        let file = file.to_string_lossy();
+        if file.starts_with(&archive) && file.ends_with(".zip") {
+            let _ = std::fs::remove_file(entry.path());
+        } else if file.starts_with(&staging) && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// Removes the temp folder and archive however the install ends.
 struct Cleanup(PathBuf, PathBuf);
 
@@ -354,7 +373,7 @@ impl EngineHost {
             }
         }
 
-        progress("Node.js 확인", 0, STEPS);
+        progress("Node.js 확인", 0, DONE);
         require_node()?;
         check_cancel(cancel)?;
         let (parent, name) = dir
@@ -363,6 +382,7 @@ impl EngineHost {
             .ok_or_else(|| "설치 폴더 경로를 확인할 수 없습니다.".to_string())?;
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("설치 폴더를 만들 수 없습니다({}): {e}", parent.display()))?;
+        remove_leftovers(parent, name);
         if let Some(free) = free_bytes(parent) {
             if free < REQUIRED_FREE_BYTES {
                 return Err(format!(
@@ -376,38 +396,44 @@ impl EngineHost {
         let archive = parent.join(format!(".{name}.download-{tag}.zip"));
         let staging = parent.join(format!(".{name}.installing-{tag}"));
         let _cleanup = Cleanup(archive.clone(), staging.clone());
-        let _ = std::fs::remove_dir_all(&staging);
 
-        progress("LangCore 내려받는 중", 1, STEPS);
+        progress("1/3 LangCore 내려받는 중", 1, DONE);
         // About one event per 5 MB.
         let shown = std::cell::Cell::new(0);
         download(&source.url, &archive, cancel, &|bytes| {
-            if bytes >= shown.get() + 5 * 1024 * 1024 {
+            if bytes >= shown.get() + 5_000_000 {
                 shown.set(bytes);
                 progress(
-                    &format!("LangCore 내려받는 중 · {}MB (약 250MB)", bytes >> 20),
-                    1,
-                    STEPS,
+                    &format!(
+                        "1/3 LangCore 내려받는 중 · {}MB / 약 {}MB",
+                        bytes / 1_000_000,
+                        ARCHIVE_BYTES / 1_000_000
+                    ),
+                    1 + (bytes.min(ARCHIVE_BYTES) * 39 / ARCHIVE_BYTES) as u32,
+                    DONE,
                 );
             }
         })?;
 
-        progress("내려받은 파일 확인 · 압축 풀기", 2, STEPS);
+        progress("2/3 압축 풀고 확인하는 중", 40, DONE);
         std::fs::create_dir_all(&staging)
             .map_err(|e| format!("임시 폴더를 만들 수 없습니다: {e}"))?;
         extract(&archive, &staging, &source.commit, cancel)?;
         let _ = std::fs::remove_file(&archive);
-        progress("라이선스와 구성 확인", 3, STEPS);
         verify_tree(&staging)?;
         if staging.join(MARKER_FILE).exists() {
             return Err("내려받은 파일에 설치 표시 파일이 이미 있습니다.".into());
         }
 
-        progress("의존성 설치 (npm ci, 약 220MB)", 4, STEPS);
+        progress(
+            "3/3 실행에 필요한 부품 설치 (약 210MB) · 가장 오래 걸려요",
+            50,
+            DONE,
+        );
         npm(&staging, cancel)?;
         check_cancel(cancel)?;
 
-        progress("설치 마무리", 5, STEPS);
+        progress("설치 마무리", 98, DONE);
         write_marker(&staging, &source.commit)?;
         if inspect(&staging) != EngineState::Installed {
             return Err("설치 결과에 실행에 필요한 파일이 없습니다.".into());
@@ -436,7 +462,7 @@ impl EngineHost {
             }
             rename_retry(&staging, dir)?;
         }
-        progress("완료", STEPS, STEPS);
+        progress("완료", DONE, DONE);
         Ok(())
     }
 }

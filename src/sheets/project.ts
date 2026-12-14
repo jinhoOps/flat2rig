@@ -22,7 +22,7 @@ export function buildProject(name: string, face: Face, layers: readonly Layer[],
     const texture = `data:image/png;base64,${toBase64(encodePngRgba(layer.image.data, width, height))}`;
     if (layer.state) {
       // The exporter puts a state layer right after the part named here.
-      stateLayers.push({ id: layer.id, after: parts.length ? parts[parts.length - 1].id : null, texture });
+      stateLayers.push({ id: layer.id, after: parts.length ? parts[parts.length - 1].id : null, texture, ...(layer.smile ? { smile: true } : {}) });
       continue;
     }
     const mask = new Uint8Array(width * height);
@@ -80,7 +80,8 @@ export function psdBytes(layers: readonly Layer[], width: number, height: number
     if (!box) continue;
     const piece = cropRaster(layer.image, box);
     children.push({
-      name: layer.id,
+      // A smile drawing keeps the name the app knows it by when the PSD is opened again.
+      name: layer.smile ? `눈웃음 ${/^eye([LR])/.exec(layer.id)![1]}` : layer.id,
       left: box.x,
       top: box.y,
       right: box.x + box.w,

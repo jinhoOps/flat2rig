@@ -75,7 +75,23 @@ export function turnSigns(
 }
 
 /**
- * How far a soft turn goes, as a share of the full one: the most that opens no visible hole or step.
+ * Head turns as shares of the engine's full one, which at the slider end (±30) reads as too wide.
+ * 0.5 there looks like the full turn at ±15, and 0.73 like it at ±22.
+ */
+const TURN = { auto: 0.5, large: 0.73 } as const;
+
+/**
+ * The turn a pack is written with. 자동 is the usual turn, or less for art that cannot carry it;
+ * 약하게 is half of 자동, and 크게 goes further whatever the art.
+ */
+export function turnStrength(choice: "auto" | "large" | "soft", signs: TurnSigns | undefined): number {
+  if (choice === "large" || !signs) return TURN.large;
+  const auto = softTurnReason(signs) ? softStrength(signs) : TURN.auto;
+  return choice === "soft" ? auto / 2 : auto;
+}
+
+/**
+ * How far art that cannot carry the usual turn goes: the most that opens no visible hole or step.
  * Hair cut off at the canvas edge takes none, since front and back slide apart along the cut; unpainted
  * art takes a little; a single front sheet alone uncovers least.
  */

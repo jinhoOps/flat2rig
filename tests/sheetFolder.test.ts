@@ -132,6 +132,7 @@ describe("sheet folder import", () => {
     for (const id of ["hair_back", "neck", "clothes", "face", "mouth_closed", "mouth_inner", "mouth_pout", "eyeR_white", "eyeR_iris", "eyeR_upper", "eyeR_closed", "eyeL_closed", "browR", "hair"])
       expect(ids).toContain(id);
     expect(notes.join("\n")).not.toContain("그림이 없");
+    expect(layers.filter((l) => l.smile).map((l) => l.id)).toEqual(["eyeR_closed", "eyeL_closed"]);
 
     // No lash colour is left in the white where the lash layer lies.
     const white = layer(layers, "eyeR_white"),
@@ -145,6 +146,7 @@ describe("sheet folder import", () => {
   it("uses the closed eye for a missing smile, 30 % down the open eye, and says so", { timeout: 60000 }, () => {
     const { layers, notes } = importSheets(spec, pictures(faceSheet(["eyes_smile"])), face);
     expect(notes).toContain("눈웃음 그림이 없어 감은 눈 그림을 눈웃음에 썼습니다.");
+    expect(layers.some((l) => l.smile)).toBe(false);
     const open = maskBounds(alphaMask(layer(layers, "eyeR_white"), 127))!;
     expect(Math.abs(centreY(layer(layers, "eyeR_closed")) - (open.y + open.h * 0.3))).toBeLessThanOrEqual(3);
   });

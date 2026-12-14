@@ -196,6 +196,59 @@ describe("engine part ids and hidden states", () => {
       ["eyeL_starry", "mouth_all"],
     ]);
   });
+
+  it("gives the smile drawing the closed-eye slot when the art has both", () => {
+    const red: Px = [200, 50, 50, 255],
+      blue: Px = [50, 50, 200, 255];
+    const psd = parsePsd(
+      psdBytes(100, 100, [
+        rect("face_base", 30, 20, 70, 60),
+        rect("눈 감음 L", 56, 34, 64, 36, red, { hidden: true }),
+        rect("눈웃음 L", 56, 38, 64, 40, blue, { hidden: true }),
+        rect("눈 감음 R", 36, 34, 44, 36, red, { hidden: true }),
+      ]),
+    );
+    const { mappings, midlineX } = suggestMapping(psd);
+    const build = buildLayerParts(psd, mappings, { width: 100, height: 100, midlineX });
+    const states = buildStateLayers(psd, mappings, build);
+    expect(states.map((s) => [s.id, s.smile ?? false]).sort()).toEqual([
+      ["eyeL_closed", true],
+      ["eyeR_closed", false],
+    ]);
+    const left = states.find((s) => s.id === "eyeL_closed")!.rgba;
+    expect(Array.from(left.slice((39 * 100 + 60) * 4, (39 * 100 + 60) * 4 + 4))).toEqual(blue);
+    expect(left[(35 * 100 + 60) * 4 + 3]).toBe(0);
+  });
+});
+
+describe("expression drawings left visible", () => {
+  const red: Px = [200, 50, 50, 255];
+  const names = ["눈웃음 L", "eye_R_smile", "감은 눈 L", "눈 감음 R", "반짝 눈 L", "눈 반짝 R"];
+
+  it("are state layers like hidden ones, and stay out of the resting picture", () => {
+    for (const name of names) {
+      const psd = parsePsd(psdBytes(100, 100, [rect("face_base", 30, 20, 70, 60), rect(name, 56, 70, 64, 74, red)]));
+      const { mappings, midlineX } = suggestMapping(psd);
+      expect(mappings[1].include, name).toBe(true);
+      expect(mappings[1].target, name).toMatch(/^eye[LR]_(closed|starry)$/);
+      const build = buildLayerParts(psd, mappings, { width: 100, height: 100, midlineX });
+      expect(build.parts.map((p) => p.id), name).toEqual(["face"]);
+      expect(build.composite[(72 * 100 + 60) * 4 + 3], name).toBe(0);
+      expect(buildStateLayers(psd, mappings, build).map((s) => s.id), name).toEqual([mappings[1].target]);
+    }
+  });
+
+  it("leaves out art clipped onto one", () => {
+    const psd = parsePsd(
+      psdBytes(100, 100, [
+        rect("face_base", 30, 20, 70, 60),
+        rect("눈웃음 L", 56, 34, 64, 36, red),
+        { ...rect("눈 그림자", 56, 34, 64, 36, red), clipping: true },
+      ]),
+    );
+    const { mappings } = suggestMapping(psd);
+    expect(mappings[2].include).toBe(false);
+  });
 });
 
 describe("B1 layered PSD — parsing", () => {

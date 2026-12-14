@@ -11,7 +11,7 @@ Rust 백엔드는 메쉬·변형 엔진(`src-tauri/src/core/`), 이음새 결합
 ### 사전 준비
 
 - **브라우저 모드 빠른 실행**: Node.js 20 이상
-- **라이브 엔진**: Node.js 22.18 이상(22.x) 또는 24 LTS, 내려받기 약 230MB · 설치 약 450MB
+- **라이브 엔진**: Node.js 22.18 이상(22.x) 또는 24 LTS, 내려받기 약 240MB · 설치 약 480MB
 - **데스크톱 앱 실행 · 빌드 (Windows)**: Node.js 20 이상, Rust MSVC 도구 모음(`rustup`), Visual Studio C++ Build Tools, WebView2 Runtime
 
 ### 1) 의존성 설치 (최초 1회)

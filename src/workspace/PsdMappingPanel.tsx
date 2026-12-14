@@ -177,7 +177,7 @@ export default function PsdMappingPanel({
           e.layers.push(node?.name ?? m.path);
           e.order = Math.max(e.order, node?.order ?? -1);
           // A part made only of hidden expression layers is kept for live mode, not built.
-          e.state = e.state && isStateLayer(node ?? { effectiveHidden: false }, m.target);
+          e.state = e.state && isStateLayer(node ?? { effectiveHidden: false, name: "" }, m.target);
           if (m.target.includes("{S}")) e.split = true;
           map.set(pid, e);
         }
@@ -537,7 +537,7 @@ export default function PsdMappingPanel({
             <strong>{built}</strong>
           </div>
           {stateLayers > 0 && (
-            <p className="muted tiny">숨긴 표정 레이어 {stateLayers}개는 파츠로 만들지 않고 라이브 모드에 씁니다.</p>
+            <p className="muted tiny">표정 레이어 {stateLayers}개는 파츠로 만들지 않고 라이브 모드에 씁니다.</p>
           )}
           <ol className="pm-parts">
             {parts.map((p) => (

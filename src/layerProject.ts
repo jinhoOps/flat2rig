@@ -247,7 +247,7 @@ export function layerSourceRecord(session: PsdSession, build: LayerPartsBuild): 
     mappings,
     parts: build.parts.map((p) => ({ id: p.id, layers: p.layers })),
     missingDefaultParts: missingDefaultParts(
-      session.mappings.filter((m) => !isStateLayer(byPath.get(m.path) ?? { effectiveHidden: false }, m.target)),
+      session.mappings.filter((m) => !isStateLayer(byPath.get(m.path) ?? { effectiveHidden: false, name: "" }, m.target)),
     ),
     interleaved: build.interleaved,
     warnings,
@@ -274,9 +274,8 @@ export function buildPsdParts(
 }
 
 function stateLayersOf(session: PsdSession, build: LayerPartsBuild) {
-  return buildStateLayers(session.psd, session.mappings, build).map(({ id, after, rgba }) => ({
-    id,
-    after,
+  return buildStateLayers(session.psd, session.mappings, build).map(({ rgba, ...state }) => ({
+    ...state,
     texture: pngDataUrl(rgba, build.width, build.height),
   }));
 }

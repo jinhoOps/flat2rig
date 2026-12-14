@@ -203,7 +203,7 @@ function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, f
   const out: FaceParts = { mouth: [], eyes: [], above: [], brows: [], lips: face.mouth };
   const smile = pairs.get("eyes_smile") ?? pairs.get("eyes_closed");
   if (!pairs.has("eyes_smile"))
-    notes.push(smile ? "눈웃음 그림이 없어 감은 눈 그림을 눈웃음에 썼습니다." : "눈웃음과 감은 눈 그림이 없어 눈을 감으면 어색합니다.");
+    notes.push(smile ? "눈웃음 그림이 없어 감은 눈 그림을 눈웃음에 썼습니다." : "눈웃음과 감은 눈 그림이 없어, 웃을 때는 속눈썹을 내려 보여 줍니다.");
   for (const [name, label] of [["eyes_open", "뜬 눈"], ["lashes_upper", "윗속눈썹"], ["brows", "눈썹"]] as const)
     if (!pairs.has(name)) notes.push(`${label} 그림이 없습니다.`);
 
@@ -240,7 +240,7 @@ function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, f
       // The lid stroke (the largest mark, not the crease or lash tips) goes a set way down the open eye.
       const stroke = marks(shut)[0].bounds;
       const top = opening.y + opening.h * SMILE_DEPTH - (stroke.y + stroke.h / 2) * scale;
-      out.above.push({ id: `eye${side}_closed`, image: set(shut, scale, { x: centre.x, y: top + (shut.height * scale) / 2 }, figure), state: true });
+      out.above.push({ id: `eye${side}_closed`, image: set(shut, scale, { x: centre.x, y: top + (shut.height * scale) / 2 }, figure), state: true, smile: pairs.has("eyes_smile") });
     }
     if (brow) out.brows.push({ id: `brow${side}`, image: fitted(brow, middleOf(side === "L" ? face.browL : face.browR)) });
   }
