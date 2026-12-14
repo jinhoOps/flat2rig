@@ -11,6 +11,7 @@ import ReplaceWorkspaceModal from "./ReplaceWorkspaceModal";
 import ReanalysisModal from "./ReanalysisModal";
 import ExportModal from "./ExportModal";
 import EngineModal from "../../engine-live/EngineModal";
+import { goLive } from "../../engine-live/store";
 import type { Workspace } from "../useWorkspace";
 
 /** The open dialog. */
@@ -81,6 +82,15 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
               setModal(null);
               if (project) changeTab("play");
             }}
+            onStart={
+              project
+                ? () => {
+                    setModal(null);
+                    changeTab("play");
+                    void goLive(project);
+                  }
+                : undefined
+            }
           />
         ) : modal === "export" ? (
           <ExportModal ws={ws} />

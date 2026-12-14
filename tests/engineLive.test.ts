@@ -33,6 +33,7 @@ vi.mock("../src/engineHost", () => host);
 vi.mock("../src/native", () => ({
   base64: () => "AA==",
   listenTaskProgress: () => () => {},
+  closePetWindow: async () => ({ open: false }),
 }));
 const pack = vi.hoisted(() => ({ buildEnginePack: vi.fn() }));
 vi.mock("../src/engine-pack", () => pack);

@@ -49,7 +49,7 @@ export function PetButtons() {
       >
         {pet?.open ? "펫 창 닫기" : "데스크톱 펫으로 띄우기"}
       </button>
-      {pet?.open && (
+      {pet?.open && pet.passthrough && (
         <button type="button" onClick={() => void unlock()}>
           펫 클릭 통과 해제
         </button>
@@ -76,8 +76,9 @@ export default function LiveControls() {
             <option value={character}>{character}</option>
           )}
           {packs.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name ?? p.id} ({p.id})
+            <option key={p.id} value={p.id} title={p.id}>
+              {/* The id only helps when two characters share a name. */}
+              {p.name && packs.every((o) => o.id === p.id || o.name !== p.name) ? p.name : `${p.name ?? ""} (${p.id})`}
             </option>
           ))}
         </select>
@@ -149,7 +150,7 @@ export default function LiveControls() {
 
       <section>
         <div className="section-title">
-          <h2>내보내 쓰기</h2>
+          <h2>다른 곳에서 쓰기</h2>
         </div>
         <PetButtons />
         <div className="engine-row">

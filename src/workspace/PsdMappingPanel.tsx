@@ -67,6 +67,7 @@ const DETAIL_TARGET_LABELS: Record<string, string> = {
   mouth_tongue: "혀",
   mouth_teeth: "치아",
   mouth_closed: "닫힌 입",
+  mouth_lip_open: "벌린 입술",
   mouth_pout: "오므린 입",
   ear_L: "귀 L",
   ear_R: "귀 R",

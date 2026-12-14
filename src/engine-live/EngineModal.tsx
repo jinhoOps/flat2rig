@@ -23,7 +23,14 @@ import "./engine-live.css";
 
 const CHECKING = "엔진 상태를 확인하는 중…";
 
-export default function EngineModal({ onShowStage }: { onShowStage: () => void }) {
+export default function EngineModal({
+  onShowStage,
+  onStart,
+}: {
+  onShowStage: () => void;
+  /** Starts live with the open project; absent when there is none. */
+  onStart?: () => void;
+}) {
   const engine = useEngine();
   const [consent, setConsent] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -185,6 +192,11 @@ export default function EngineModal({ onShowStage }: { onShowStage: () => void }
               {status.installedCommit && ` · ${status.installedCommit.slice(0, 7)}`}
               {!status.managed && " · 직접 받은 폴더"}
             </p>
+            {view === "ready" && onStart && (
+              <button type="button" className="primary full" data-action="engine-start" disabled={working} onClick={onStart}>
+                이 캐릭터를 라이브로 움직이기
+              </button>
+            )}
             <div className="engine-section">
               <div className="engine-section-head">
                 <strong>내 캐릭터</strong>

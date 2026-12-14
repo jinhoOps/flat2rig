@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 import * as host from "../engineHost";
-import { base64, listenTaskProgress } from "../native";
+import { base64, closePetWindow, listenTaskProgress } from "../native";
 import type { Project } from "../types";
 import type { EnginePackIssue } from "../engine-pack";
 import {
@@ -210,6 +210,8 @@ export async function stopEngine() {
   run++;
   setLive({ ...LIVE_OFF });
   try {
+    // The pet shows the engine's page, so it would be left as a dead window.
+    await closePetWindow();
     set({ status: await host.engineStop() });
     bumpEpoch();
   } catch (error) {
