@@ -2,7 +2,7 @@
 // Replaces parts of an exported engine pack with boxed drawings from any picture.
 //   node scripts/sheet-replace.mjs <pack dir> <picture> <boxes.json> <out dir> --id <new pack id>
 // <pack dir> holds public/characters/<id> and src/characters/<id>. boxes.json is a list of
-// {"kind": "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_smile" | "mouth_round",
+// {"kind": "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_round",
 //  "rect": {"x", "y", "w", "h"}} in the picture's pixels.
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,6 +31,13 @@ try {
   const rig = JSON.parse(readFileSync(join(pack, "public/characters", oldId, "rig.json"), "utf8"));
   const point = ([x, y]) => ({ x, y });
   const character = { eyeL: point(rig.eyeLCenter), eyeR: point(rig.eyeRCenter), parts: new Map(rig.parts.map((p) => [p.id, { bounds: p.bounds }])) };
+  const glasses = character.parts.get("glasses");
+  if (glasses) {
+    const image = await loadImage(readFileSync(join(pack, "public/characters", oldId, "parts", "glasses.png")));
+    const c = createCanvas(image.width, image.height);
+    c.getContext("2d").drawImage(image, 0, 0);
+    character.glasses = { bounds: glasses.bounds, image: { data: c.getContext("2d").getImageData(0, 0, image.width, image.height).data, width: image.width, height: image.height } };
+  }
   const result = replaceFromBoxes(sheet, JSON.parse(readFileSync(boxesArg, "utf8")), character);
 
   for (const side of ["public", "src"]) {

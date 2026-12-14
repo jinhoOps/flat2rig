@@ -84,7 +84,7 @@ function faceSheet(skip: string[] = []): Raster {
     if (cell === "lashes_lower") pair((cx) => [[box(cx - 14, y - 2, cx + 14, y + 1), LASH]]);
     if (cell === "brows") pair((cx) => [[box(cx - 20, y - 2, cx + 20, y + 2), HAIR]]);
     if (cell === "eyes_smile" || cell === "eyes_closed") pair((cx) => [[box(cx - 26, y - 3, cx + 26, y + 4), LASH]]);
-    if (cell === "mouth_rest" || cell === "mouth_smile") shapes.push([oval(x, y, 16, 4), MOUTH]);
+    if (cell === "mouth_rest") shapes.push([oval(x, y, 16, 4), MOUTH]);
     if (cell === "mouth_round") shapes.push([oval(x, y, 9, 9), MOUTH]);
     if (cell === "mouth_talk") shapes.push([oval(x, y, 20, 14), LINE], [oval(x, y, 17, 11), MOUTH]);
   });
@@ -158,12 +158,15 @@ describe("sheet folder import", () => {
 });
 
 describe("hair", () => {
-  it("parts the side locks from the bangs", () => {
-    const hair = createRaster(W, H);
-    const shapes = [fringe[0], box(75, 150, 110, 450), box(290, 150, 325, 450)];
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) if (shapes.some((s) => s(x, y))) hair.data.set([...HAIR, 255], (y * W + x) * 4);
-    expect(splitLocks(hair, face).map((l) => l.id)).toEqual(["hair_side_R", "hair_side_L", "hair"]);
+  it("makes a lock of a strand drawn apart, and never cuts one that is joined", () => {
+    const layers = (shapes: Shape[]) => {
+      const hair = createRaster(W, H);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) if (shapes.some((s) => s(x, y))) hair.data.set([...HAIR, 255], (y * W + x) * 4);
+      return splitLocks(hair, face).map((l) => l.id);
+    };
+    expect(layers([fringe[0], box(75, 150, 110, 450), box(290, 150, 325, 450)])).toEqual(["hair"]);
+    expect(layers([fringe[0], box(40, 200, 65, 450), box(335, 200, 360, 450)])).toEqual(["hair_side_R", "hair_side_L", "hair"]);
   });
 
   it("clears the white shut in between strands only when asked", () => {

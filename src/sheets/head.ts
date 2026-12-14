@@ -3,10 +3,8 @@ import type { Face } from "./face";
 import { SIDES, type Layer } from "./layers";
 import {
   alphaMask,
-  and,
   area,
   cut,
-  dilate,
   ellipseMask,
   keepComponents,
   maskFrom,
@@ -43,9 +41,19 @@ export function faceRegion(body: Raster, face: Face): Mask {
   );
   const skin = skinColor(body, face);
   const line = skin[0] * 0.3 + skin[1] * 0.59 + skin[2] * 0.11 - 70;
-  const isLine = (x: number, y: number) => {
-    const k = (y * width + x) * 4;
-    return data[k + 3] > 200 && data[k] * 0.3 + data[k + 1] * 0.59 + data[k + 2] * 0.11 < line;
+  const lum = (x: number, y: number) => {
+    const k = (Math.min(height - 1, y) * width + x) * 4;
+    return data[k + 3] > 200 ? data[k] * 0.3 + data[k + 1] * 0.59 + data[k + 2] * 0.11 : 255;
+  };
+  const isLine = (x: number, y: number) => lum(x, y) < line;
+  // The face takes the whole stroke with its soft lower edge: any of it left on the neck or the clothes
+  // would show as dashes under the chin once the head moves.
+  const most = Math.max(3, Math.round(g * 0.08));
+  const below = (x: number, at: number) => {
+    let y = at + 1;
+    while (y < Math.min(height, at + most) && isLine(x, y)) y++;
+    // One soft row more, if it still fades from the line: flat neck shading is not part of the stroke.
+    return lum(x, y) < lum(x, y + 1) - 12 ? y + 1 : y;
   };
   /**
    * The upper edge of the line met first, going down from `from` no further than `to`. The upper one:
@@ -60,9 +68,6 @@ export function faceRegion(body: Raster, face: Face): Mask {
   const middle = Math.round(mid.x);
   const under = find(middle, Math.round(mouth.y + g * 0.12), Math.round(chin.y + g * 0.35));
   if (under < 0) return rough;
-  // The face keeps the line itself: as thick as it is under the chin.
-  let thick = 1;
-  while (thick < g * 0.05 && isLine(middle, under + thick)) thick++;
   const top = Math.max(0, Math.round(mouth.y - g * 0.3));
   for (const way of [1, -1]) {
     let at = under,
@@ -76,10 +81,11 @@ export function faceRegion(body: Raster, face: Face): Mask {
         at = found;
         missed = 0;
       }
-      for (let y = top; y < height; y++) rough.data[y * width + x] = y < at + thick ? 255 : 0;
+      const end = below(x, at);
+      for (let y = top; y < height; y++) rough.data[y * width + x] = y < end ? 255 : 0;
     }
     // A jaw only rises from there outwards, so nothing of the face lies lower than where the line was lost.
-    for (; x >= 0 && x < width; x += way) for (let y = at + thick; y < height; y++) rough.data[y * width + x] = 0;
+    for (; x >= 0 && x < width; x += way) for (let y = below(Math.min(width - 1, Math.max(0, x)), at); y < height; y++) rough.data[y * width + x] = 0;
   }
   return rough;
 }
@@ -91,24 +97,22 @@ export function skinColor(picture: Raster, face: Face): Rgb {
 }
 
 /**
- * The front hair sheet as bangs and two side locks: a lock is what hangs beside the face below the
- * temple, and moves on its own. Both keep a band under the cut, so a swaying lock never opens a slit.
+ * The front hair sheet as bangs and side locks. Only a strand drawn apart from the rest becomes a lock of
+ * its own, to move on its own: a cut through drawn hair tears into steps as soon as the two sides move.
  */
 export function splitLocks(hair: Raster, face: Face): Layer[] {
   const { g, mid } = face;
-  const { width, height } = hair;
-  const line = (x: number) => mid.y + g * 0.45 + Math.max(0, g * 1.4 - Math.abs(x - mid.x)) * 0.6;
-  const below = and(alphaMask(hair, 8), maskFrom(width, height, (_, x, y) => y > line(x)));
-  const band = maskFrom(width, height, (_, x, y) => y < line(x) + g * 0.3);
-  const all = maskFrom(width, height, () => true);
+  const solid = alphaMask(hair, 8);
   const out: Layer[] = [];
   let bangs = hair;
   for (const side of SIDES) {
-    const zone = keepComponents(below, (c) => (side === "L" ? c.cx - mid.x : mid.x - c.cx) > g * 0.6);
-    if (area(zone) < g * g * 0.35) continue;
-    const own = dilate(zone, 2);
-    out.push({ id: `hair_side_${side}`, image: cut(hair, own) });
-    bangs = cut(bangs, subtract(all, subtract(own, band)));
+    const lock = keepComponents(solid, (c) => {
+      const off = side === "L" ? c.cx - mid.x : mid.x - c.cx;
+      return off > g * 0.6 && c.bounds.y + c.bounds.h > mid.y + g * 0.45 && c.size > g * g * 0.05;
+    });
+    if (area(lock) < g * g * 0.2) continue;
+    out.push({ id: `hair_side_${side}`, image: cut(hair, lock) });
+    bangs = cut(bangs, subtract(maskFrom(hair.width, hair.height, () => true), lock));
   }
   return [...out, { id: "hair", image: bangs }];
 }

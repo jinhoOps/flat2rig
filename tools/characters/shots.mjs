@@ -1,5 +1,5 @@
 // Capture posed screenshots of packs in a running LangCore stage (black-box: URL + HTTP API only).
-//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--record 1] [--motion seconds]
+//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--scale 2] [--record 1] [--motion seconds]
 import fs from "node:fs";
 import path from "node:path";
 import { startEngine } from "./engine-server.mjs";
@@ -46,6 +46,7 @@ const post = async (body) => {
 const browser = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const ctx = await browser.newContext({
   viewport: { width, height },
+  deviceScaleFactor: Number(args.scale ?? 1),
   ...(args.record ? { recordVideo: { dir: out, size: { width, height } } } : {}),
 });
 const page = await ctx.newPage();
@@ -81,7 +82,7 @@ if (args.motion) {
 for (const [name, params] of Object.entries(args.motion ? {} : poses)) {
   const { expression, ...values } = params;
   await post({ expression: expression ?? "neutral", params: { ...NEUTRAL, ...values } });
-  await page.waitForTimeout(1600);
+  await page.waitForTimeout(4000); // eye and expression easing takes longer than the blink check below
   // The engine blinks on its own: open eyes carry more detail, so the largest of a few stills is the one without a blink.
   let best = null;
   for (let i = 0; i < 3; i++) {

@@ -225,7 +225,6 @@ export function check(folder) {
         fail(name, `${label} 입이 너무 큽니다 (눈 사이의 ${Math.round((found.w / distance) * 100)}%, ${Math.round(most * 100)}% 이하)`);
     };
     mouth("mouth_rest", 0.45, "기본");
-    mouth("mouth_smile", 0.55, "미소");
     mouth("mouth_round", 0.3, "동그란");
     mouth("mouth_talk", 0.5, "말하는");
     const talk = parts.mouth_talk?.[0];

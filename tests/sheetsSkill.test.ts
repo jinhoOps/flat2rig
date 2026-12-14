@@ -44,7 +44,7 @@ function faceShapes(change: { smile?: number; talk?: number; extra?: Shape } = {
   }
   const smile = at("eyes_smile");
   for (const side of [-1, 1]) shapes.push(bow(smile.x + side * 110, smile.y, 140, change.smile ?? 0.18));
-  shapes.push(oval(at("mouth_rest").x, at("mouth_rest").y, 30, 6), oval(at("mouth_smile").x, at("mouth_smile").y, 45, 8));
+  shapes.push(oval(at("mouth_rest").x, at("mouth_rest").y, 30, 6));
   shapes.push(oval(at("mouth_round").x, at("mouth_round").y, 20, 20), oval(at("mouth_talk").x, at("mouth_talk").y, change.talk ?? 36, 22));
   if (change.extra) shapes.push(change.extra);
   return shapes;

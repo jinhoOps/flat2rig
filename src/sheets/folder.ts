@@ -5,8 +5,8 @@
 import { resizeRaster } from "../engine-pack/textures";
 import type { Face } from "./face";
 import { faceRegion, skinColor, splitLocks } from "./head";
-import { dropIslands, SIDES, SMILE_DEPTH, type Layer, type Side } from "./layers";
-import { keyFlat } from "./matte";
+import { dropIslands, lensFloor, SIDES, SMILE_DEPTH, SMILE_WIDTH, smileDrop, type Layer, type Side } from "./layers";
+import { keyExcess, keyFlat } from "./matte";
 import { TURN } from "./pack";
 import { marks, splitMouth, splitPair, type Piece } from "./parts";
 import {
@@ -23,6 +23,7 @@ import {
   drawOver,
   fillHoles,
   keepComponents,
+  luminance,
   maskBounds,
   maskFrom,
   medianColor,
@@ -90,7 +91,8 @@ function trimSkin(image: Raster, skin: Rgb): Raster {
   const outside = new Set(
     list.filter((c) => c.bounds.x === 0 || c.bounds.y === 0 || c.bounds.x + c.bounds.w === width || c.bounds.y + c.bounds.h === height).map((c) => c.label),
   );
-  return cut(image, maskFrom(width, height, (i) => !outside.has(labels[i])));
+  // Only skin itself goes: a part's soft edge or a see-through blush stays.
+  return cut(image, maskFrom(width, height, (i) => !outside.has(labels[i]) || (data[i * 4 + 3] >= 8 && colorDistance(data, i * 4, skin) >= 26)));
 }
 
 const tight = (image: Raster): Piece | undefined => {
@@ -105,10 +107,82 @@ function set(part: Raster, scale: number, at: Pt, canvas: Raster): Raster {
   return place(small, { scale: k, dx: Math.round(at.x - (small.width * k) / 2), dy: Math.round(at.y - (small.height * k) / 2) }, canvas.width, canvas.height);
 }
 
+/**
+ * A thin stroke or rim has no pixel free of the key colour, and keying can only guess its colour. The
+ * front picture, where the part lies, says how much of the key's channel is normal there, and the part is
+ * held to that. Only that channel moves: copying the front's colour would paint hair over a brow.
+ * Not for filled shapes: an eye white is rightly paler in that channel than the iris under it.
+ */
+function frontTone(placed: Raster, figure: Raster, background: Rgb): Raster {
+  const { data } = placed;
+  let most = 0;
+  for (let i = 3; i < data.length; i += 4) most = Math.max(most, data[i]);
+  // Front pixels of about the part's own colour say it best: a brow a pixel off would otherwise read skin.
+  const alike: number[] = [],
+    under: number[] = [],
+    mine: number[] = [];
+  for (let k = 0; k < data.length; k += 4) {
+    if (!data[k + 3] || data[k + 3] < most * 0.6) continue;
+    const excess = keyExcess([figure.data[k], figure.data[k + 1], figure.data[k + 2]], background);
+    under.push(excess);
+    mine.push(keyExcess([data[k], data[k + 1], data[k + 2]], background));
+    if (colorDistance(figure.data, k, [data[k], data[k + 1], data[k + 2]]) < 70) alike.push(excess);
+  }
+  const seen = alike.length >= 12 ? alike : under;
+  const out = { ...placed, data: placed.data.slice() };
+  if (!seen.length || Math.max(...background) - Math.min(...background) <= 120) return out;
+  // A stroke that sits off the front's still shows its own colour in its least cast quarter.
+  const normal = Math.min(0, seen.sort((a, b) => a - b)[seen.length >> 1], mine.sort((a, b) => a - b)[mine.length >> 2]),
+    strong = background.map((v) => v > 128);
+  for (let k = 0; k < out.data.length; k += 4) {
+    const over = keyExcess([out.data[k], out.data[k + 1], out.data[k + 2]], background) - normal;
+    if (out.data[k + 3] && over > 6) for (let c = 0; c < 3; c++) if (strong[c]) out.data[k + c] -= over;
+  }
+  return out;
+}
+
+/** An eye has nothing above its upper lash: what was drawn there (a lid crease) is not eye. */
+function belowLid(eye: Raster, lash: Raster): Raster {
+  const { width, height } = eye;
+  const out = { ...eye, data: eye.data.slice() };
+  for (let x = 0; x < width; x++) {
+    let y = 0;
+    while (y < height && lash.data[(y * width + x) * 4 + 3] < 127) y++;
+    if (y < height) for (let up = 0; up < y; up++) out.data[(up * width + x) * 4 + 3] = 0;
+  }
+  return out;
+}
+
+/** An eye goes on under its upper lash, where it cannot be seen until it moves. */
+function underLid(layer: Raster, lash: Raster, reach: number): Raster {
+  const { width, height } = layer;
+  const out = { ...layer, data: layer.data.slice() };
+  for (let x = 0; x < width; x++) {
+    let y = 0;
+    while (y < height && layer.data[(y * width + x) * 4 + 3] < 128) y++;
+    if (y === height) continue;
+    // Its colour is the darkest just below the cut: the soft edge is paler, and a catchlight must not streak.
+    let source = (y * width + x) * 4;
+    for (let down = y + 1; down < Math.min(height, y + reach / 3); down++) {
+      const k = (down * width + x) * 4;
+      if (layer.data[k + 3] >= 128 && luminance(layer.data, k) < luminance(layer.data, source)) source = k;
+    }
+    const colour = layer.data.slice(source, source + 3);
+    // Across the thin gap the cut leaves, up to where the lash is solid: under its soft edge the fill would show.
+    let solid = y;
+    while (solid >= 0 && y - solid <= reach / 3 && lash.data[(solid * width + x) * 4 + 3] < 230) solid--;
+    if (solid < 0 || y - solid > reach / 3) continue;
+    for (let up = y; up >= solid; up--) out.data.set([...colour, 255], (up * width + x) * 4);
+  }
+  return out;
+}
+
 /** Where the figure shows a part: the best match near `at`, or `at` itself when nothing matches. */
-function fit(part: Raster, scale: number, at: Pt, figure: Raster, face: Face, spread = 0.06, reach = 0.25, solid = 40) {
+function fit(part: Raster, scale: number, at: Pt, figure: Raster, face: Face, spread = 0.06, reach = 0.25, solid = 40, covered?: Mask) {
   const start: Placement = { scale, dx: at.x - (part.width * scale) / 2, dy: at.y - (part.height * scale) / 2 };
-  const mask = dilate(alphaMask(set(part, scale, at, figure), solid), face.g * (solid > 40 ? 0.02 : 0.05));
+  let mask = dilate(alphaMask(set(part, scale, at, figure), solid), face.g * (solid > 40 ? 0.02 : 0.05));
+  // What other parts hide on the front picture says nothing about where this one lies.
+  if (covered) mask = subtract(mask, covered);
   // A small part vanishes in the coarse search unless that is made finer for it.
   const unit = Math.min(face.g, Math.max(40, part.width * scale * 2));
   const found = register(part, figure, mask, start, { reach: face.g * reach, unit, spread });
@@ -189,7 +263,7 @@ interface FaceParts {
   lips: Pt;
 }
 
-function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, face: Face, notes: string[]): FaceParts {
+function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, face: Face, glasses: Raster | undefined, notes: string[]): FaceParts {
   const found = cells(sheet, grid, background);
   const skin = skinColor(figure, face);
   const pairs = new Map<string, [Piece, Piece]>();
@@ -214,22 +288,26 @@ function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, f
       const pair = pairs.get(name);
       return pair && tight(pair[i].image)?.image;
     };
-    const fitted = (image: Raster, at: Pt) => {
-      const f = fit(image, scale, at, figure, face);
+    const fitted = (image: Raster, at: Pt, covered?: Mask) => {
+      const f = fit(image, scale, at, figure, face, 0.06, 0.25, 40, covered);
       return set(image, f.scale, f.at, figure);
     };
+    const stroke = (image: Raster, at: Pt) => frontTone(fitted(image, at), figure, background);
     const upper = part("lashes_upper"),
       lower = part("lashes_lower"),
       brow = part("brows"),
       open = part("eyes_open");
-    const lash = upper && fitted(upper, { x: centre.x, y: eye.y + upper.height * scale * 0.2 });
-    const under = lower && fitted(lower, { x: centre.x, y: eye.y + eye.h });
+    const lash = upper && stroke(upper, { x: centre.x, y: eye.y + upper.height * scale * 0.2 });
+    const under = lower && stroke(lower, { x: centre.x, y: eye.y + eye.h });
     let opening: Rect = eye;
     if (open) {
       // An eye drawn with its lashes on still works: where the lash cells lie, the lashes are theirs.
-      let placed = fitted(open, centre);
+      const lids = [lash, under].filter((lid) => !!lid).map((lid) => alphaMask(lid, 127));
+      let placed = fitted(open, centre, lids.length ? lids.reduce(or) : undefined);
       for (const lid of [lash, under]) if (lid) placed = cut(placed, invertMask(dilate(alphaMask(lid, 127), 1)));
-      const layers = splitEye(dropIslands(placed, face.g, 0.002), side);
+      if (lash) placed = belowLid(placed, lash);
+      let layers = splitEye(dropIslands(placed, face.g, 0.002), side);
+      if (lash) layers = layers.map((l) => ({ ...l, image: underLid(l.image, lash, face.g * 0.15) }));
       out.eyes.push(...layers);
       opening = maskBounds(alphaMask(layers[0].image, 127)) ?? eye;
     }
@@ -239,10 +317,17 @@ function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, f
     if (shut) {
       // The lid stroke (the largest mark, not the crease or lash tips) goes a set way down the open eye.
       const stroke = marks(shut)[0].bounds;
-      const top = opening.y + opening.h * SMILE_DEPTH - (stroke.y + stroke.h / 2) * scale;
-      out.above.push({ id: `eye${side}_closed`, image: set(shut, scale, { x: centre.x, y: top + (shut.height * scale) / 2 }, figure), state: true, smile: pairs.has("eyes_smile") });
+      // Never shrunk or swollen beside the open eye: its width follows the open lash's.
+      const open = lash && maskBounds(alphaMask(lash, 40));
+      const k = open ? Math.min(Math.max(stroke.w * scale, open.w * SMILE_WIDTH.least), open.w * SMILE_WIDTH.most) / stroke.w : scale;
+      let top = opening.y + opening.h * SMILE_DEPTH - (stroke.y + stroke.h / 2) * k;
+      if (glasses) {
+        const left = centre.x - (shut.width * k) / 2;
+        top += smileDrop(shut, side, (x, y) => ({ x: left + x * k, y: top + y * k }), lensFloor(glasses), opening.h * SMILE_DEPTH);
+      }
+      out.above.push({ id: `eye${side}_closed`, image: set(shut, k, { x: centre.x, y: top + (shut.height * k) / 2 }, figure), state: true, smile: pairs.has("eyes_smile") });
     }
-    if (brow) out.brows.push({ id: `brow${side}`, image: fitted(brow, middleOf(side === "L" ? face.browL : face.browR)) });
+    if (brow) out.brows.push({ id: `brow${side}`, image: stroke(brow, middleOf(side === "L" ? face.browL : face.browR)) });
   }
 
   const mouth = (name: string) => {
@@ -253,7 +338,7 @@ function faceSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, f
   const lips = rest ? findMouth(rest, scale, figure, face) : undefined;
   const line = lips?.at ?? face.mouth;
   out.lips = line;
-  if (rest && lips) out.mouth.push({ id: "mouth_closed", image: set(rest, lips.scale, lips.at, figure) });
+  if (rest && lips) out.mouth.push({ id: "mouth_closed", image: frontTone(set(rest, lips.scale, lips.at, figure), figure, background) });
   else notes.push("다문 입 그림이 없습니다.");
 
   const talk = found.get("mouth_talk");
@@ -369,7 +454,7 @@ function extraSheet(sheet: Raster, grid: Grid, background: Rgb, figure: Raster, 
       const scale = face.g / (lenses[1].x - lenses[0].x);
       const mid = { x: (lenses[0].x + lenses[1].x) / 2, y: (lenses[0].y + lenses[1].y) / 2 };
       const at = { x: face.mid.x + (part.width / 2 - mid.x) * scale, y: face.mid.y + (part.height / 2 - mid.y) * scale };
-      out.set(known.id, set(part, scale, at, figure));
+      out.set(known.id, frontTone(set(part, scale, at, figure), figure, background));
       continue;
     }
     // Start sizes a tenth apart, around an item two eye distances wide on a cell.
@@ -425,16 +510,16 @@ export function importSheets(spec: Spec, pictures: Pictures, face: Face): Import
     back = fitted.score > 0.15 ? place(backSheet, fitted.placement, figure.width, figure.height) : guess;
   } else notes.push("뒷머리 시트가 없어 고개를 돌리면 머리 뒤가 비어 보일 수 있습니다.");
 
-  if (!pictures.face) throw new Error("face 시트 그림이 없습니다.");
-  const parts = faceSheet(pictures.face, spec.sheets.face.grid!, spec.sheets.face.background, figure, face, notes);
-  const under = bodyParts(body.image, { ...face, mouth: parts.lips });
-  if (!under.neck) notes.push("목을 찾지 못했습니다.");
-  if (!under.clothes) notes.push("옷을 찾지 못했습니다.");
-
   const extra =
     pictures.extra && spec.sheets.extra
       ? extraSheet(pictures.extra, spec.sheets.extra.grid!, spec.sheets.extra.background, figure, face, notes)
       : new Map<string, Raster>();
+  if (!pictures.face) throw new Error("face 시트 그림이 없습니다.");
+  const parts = faceSheet(pictures.face, spec.sheets.face.grid!, spec.sheets.face.background, figure, face, extra.get("acc_glasses"), notes);
+  const under = bodyParts(body.image, { ...face, mouth: parts.lips });
+  if (!under.neck) notes.push("목을 찾지 못했습니다.");
+  if (!under.clothes) notes.push("옷을 찾지 못했습니다.");
+
   const worn = (id: string): Layer[] => {
     const image = extra.get(id);
     return image ? [{ id, image }] : [];
@@ -447,6 +532,9 @@ export function importSheets(spec: Spec, pictures: Pictures, face: Face): Import
       }))
     : [];
 
+  const front = hair ? splitLocks(hair.image, face) : [];
+  if (hair && front.length === 1) notes.push("옆머리가 앞머리에 이어져 있어 머리카락이 끊기지 않게 고개를 약하게 돌립니다.");
+
   const layers: Layer[] = [
     ...worn("hat_back"),
     ...(back ? [{ id: "hair_back", image: back }] : []),
@@ -458,7 +546,7 @@ export function importSheets(spec: Spec, pictures: Pictures, face: Face): Import
     under.face,
     ...parts.mouth,
     ...parts.eyes,
-    ...(hair ? splitLocks(hair.image, face) : []),
+    ...front,
     // Lashes, closed lids and brows read through the fringe, as this art style draws them.
     ...parts.above,
     ...parts.brows,

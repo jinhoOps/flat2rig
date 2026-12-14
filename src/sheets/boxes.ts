@@ -4,12 +4,12 @@
  * was. Coordinates of placed parts are the character's own (rig units); textures keep the picture's
  * resolution.
  */
-import { dropIslands, SMILE_DEPTH } from "./layers";
+import { dropIslands, lensFloor, SMILE_DEPTH, SMILE_WIDTH, smileDrop } from "./layers";
 import { keyFlat, keyLocal } from "./matte";
 import { marks, splitMouth, splitPair, type Piece } from "./parts";
 import { alphaMask, crop, maskBounds, type Raster, type Rect, type Rgb } from "./raster";
 
-export type BoxKind = "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_smile" | "mouth_round";
+export type BoxKind = "eyes_smile" | "eyes_closed" | "mouth_talk" | "mouth_rest" | "mouth_round";
 
 export interface Box {
   kind: BoxKind;
@@ -29,6 +29,8 @@ export interface Character {
   eyeR: { x: number; y: number };
   /** Present parts by flat2rig/engine id, with the rectangle each covers. */
   parts: Map<string, { bounds: Rect }>;
+  /** The glasses' own picture and place, if worn: a smile is kept inside them. */
+  glasses?: Placed;
 }
 
 /** The part ids to write: `eye_R` is on the viewer's left. */
@@ -36,12 +38,15 @@ export interface PartNames {
   closed: (side: "L" | "R") => string;
   /** The open eye's white, which says where the lid line is and how tall the eye is. */
   white: (side: "L" | "R") => string;
+  /** The open eye's upper lash, whose width a new closed or smiling eye is fitted to. */
+  lashes: (side: "L" | "R") => string;
   mouth: Record<"closed" | "round" | "inner" | "teeth" | "tongue" | "lip", string>;
 }
 
 export const ENGINE_NAMES: PartNames = {
   closed: (side) => `eye_${side}_closed`,
   white: (side) => `eye_${side}_sclera`,
+  lashes: (side) => `eye_${side}_lashes_upper`,
   mouth: { closed: "mouth_closed", round: "mouth_pout", inner: "mouth_cavity", teeth: "mouth_teeth", tongue: "mouth_tongue", lip: "mouth_lip_open" },
 };
 
@@ -79,39 +84,65 @@ export function replaceFromBoxes(sheet: Raster, boxes: readonly Box[], character
     return { box, image: lift(sheet, box) };
   });
   const pairs = cuts.filter((c) => c.box.kind.startsWith("eyes")).map((c) => ({ ...c, pair: splitPair(c.image) }));
-  // The picture's scale comes from a pair of eyes on it; a mouth alone is taken as a third of the eye distance.
-  const spans = pairs.flatMap((p) => (p.pair ? [p.pair[1].bounds.x + p.pair[1].bounds.w / 2 - (p.pair[0].bounds.x + p.pair[0].bounds.w / 2)] : []));
-  let perUnit = spans.length ? spans.reduce((a, b) => a + b, 0) / spans.length / distance : 0;
+  // The picture's scale: its closed or smiling eye as wide as the open eye's lash. Sheets often set the two
+  // farther apart than the open eyes, so their spacing only serves when there is no lash to go by.
+  const sides = ["R", "L"] as const;
+  const eyes = pairs.map((p) => {
+    // Cheek hatching and specks of light inside the box are not part of the eye.
+    const images = p.pair?.map((piece) => {
+      const clean = dropIslands(texture(piece), piece.bounds.w, 0.008);
+      return crop(clean, maskBounds(alphaMask(clean, 8))!);
+    });
+    const fits = images?.flatMap((image, i) => {
+      const lash = character.parts.get(names.lashes(sides[i]))?.bounds;
+      return lash ? [marks(image)[0].bounds.w / (lash.w * SMILE_WIDTH.fit)] : [];
+    });
+    return { ...p, images, fit: fits?.length ? fits.reduce((a, b) => a + b, 0) / fits.length : 0 };
+  });
+  const mean = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
+  let perUnit = mean(eyes.flatMap((p) => (p.fit ? [p.fit] : [])));
+  perUnit ||= mean(eyes.flatMap((p) => (p.pair ? [(p.pair[1].bounds.x + p.pair[1].bounds.w / 2 - (p.pair[0].bounds.x + p.pair[0].bounds.w / 2)) / distance] : [])));
   if (!perUnit) {
-    const talk = cuts.find((c) => c.box.kind === "mouth_talk");
-    const width = talk && maskBounds(alphaMask(talk.image, 40))?.w;
-    if (!width) throw new Error("크기를 알 수 없습니다. 눈(눈웃음이나 감은 눈)도 함께 상자로 지정해 주세요.");
-    perUnit = width / (distance / 3);
-    notes.push("눈 상자가 없어 입 너비를 눈 사이의 1/3로 맞췄습니다.");
+    // A mouth alone says its size: a talking one 2/5 of the eye distance, another as wide as the shut mouth now.
+    const mouth = cuts.find((c) => c.box.kind === "mouth_talk") ?? cuts.find((c) => c.box.kind.startsWith("mouth"));
+    const width = mouth && maskBounds(alphaMask(mouth.image, 40))?.w;
+    if (!width) throw new Error("상자에서 그림을 찾지 못했습니다. 바탕이 조금 남게 다시 그려 주세요.");
+    const shut = character.parts.get(names.mouth.closed)?.bounds.w;
+    perUnit = width / (mouth.box.kind === "mouth_talk" ? distance * 0.4 : shut || distance * 0.25);
+    notes.push("눈 상자가 없어 입 크기는 지금 얼굴에 맞춰 정했습니다.");
   }
-  const set = (id: string, image: Raster, centreX: number, top: number) =>
-    parts.set(id, { image, bounds: { x: centreX - image.width / perUnit / 2, y: top, w: image.width / perUnit, h: image.height / perUnit } });
+  const set = (id: string, image: Raster, centreX: number, top: number, per = perUnit) =>
+    parts.set(id, { image, bounds: { x: centreX - image.width / per / 2, y: top, w: image.width / per, h: image.height / per } });
 
-  for (const { box, pair } of pairs) {
-    if (!pair) {
+  for (const { box, images, fit } of eyes) {
+    if (!images) {
       notes.push("눈 상자에서 두 눈을 나누지 못했습니다. 두 눈이 모두 들어가게 지정해 주세요.");
       continue;
     }
-    for (const [i, side] of (["R", "L"] as const).entries()) {
+    const per = fit || perUnit;
+    for (const [i, side] of sides.entries()) {
       const id = names.closed(side);
       const old = character.parts.get(id)?.bounds;
       const eye = side === "L" ? character.eyeL : character.eyeR;
-      // Cheek hatching and specks of light inside the box are not part of the eye.
-      const clean = dropIslands(texture(pair[i]), distance * perUnit, 0.002);
-      const image = crop(clean, maskBounds(alphaMask(clean, 8))!);
+      const image = images[i];
       const open = character.parts.get(names.white(side))?.bounds;
-      let top = (old ? old.y + old.h / 2 : eye.y) - image.height / perUnit / 2;
+      let top = (old ? old.y + old.h / 2 : eye.y) - image.height / per / 2;
+      const x = old ? old.x + old.w / 2 : eye.x;
       if (box.kind === "eyes_smile" && open) {
         // The lid stroke (the largest mark, not the crease or lash tips) goes a set way down the open eye.
         const stroke = marks(image)[0].bounds;
-        top = open.y + open.h * SMILE_DEPTH - (stroke.y + stroke.h / 2) / perUnit;
+        top = open.y + open.h * SMILE_DEPTH - (stroke.y + stroke.h / 2) / per;
+        const glasses = character.glasses;
+        if (glasses) {
+          const b = glasses.bounds,
+            k = glasses.image.width / b.w;
+          const floor = lensFloor(glasses.image);
+          // In the glasses' own pixels, then back to units.
+          const at = (px: number, py: number) => ({ x: (x - image.width / per / 2 + px / per - b.x) * k, y: (top + py / per - b.y) * k });
+          top += smileDrop(image, side, at, floor, open.h * SMILE_DEPTH * k) / k;
+        }
       }
-      set(id, image, old ? old.x + old.w / 2 : eye.x, top);
+      set(id, image, x, top, per);
     }
     notes.push(box.kind === "eyes_smile" ? "눈웃음을 바꿨습니다." : "감은 눈을 바꿨습니다.");
   }
@@ -143,8 +174,8 @@ export function replaceFromBoxes(sheet: Raster, boxes: readonly Box[], character
         else if (character.parts.has(id)) removed.push(id);
       }
       notes.push("말하는 입을 바꿨습니다.");
-    } else if (box.kind === "mouth_rest" || box.kind === "mouth_smile" || box.kind === "mouth_round") {
-      // A shut mouth, smiling or not, is the line shown at rest; a round one is the pout.
+    } else if (box.kind === "mouth_rest" || box.kind === "mouth_round") {
+      // A shut mouth is the line shown at rest; a round one is the pout.
       const bounds = maskBounds(alphaMask(image, 40));
       if (!bounds) {
         notes.push("입 상자에서 입을 찾지 못했습니다.");

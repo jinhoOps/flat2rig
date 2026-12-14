@@ -102,8 +102,8 @@ guide, in this order:
 | row 1 | `eyes_open`: the two eyes without any lashes: white and complete round iris with highlights | `lashes_upper`: the two upper lash lines |
 | row 2 | `lashes_lower`: the two lower lashes | `brows`: the two eyebrows |
 | row 3 | `eyes_smile`: the two smiling eyes | `eyes_closed`: the two closed eyes |
-| row 4 | `mouth_rest`: the mouth as in the front picture | `mouth_smile`: a closed smile |
-| row 5 | `mouth_round`: a small round "o" | `mouth_talk`: a talking mouth |
+| row 4 | `mouth_rest`: the mouth as in the front picture | `mouth_talk`: a talking mouth |
+| row 5 | `mouth_round`: a small round "o" | empty |
 
 "Two" means the pair as seen on the character: the left one on the left, the right one on the right,
 as far apart as the eyes are on the face. Draw every item at **one common scale**: the eyes are the same
@@ -114,8 +114,8 @@ size in every eye cell, and the mouths are as small next to them as on the face.
 > behind any part, no circles or boxes around parts, no text. Cells, row by row: (1) both eyes without
 > eyelashes, whites and full round irises; both upper eyelash lines. (2) both lower eyelashes; both
 > eyebrows. (3) both eyes smiling: the closed eye line bent gently upward, low and soft; both eyes
-> closed. (4) the mouth at rest; a small closed smile. (5) a small round open mouth; a talking mouth,
-> slightly open, thin upper teeth only. Keep expressions subtle.
+> closed. (4) the mouth at rest; a talking mouth, slightly open, thin upper teeth only. (5) a small round
+> open mouth. Keep expressions subtle.
 
 If, after three tries, the generator still cannot draw the eyes without lashes, keep whole open eyes in
 `eyes_open` and say so in the handover: the app removes the lashes with the help of `lashes_upper` and
@@ -137,7 +137,6 @@ centres, called D.
   the line stays between the closed-lid height and the middle of the eye. Not a high round `∩`.
 - Talking mouth: about D/3 wide, never over D/2, at most about D/4 tall. Thin upper teeth only; no
   separate teeth, no lower teeth.
-- Closed smile: modest, at most about D/2 wide, corners only slightly up.
 - Same line weight, line colour and lash style in every expression as in the open eyes.
 - Do not draw turned heads or motion tests. The app makes the head turn itself.
 
@@ -155,7 +154,7 @@ centres, called D.
     "hair_back": { "file": "hair_back.png" },
     "face": {
       "file": "face.png",
-      "grid": { "cols": 2, "rows": 5, "cells": ["eyes_open", "lashes_upper", "lashes_lower", "brows", "eyes_smile", "eyes_closed", "mouth_rest", "mouth_smile", "mouth_round", "mouth_talk"] }
+      "grid": { "cols": 2, "rows": 5, "cells": ["eyes_open", "lashes_upper", "lashes_lower", "brows", "eyes_smile", "eyes_closed", "mouth_rest", "mouth_talk", "mouth_round"] }
     },
     "extra": {
       "file": "extra.png",

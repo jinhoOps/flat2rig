@@ -13,8 +13,8 @@ export const GRIDS = {
       "eyes_open", "lashes_upper",
       "lashes_lower", "brows",
       "eyes_smile", "eyes_closed",
-      "mouth_rest", "mouth_smile",
-      "mouth_round", "mouth_talk",
+      "mouth_rest", "mouth_talk",
+      "mouth_round",
     ],
   },
   extra: {

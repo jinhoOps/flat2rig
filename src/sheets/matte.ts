@@ -6,6 +6,8 @@ import { createRaster, distanceTo, components, maskFrom, type Mask, type Raster,
 
 /** Colour distance within which a pixel counts as the flat background. */
 const NEAR = 60;
+/** On a key colour only this close: a faint blush is within NEAR of it, and unmixing gives its alpha. */
+const NEAR_KEY = 24;
 /** Within this a pixel is the flat background itself, and a patch this large of it is a gap. */
 const FLAT = 5;
 const GAP = 24;
@@ -29,7 +31,7 @@ const isKey = (c: Rgb) => Math.max(...c) - Math.min(...c) > 120;
 export function keyFlat(source: Raster, background: Rgb, { everywhere = isKey(background), gaps = false } = {}): Raster {
   const { width, height, data } = source;
   const key = isKey(background);
-  const near = maskFrom(width, height, (i) => data[i * 4 + 3] < 128 || distanceRgb(data, i * 4, background) < NEAR);
+  const near = maskFrom(width, height, (i) => data[i * 4 + 3] < 128 || distanceRgb(data, i * 4, background) < (key ? NEAR_KEY : NEAR));
   let back = near;
   if (!everywhere) {
     const { labels, list } = components(near);
@@ -66,6 +68,17 @@ export function keyFlat(source: Raster, background: Rgb, { everywhere = isKey(ba
     }
     return at;
   };
+  const purest = (i: number): number => {
+    const x = i % width,
+      y = (i - x) / width;
+    let least = 255;
+    for (let yy = Math.max(0, y - RIM); yy <= Math.min(height - 1, y + RIM); yy++)
+      for (let xx = Math.max(0, x - RIM); xx <= Math.min(width - 1, x + RIM); xx++) {
+        const j = yy * width + xx;
+        if (solid.data[j]) least = Math.min(least, keyExcess([data[j * 4], data[j * 4 + 1], data[j * 4 + 2]], background));
+      }
+    return least;
+  };
   for (let i = 0; i < back.data.length; i++) {
     const k = i * 4;
     if (!solid.data[i]) continue;
@@ -77,10 +90,10 @@ export function keyFlat(source: Raster, background: Rgb, { everywhere = isKey(ba
       // The character has none of the key colour, so how much of it shows says how much is background,
       // also on strokes too thin to have an inside. Away from the edge only a clear cast counts.
       const excess = keyExcess([r, g, b], background);
-      // The drawing's own colour a little way in says where its green (say) normally lies: blue hair sits
-      // well under its blue, and must come back to that rather than to teal.
-      const f = inside(i) * 4;
-      const own = depth[i] <= RIM ? Math.min(0, keyExcess([data[f], data[f + 1], data[f + 2]], background)) : 0;
+      // The strongest pixels next to it say where the drawing's green (say) normally lies: blue hair sits
+      // well under its blue, and must come back to that rather than to teal. A thin stroke has no inside,
+      // so they are looked for around the pixel, not inwards from it.
+      const own = depth[i] <= RIM ? Math.min(0, purest(i)) : 0;
       if (excess > (depth[i] <= RIM ? own : CAST)) {
         const full = keyExcess(background, background);
         // With nothing to go by, a warm colour (blush, lip shine) had as little green as its blue.
@@ -118,7 +131,7 @@ export function keyFlat(source: Raster, background: Rgb, { everywhere = isKey(ba
 }
 
 /** How far the key colour's strong channels stick out over the others. */
-function keyExcess(c: Rgb, key: Rgb): number {
+export function keyExcess(c: Rgb, key: Rgb): number {
   const strong = key.map((v) => v > 128);
   return Math.min(...c.filter((_, i) => strong[i])) - Math.max(...c.filter((_, i) => !strong[i]));
 }
