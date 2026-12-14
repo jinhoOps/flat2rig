@@ -241,11 +241,12 @@ def main():
     parts = builder(cfg, original, fg, fused, crops, shape)
 
     # Every part stays inside the drawing's own silhouette (hidden content included).
-    for name, l in parts.items():
-        if not name.startswith("mouth_") or name == "mouth_closed":
-            l[..., 3] = np.minimum(l[..., 3], lib.dilate(fg, 1))
-
-    soft_edge_once(parts, fg, draw_order(cfg))
+    # A pack assembled from several drawings has its own silhouette: there is nothing to clip it to.
+    if not cfg.get("ownSilhouette"):
+        for name, l in parts.items():
+            if not name.startswith("mouth_") or name == "mouth_closed":
+                l[..., 3] = np.minimum(l[..., 3], lib.dilate(fg, 1))
+        soft_edge_once(parts, fg, draw_order(cfg))
 
     pad = cfg["pad"]
     canvas = (W + pad[0] + pad[2], H + pad[1] + pad[3])

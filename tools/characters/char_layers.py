@@ -232,10 +232,10 @@ def build(cfg, original, fg, fused, crops, shape):
     # Under the hood the hair goes on well past what is seen, so a turn never opens a gap below the rim.
     cover = ndimage.binary_closing(np.pad(hood_f | (hair[..., 3] > 0.5), 60), iterations=20)
     cover = ndimage.binary_fill_holes(cover)[60:-60, 60:-60]
-    inside = ndimage.binary_erosion(cover, iterations=45)
+    inside = ndimage.binary_erosion(cover, iterations=cfg.get("underInset", 45))
     seen_hair = bangs[..., 3] > 0.9
     under = inside & hood_f & (yy < eye_y - gap * 0.35) \
-        & (ndimage.distance_transform_edt(~seen_hair) < 90) & (bangs[..., 3] < 0.9)
+        & (ndimage.distance_transform_edt(~seen_hair) < cfg.get("underReach", 90)) & (bangs[..., 3] < 0.9)
     shade = np.median(hair[..., :3][(hair[..., 3] > 0.9) & (yy < eye_y - gap * 0.5)], axis=0)
     bangs[..., :3][under] = shade
     bangs[..., 3][under] = 1

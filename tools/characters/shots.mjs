@@ -79,7 +79,8 @@ if (args.motion) {
   }
 }
 for (const [name, params] of Object.entries(args.motion ? {} : poses)) {
-  await post({ params: { ...NEUTRAL, ...params } });
+  const { expression, ...values } = params;
+  await post({ expression: expression ?? "neutral", params: { ...NEUTRAL, ...values } });
   await page.waitForTimeout(1600);
   await page.screenshot({ path: path.join(out, `${name}.png`), omitBackground: true });
 }
