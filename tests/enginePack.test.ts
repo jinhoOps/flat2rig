@@ -318,6 +318,12 @@ describe("rig and textures", () => {
     expect(Array.from(small.data)).toEqual([255, 0, 0, 128]);
     expect(alphaBounds(small)).toEqual({ x: 0, y: 0, w: 1, h: 1 });
     expect(alphaBounds({ data: new Uint8ClampedArray(4), width: 1, height: 1 })).toBeUndefined();
+    // Near-invisible specks in far corners must not stretch the bounds.
+    const specked = new Uint8ClampedArray(10 * 10 * 4);
+    specked[(2 * 10 + 3) * 4 + 3] = 255;
+    specked[3] = 1;
+    specked[(9 * 10 + 9) * 4 + 3] = 8;
+    expect(alphaBounds({ data: specked, width: 10, height: 10 })).toEqual({ x: 3, y: 2, w: 1, h: 1 });
     const url = pngDataUrl(new Uint8ClampedArray([1, 2, 3, 4]), 1, 1);
     expect(Array.from(decodeDataUrlPng(url).data)).toEqual([1, 2, 3, 4]);
   });

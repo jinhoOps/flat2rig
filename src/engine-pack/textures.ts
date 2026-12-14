@@ -136,7 +136,13 @@ export function resizeRaster(src: Raster, width: number, height: number): Raster
   return { data: out, width, height };
 }
 
-/** Tight box of the non-transparent pixels, or undefined when the raster is empty. */
+/** Alpha this low cannot be seen. Cut-out tools leave such specks far from the part, even in the corners. */
+const FAINT_ALPHA = 8;
+
+/**
+ * Tight box of the visible pixels, or undefined when there are none. The engine shapes its motion
+ * from these bounds, so a speck in a corner would distort the whole part when the head turns.
+ */
 export function alphaBounds({ data, width, height }: Raster): Bounds | undefined {
   let x0 = width,
     y0 = height,
@@ -144,7 +150,7 @@ export function alphaBounds({ data, width, height }: Raster): Bounds | undefined
     y1 = -1;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (!data[(y * width + x) * 4 + 3]) continue;
+      if (data[(y * width + x) * 4 + 3] <= FAINT_ALPHA) continue;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
