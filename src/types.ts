@@ -3,7 +3,8 @@ import type { SkinningCache } from "./rig/skinning";
 export type Point = { x: number; y: number };
 export type LandmarkId = "eyeL" | "eyeR" | "mouth" | "chin" | "crown";
 export type Landmarks = Record<LandmarkId, Point>;
-export type LandmarkSource = "model" | "estimated" | "manual";
+/** `layer` = read off a layered PSD (`src/layerLandmarks.ts`). */
+export type LandmarkSource = "model" | "layer" | "estimated" | "manual";
 export type LandmarkProvenance = Record<LandmarkId, LandmarkSource>;
 export type PartStatus = "draft" | "approved" | "missing";
 /** `layer` = taken as-is from a layered PSD layer (B1, `src/layerProject.ts`). */

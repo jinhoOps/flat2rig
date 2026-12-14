@@ -3,6 +3,7 @@ import { analyzeFace, detectLandmarksForFace, type FaceAnalysisResponse } from "
 import { type LandmarkId } from "../types";
 import { loadImage, pixels } from "../images";
 import { applyAnalysisResponse, manualLandmarks } from "./landmarks";
+import { faceFromLayers } from "../layerLandmarks";
 import type { TaskRunner } from "./useTaskRunner";
 import type { ProjectStore } from "./useProjectStore";
 import type { WorkspaceView } from "./useWorkspaceView";
@@ -27,6 +28,9 @@ export function useFaceAnalysis(runner: TaskRunner, store: ProjectStore, view: W
       const current = projectRef.current;
       if (!current || jobId !== analysisJobSeq.current || current.source !== snapshot.source) return;
       if (res.status !== "detected" || !res.rigLandmarks) {
+        // Points read off PSD layers stay, so there is nothing to connect a model for.
+        const fromLayers = faceFromLayers(current.landmarkProvenance);
+        const message = fromLayers ? "얼굴을 새로 검출하지 못했습니다. 레이어에서 잡은 위치를 그대로 씁니다." : res.message;
         update({
           ...current,
           imageHash: res.imageHash || current.imageHash,
@@ -37,9 +41,9 @@ export function useFaceAnalysis(runner: TaskRunner, store: ProjectStore, view: W
             ...res.postprocessVersions,
           },
           analysisStatus: res.status,
-          analysisNote: res.message,
+          analysisNote: message,
         });
-        notify(res.message);
+        notify(message);
         return;
       }
       const manualKeys = manualLandmarks(current);

@@ -23,6 +23,7 @@ import {
   type Project,
 } from "./types";
 import { defaultLandmarks } from "./engine";
+import { landmarksFromLayers } from "./layerLandmarks";
 import {
   effectiveBlend,
   missingDefaultParts,
@@ -280,10 +281,11 @@ function stateLayersOf(session: PsdSession, build: LayerPartsBuild) {
   }));
 }
 
-/** A fresh project from built layer parts (landmarks are placeholders until face analysis runs). */
+/** A fresh project from built layer parts, with the face's landmarks read off them where they show it. */
 export function projectFromLayerBuild(session: PsdSession, build: LayerPartsBuild): Project {
   const { width: w, height: h } = build;
   const source = pngDataUrl(build.composite, w, h);
+  const read = landmarksFromLayers(build.parts);
   return {
     schemaVersion: 3,
     name: session.psd.name,
@@ -294,8 +296,8 @@ export function projectFromLayerBuild(session: PsdSession, build: LayerPartsBuil
     source,
     original: source,
     workToOriginalTransform: { matrix2: [1, 0, 0, 1], translation: [0, 0] },
-    landmarks: defaultLandmarks(w, h),
-    landmarkProvenance: {
+    landmarks: read?.landmarks ?? defaultLandmarks(w, h),
+    landmarkProvenance: read?.provenance ?? {
       eyeL: "estimated",
       eyeR: "estimated",
       mouth: "estimated",
@@ -315,10 +317,12 @@ export function projectFromLayerBuild(session: PsdSession, build: LayerPartsBuil
   };
 }
 
-/** Landmark midline in PSD pixels (between the eyes), or null when landmarks are placeholders. */
+/** Landmark midline in PSD pixels (between the eyes), or null when no detector or user placed the eyes. */
 export function landmarkMidlinePsd(project: Pick<Project, "landmarkProvenance" | "landmarks">, sx: number) {
   const prov = project.landmarkProvenance;
-  if (!prov || prov.eyeL === "estimated" || prov.eyeR === "estimated") return null;
+  // Points read off the layers came out of the split itself, so they cannot correct it.
+  const placed = (source: string) => source === "model" || source === "manual";
+  if (!prov || !placed(prov.eyeL) || !placed(prov.eyeR)) return null;
   const lm: Landmarks = project.landmarks;
   return (lm.eyeL.x + lm.eyeR.x) / 2 / sx;
 }

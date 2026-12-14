@@ -1314,7 +1314,7 @@ function originNotes(project: Project): string {
         ? ["- 이 PSD는 외부 도구 See-through의 분해 결과로 판정됐습니다. 가려진 영역은 그 도구가 추정한 그림이므로 원화와 대조하세요."]
         : []),
     `- 레이어가 없어 만들지 않은 기본 파츠: ${src.missingDefaultParts.join(", ") || "없음"}`,
-    `- 랜드마크 출처: ${marks || "기록 없음"} (manual 외에는 추정값)`,
+    `- 랜드마크 출처: ${marks || "기록 없음"} (layer는 PSD 레이어에서 계산, manual 외에는 추정값)`,
   ].join("\n");
 }
 export function handoff(project: Project, csv: boolean) {

@@ -8,7 +8,7 @@ const LANDMARKS: readonly (readonly [LandmarkId, string])[] = [
   ["chin", "턱"],
   ["crown", "얼굴 위"],
 ];
-const SOURCE: Record<string, string> = { manual: "수동", estimated: "추정", model: "모델" };
+const SOURCE: Record<string, string> = { manual: "수동", estimated: "추정", model: "모델", layer: "레이어" };
 
 export interface LayerPreparePanelProps {
   project: Project;

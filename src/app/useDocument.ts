@@ -21,6 +21,7 @@ import type { WorkspaceView } from "./useWorkspaceView";
 import type { RigMeshes } from "./useRigMeshes";
 import type { Prompts } from "./usePrompts";
 import { applyAnalysisResponse } from "./landmarks";
+import { faceFromLayers } from "../layerLandmarks";
 import type { AutoSeparation } from "./autoSeparation/useAutoSeparation";
 
 interface PendingDrop {
@@ -142,6 +143,10 @@ export function useDocument(
       signal.throwIfAborted();
       if (jobId !== analysisJobSeq.current) return;
       next = applyAnalysisResponse(next, res, false);
+      // With the face read off the layers, a missing detector is nothing the user has to fix.
+      const fromLayers = faceFromLayers(next.landmarkProvenance);
+      const faceNote = fromLayers && res.status !== "detected" ? "얼굴 위치는 레이어에서 잡았습니다." : res.message;
+      if (fromLayers && res.status !== "detected") next = { ...next, analysisStatus: "idle", analysisNote: undefined };
       // Re-split one-layer L/R pairs around the landmark midline when it moves a component.
       const mid = landmarkMidlinePsd(next, build.sx);
       if (mid !== null && build.splits.length && splitChangesWithMidline(session, build, mid)) {
@@ -160,7 +165,7 @@ export function useDocument(
         (id) => PART_DEFS.find((d) => d[0] === id)?.[1] ?? id,
       );
       notify(
-        `레이어로 파츠 ${build.parts.length}개를 만들었습니다. ${res.message}${missing.length ? ` 레이어가 없는 기본 파츠: ${missing.join(", ")} (자동으로 채우지 않음).` : ""}`,
+        `레이어로 파츠 ${build.parts.length}개를 만들었습니다. ${faceNote}${missing.length ? ` 레이어가 없는 기본 파츠: ${missing.join(", ")} (자동으로 채우지 않음).` : ""}`,
       );
       celebrate(
         `${next.name} · 파츠 ${build.parts.length}개 완성`,

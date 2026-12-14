@@ -92,7 +92,7 @@ export default function AutoSeparationPanel({ ws }: { ws: Workspace }) {
               const src = project.landmarkProvenance![k];
               return (
                 <span key={k} className={`prov-chip prov-${src}`} title={`${k}: ${src}`}>
-                  {k}·{src === "manual" ? "수동" : src === "estimated" ? "추정" : "모델"}
+                  {k}·{src === "manual" ? "수동" : src === "estimated" ? "추정" : src === "layer" ? "레이어" : "모델"}
                 </span>
               );
             })}
