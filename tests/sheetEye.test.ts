@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { betweenLids, partLashes, settleLower, underLid } from "../src/sheets/eye";
+import { betweenLids, hiddenIris, partLashes, settleLower, underLid } from "../src/sheets/eye";
 import { createRaster, type Raster } from "../src/sheets/raster";
 
 const SIZE = 40;
@@ -62,6 +62,16 @@ describe("an open eye drawn with its lashes on", () => {
     expect(at(parted.upper, 20, 18)).toBe(255);
     expect(at(parted.upper, 60, 38)).toBe(0);
     expect(at(parted.eye, 50, 5)).toBe(0);
+  });
+
+  it("fills the iris behind the lash in one tone, round as the iris is", () => {
+    const iris = createRaster(120, 80);
+    for (let y = 24; y < 58; y++) for (let x = 45; x < 76; x++) iris.data.set(x < 60 ? [40, 40, 90, 255] : [70, 70, 170, 255], (y * 120 + x) * 4);
+    const whole = hiddenIris(iris, parted.disc!, parted.upper);
+    expect([...whole.data.subarray((20 * 120 + 52) * 4, (20 * 120 + 52) * 4 + 4)]).toEqual([...whole.data.subarray((20 * 120 + 68) * 4, (20 * 120 + 68) * 4 + 4)]);
+    expect(at(whole, 60, 20)).toBe(255);
+    expect(at(whole, 90, 20)).toBe(0);
+    expect(at(whole, 60, 10)).toBe(0);
   });
 
   it("finds the iris and the lower lash, with nothing of the eye under that lash", () => {

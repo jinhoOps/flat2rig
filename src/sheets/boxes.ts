@@ -4,7 +4,7 @@
  * was. Coordinates of placed parts are the character's own (rig units); textures keep the picture's
  * resolution.
  */
-import { partLashes, splitEye, underLid } from "./eye";
+import { hiddenIris, partLashes, splitEye, underLid } from "./eye";
 import { dropIslands, lensFloor, SMILE_DEPTH, SMILE_WIDTH, smileDrop } from "./layers";
 import { keyFlat, keyLocal } from "./matte";
 import { marks, splitMouth, splitPair, type Piece } from "./parts";
@@ -129,7 +129,7 @@ function openEyes(sheet: Raster, box: Box, image: Raster, character: Character, 
     const { upper, lower, eye, disc } = eyes[i];
     const layers = splitEye(eye, { white: names.white(side), iris: names.iris(side) }, disc).map((layer, n) => ({
       ...layer,
-      image: underLid(layer.image, upper, distance * per * 0.15, n ? "darkest" : "own"),
+      image: n && disc ? hiddenIris(layer.image, disc, upper) : underLid(layer.image, upper, distance * per * 0.15, "own"),
     }));
     const old = character.parts.get(names.white(side))?.bounds;
     const point = side === "L" ? character.eyeL : character.eyeR;

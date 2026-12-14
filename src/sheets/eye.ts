@@ -9,6 +9,7 @@ import {
   area,
   close,
   createRaster,
+  dilate,
   cut,
   drawOver,
   fillHoles,
@@ -25,6 +26,16 @@ import {
   type Rgb,
 } from "./raster";
 
+/** A light colour of the masked pixels: three in four of them are darker. */
+function litColor(image: Raster, mask: Mask): Rgb | undefined {
+  const at: number[] = [];
+  for (let i = 0; i < mask.data.length; i++) if (mask.data[i]) at.push(i);
+  if (!at.length) return undefined;
+  at.sort((a, b) => luminance(image.data, a * 4) - luminance(image.data, b * 4));
+  const i = at[Math.floor(at.length * 0.75)] * 4;
+  return [image.data[i], image.data[i + 1], image.data[i + 2]];
+}
+
 /** The white (filled behind the iris, which covers it at rest) and the iris of one drawn eye. */
 export function splitEye(eye: Raster, ids: { white: string; iris: string }, disc?: Mask): Layer[] {
   const { width, height, data } = eye;
@@ -37,10 +48,14 @@ export function splitEye(eye: Raster, ids: { white: string; iris: string }, disc
   // Where the iris is known to be round, it is that; otherwise it is told from the white by colour.
   const iris = disc ? and(disc, solid) : fillHoles(close(keepComponents(subtract(solid, white), (_, n) => n === 0), size * 0.05));
   const shape = fillHoles(close(solid, size * 0.1));
-  const tone = medianColor(eye, white) ?? ([245, 242, 245] as Rgb);
+  // Behind a known iris the white is seen once the eye looks away, so it gets the white's lit tone, not
+  // its shaded middle one, and none of the iris's rim stays behind as a second outline.
+  const tone = (disc ? litColor(eye, white) : medianColor(eye, white)) ?? ([245, 242, 245] as Rgb);
   const under = createRaster(width, height);
   for (let i = 0; i < shape.data.length; i++) if (shape.data[i]) under.data.set([...tone, 255], i * 4);
-  drawOver(under, cut(eye, subtract(alphaMask(eye, 1), iris)));
+  let kept = subtract(alphaMask(eye, 1), iris);
+  if (disc) kept = subtract(kept, and(dilate(disc, 3), maskFrom(width, height, (i) => data[i * 4 + 2] > data[i * 4] + 20)));
+  drawOver(under, cut(eye, kept));
   const out: Layer[] = [{ id: ids.white, image: under }];
   if (area(iris) > area(solid) * 0.05) out.push({ id: ids.iris, image: cut(eye, and(iris, alphaMask(eye, 1))) });
   return out;
@@ -75,6 +90,31 @@ export function underLid(layer: Raster, lash: Raster, reach: number, shade: "own
     const colour = layer.data.slice(source, source + 3);
     for (let up = y - 1; up >= top; up--) out.data.set([...colour, 255], (up * width + x) * 4);
   }
+  return out;
+}
+
+/**
+ * The iris as far as the upper lash hides it, in the one dark tone of its own upper part. A column by
+ * column fill would draw stripes there, seen as soon as the eye looks down.
+ */
+export function hiddenIris(iris: Raster, disc: Mask, lash: Raster): Raster {
+  const { width, height } = iris;
+  const seen: number[] = [];
+  let top = height,
+    bottom = 0;
+  for (let i = 0; i < width * height; i++)
+    if (iris.data[i * 4 + 3] >= 127) {
+      seen.push(i);
+      top = Math.min(top, Math.floor(i / width));
+      bottom = Math.max(bottom, Math.floor(i / width));
+    }
+  if (!seen.length) return iris;
+  const upper = seen.filter((i) => i < (top + (bottom - top) * 0.3) * width).sort((a, b) => luminance(iris.data, a * 4) - luminance(iris.data, b * 4));
+  const tone = upper[Math.floor(upper.length * 0.3)] * 4;
+  const colour = [iris.data[tone], iris.data[tone + 1], iris.data[tone + 2]];
+  const out = { ...iris, data: iris.data.slice() };
+  for (let i = 0; i < width * height; i++)
+    if (disc.data[i] > 0 && lash.data[i * 4 + 3] >= 127 && out.data[i * 4 + 3] < 127) out.data.set([...colour, 255], i * 4);
   return out;
 }
 
@@ -219,7 +259,8 @@ export function partLashes(cutout: Raster, drawn: Raster): { upper: Raster; lowe
   const ry = round && Math.max(round.r, (bottoms.sort((a, b) => a - b)[bottoms.length >> 1] ?? 0) - round.y + 0.5);
   /** Within the iris, grown by `spare` pixels. */
   const within = (x: number, y: number, spare: number) => !!round && Math.hypot((x - round.x) / (round.r + spare), (y - round.y) / (ry! + spare)) <= 1;
-  const disc = round && maskFrom(width, height, (i, x, y) => below.data[i] > 0 && within(x, y, 0));
+  // The whole iris, its soft edge included, the part behind the upper lash too.
+  const disc = round && maskFrom(width, height, (_, x, y) => within(x, y, 1.2));
   // Within the opening the drawing's own pixels stand, whites and all.
   const eye = createRaster(width, height);
   drawOver(eye, cut(cutout, below));
@@ -243,7 +284,7 @@ export function partLashes(cutout: Raster, drawn: Raster): { upper: Raster; lowe
         }
     const line = arch(tops);
     for (let x = 0; x < width; x++)
-      for (let y = Math.max(0, Math.round(line(x)) + thick); y < height; y++) eye.data[(y * width + x) * 4 + 3] = 0;
+      for (let y = Math.max(0, Math.round(line(x)) + Math.ceil(thick / 2)); y < height; y++) eye.data[(y * width + x) * 4 + 3] = 0;
   }
   return { upper: cut(cutout, above), lower, eye: lower ? betweenLids(eye, undefined, lower) : eye, disc };
 }
