@@ -226,6 +226,15 @@ def build(cfg, original, fg, fused, crops, shape):
     across = np.abs(xx - split)
     # Its end drops smoothly from the temples into the fringe, so no straight edge is left.
     bangs[..., 3] *= recut.jagged(xx, yy, eye_y - gap * 0.2 + np.clip(gap * cfg["fringe"] * 1.3 - across, 0, None) * 2.5, gap * 0.3)
+    # The head art ends in a torn tip past the hood on the viewer's left: it becomes one pointed strand instead.
+    tip = cfg["leftStrand"]
+    shade = np.median(bangs[..., :3][(bangs[..., 3] > 0.95) & (bangs[..., :3] @ LUMA < 0.4) & (yy < eye_y - gap * 0.3)], axis=0)
+    bangs[..., 3] *= 1 - lib.poly_mask(shape, tip["cut"])
+    strand = lib.layer(np.ones(shape + (3,), np.float32) * shade, lib.poly_mask(shape, tip["shape"]))
+    bangs = lib.over(bangs, strand).astype(np.float32)
+    edge = lib.stroke_mask(shape, tip["edge"], [5, 9, 8, 3])
+    bangs[..., :3] = bangs[..., :3] * (1 - edge[..., None]) + np.array(cfg["outline"], np.float32) / 255 * 0.7 * edge[..., None]
+    bangs[..., 3] = np.maximum(bangs[..., 3], edge)
     bangs[..., 3] *= ~((outer < 34) & (yy < eye_y) & ndimage.binary_dilation(hood_mask, iterations=26))
     parts["hair_bangs"] = islands(bangs, 2500)
     for name in ("ear_R", "ear_L"):
@@ -259,21 +268,21 @@ def build(cfg, original, fg, fused, crops, shape):
     rgb = body[..., :3]
     a, lum = body[..., 3], rgb @ LUMA
 
-    side_line = cfg["trunkSide"]
-    trunk = mask_of(side_line + [[810 - x, y] for x, y in side_line[::-1]], smooth=False)
-    skirt = mask_of(cfg["skirt"])
-    arms = {side: (ndimage.binary_dilation(mask_of(pts), iterations=24) & ~trunk | mask_of(pts)) & ~skirt for side, pts in cfg["arms"].items()}
+    # The sleeve is traced on the new drawing, whole down to its own inner line and cuff; the right one is its mirror.
+    mirror = lambda pts: [[810 - x, y] for x, y in pts]
+    arms = {"R": mask_of(cfg["sleeve"], smooth=False), "L": mask_of(mirror(cfg["sleeve"]), smooth=False)}
     arm_any = arms["R"] | arms["L"]
-    # The hoodie's sides run on under the sleeves as drawn cloth, so a raised arm shows a whole torso.
-    zone = trunk | (yy < to_canvas([0, side_line[0][1]])[1]) | (yy > to_canvas([0, side_line[-1][1]])[1]) | skirt
+    # The hoodie's sides run on under the sleeves to where the drawn outline comes out again below them.
+    side_line = lib.spline(cfg["trunkSide"])  # one dense curve for the fill and its outline
+    trunk = mask_of(side_line + mirror(side_line)[::-1], smooth=False)
     torso = body.copy()
-    torso[..., 3] = a * zone * ~arm_any
-    cloth = (a > 0.9) & (lum > 0.6) & trunk & ~arm_any
-    under = trunk & arm_any & (a > 0.5)
+    torso[..., 3] = a * ~arm_any
+    cloth = (a > 0.9) & (lum > 0.74) & trunk & ~arm_any
+    under = trunk & arm_any
     # Behind the face the inner collar goes on as flat shade, leaving the neck opening to the neck part.
     hidden = mask_of(cfg["underChin"], smooth=False) & ~mask_of(cfg["neck"], smooth=False) & (torso[..., 3] < 0.5)
     shade = body[..., :3][ndimage.binary_dilation(hidden, iterations=30) & (a > 0.99) & (lum > 0.55) & (rgb[..., 2] > rgb[..., 0])]
-    torso[..., :3][under] = lib.nearest_fill(body[..., :3], cloth)[under]
+    torso[..., :3][under] = smooth_fill(rgb, cloth, under)[under]
     torso[..., :3][hidden] = np.median(shade, axis=0)
     fill = under | hidden
     # The neck keeps its outline against that shade.
@@ -284,8 +293,8 @@ def build(cfg, original, fg, fused, crops, shape):
     torso[..., 3][fill] = 1
     ink_line = np.array(cfg["outline"], np.float32) / 255
     for flip in (False, True):
-        pts = [list(to_canvas([810 - x if flip else x, y])) for x, y in side_line]
-        stroke = (lib.stroke_mask(shape, pts, [9] * len(pts)) * (arm_any & (a > 0.5)))[..., None]
+        pts = lib.spline([list(to_canvas([810 - x if flip else x, y])) for x, y in side_line])  # no beading
+        stroke = (lib.stroke_mask(shape, pts, [11] * len(pts)) * ndimage.binary_dilation(arm_any, iterations=6))[..., None]
         torso[..., :3] = torso[..., :3] * (1 - stroke) + ink_line * stroke
         torso[..., 3] = np.maximum(torso[..., 3], stroke[..., 0])
     parts["jacket_torso"] = islands(torso, 3000)
@@ -323,10 +332,12 @@ def build(cfg, original, fg, fused, crops, shape):
 
     # Front and side locks, whole from the temple to the tip, under the fringe, the glasses and the lashes.
     front = tint(drawn["front"], hair_ref, 0.2, 0.5)
-    fringe = (across < gap * 0.72) & (yy < eye_y + gap * 0.1 - (across / gap) ** 2 * gap * 0.2)
+    # The lock's inner edge slants in under the fringe towards the temple, so a turn shows no straight cut.
+    inner = gap * (0.72 - 0.24 * np.clip((eye_y - yy) / (gap * 0.7), 0, 1))
+    fringe = (across < inner) & (yy < eye_y + gap * 0.1 - (across / gap) ** 2 * gap * 0.2)
     front[..., 3] *= ~fringe
     crown = ndimage.binary_fill_holes(ndimage.binary_closing(hood_mask | (parts["hair_bangs"][..., 3] > 0.5), iterations=12))
-    front[..., 3] *= ~((yy < eye_y - gap * 0.45) & ~ndimage.binary_erosion(crown, iterations=cfg["crownInset"]))
+    front[..., 3] *= ~((yy < eye_y - gap * 0.85) & ~ndimage.binary_erosion(crown, iterations=cfg["crownInset"]))
     front[..., 3] *= yy > eye_y - gap * 1.1
     for side, half in (("R", xx < split), ("L", xx >= split)):
         piece = front.copy()
