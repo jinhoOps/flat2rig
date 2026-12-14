@@ -71,6 +71,7 @@ def open_mouth(rgb, colour, alpha, line, outline=None, tongue_luma=0.55, teeth_o
     yy = np.mgrid[0 : rgb.shape[0], 0 : rgb.shape[1]][0]
     middle = np.average(np.nonzero(mouth)[0])
     teeth = inner & (lum > 0.8) & (yy < middle) & teeth_on
+    teeth = ndimage.binary_dilation(teeth, iterations=2) & inner  # with their soft edge and line, or a ghost of them stays
     tongue = inner & (lum > tongue_luma) & ~teeth & (yy > middle - 12)
     tongue = ndimage.binary_opening(tongue)
     cavity = inner & ~teeth & ~tongue
@@ -78,7 +79,8 @@ def open_mouth(rgb, colour, alpha, line, outline=None, tongue_luma=0.55, teeth_o
     soft = lambda m: ndimage.gaussian_filter(m.astype(np.float32), 0.6)
     outside = alpha * ndimage.binary_dilation(mouth, iterations=2)
     # Behind the teeth and the tongue the cavity goes on in its own colour: that area is hidden.
-    under = lib.nearest_fill(rgb, cavity)
+    shown = inner & ~teeth & ~tongue  # in sight: the sheet's own pixels stay; behind the others one flat shade is enough
+    under = np.where(shown[..., None], rgb, np.median(rgb[cavity & (lum > 0.4)], axis=0)).astype(np.float32)
     return {
         "mouth_cavity": lib.layer(under, soft(mouth)),
         "mouth_teeth": lib.layer(rgb, soft(teeth)) if teeth.sum() > 20 else None,
