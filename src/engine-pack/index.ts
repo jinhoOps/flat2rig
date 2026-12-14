@@ -112,11 +112,9 @@ function placeOf(project: Project, part: Part): PartPlace {
 function isNose(project: Project, part: Part): boolean {
   if (part.id !== "face_detail") return false;
   const mask = effectiveMask(part);
-  const box = alphaBounds({
-    data: Uint8ClampedArray.from({ length: mask.length * 4 }, (_, i) => (i % 4 === 3 ? mask[i >> 2] : 0)),
-    width: project.width,
-    height: project.height,
-  });
+  const rgba = new Uint8ClampedArray(mask.length * 4);
+  for (let i = 0; i < mask.length; i++) rgba[i * 4 + 3] = mask[i];
+  const box = alphaBounds({ data: rgba, width: project.width, height: project.height });
   if (!box) return false;
   const { eyeL, eyeR, mouth } = project.landmarks;
   const gap = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y);

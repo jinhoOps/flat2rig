@@ -505,3 +505,12 @@ describe("buildEnginePack", () => {
     expect(pixel(pack, "face_base", 50, 40)).toEqual([7, 8, 9, 255]);
   });
 });
+
+describe("nose", () => {
+  it("turns a face detail that is only a nose into the engine's nose, and leaves a wider one", async () => {
+    const nose = await buildEnginePack(project([...full(), part("face_detail", [48, 34, 52, 40], [150, 90, 80])]));
+    expect(idsOf(nose)).toContain("nose");
+    const blush = await buildEnginePack(project([...full(), part("face_detail", [32, 34, 68, 40], [240, 150, 150])]));
+    expect(idsOf(blush)).toContain("face_detail");
+  });
+});
