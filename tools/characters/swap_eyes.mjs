@@ -1,9 +1,12 @@
 // Put another pack's eye parts into a finished pack, keeping the eyes' size and place on the canvas.
-//   node tools/characters/swap_eyes.mjs --root <pack root> --from <id> --eyes <pack dir with rig.json, parts/> --to <id> [--out <pack root>] [--name "수땡 (원본 눈)"]
+//   node tools/characters/swap_eyes.mjs --root <pack root> --from <id> --eyes <pack dir with rig.json, parts/> --to <id> [--smile-drop 0.3] [--out <pack root>] [--name "수땡 (원본 눈)"]
+// --smile-drop moves the smiling eyes (eye_*_closed) down by that fraction of the open eye's height (smile_drop.mjs): the owner's
+// smiling drawings sit at the upper lash, a closed lid lands lower.
 // <pack root> holds public/characters/<id>/ and src/characters/<id>/. Every `eye_*` part of the pack is replaced by the eye
 // parts of --eyes (white, iris, highlights, lashes, crease, closed eye, starry). The two canvases have the same eye spacing, so
 // the eyes only move by the offset between the two left eye centres. Textures keep their own resolution.
 import fs from "node:fs";
+import { dropSmile } from "./smile_drop.mjs";
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, v, i, a) => (v.startsWith("--") ? [...acc, [v.slice(2), a[i + 1]]] : acc), []));
 const { root, from, eyes: eyeDir, to } = args;
@@ -38,4 +41,5 @@ const at = rest.findIndex((p) => p.id === "nose") + 1;
 rig.parts = [...rest.slice(0, at), ...eyes.filter((p) => !over(p)), ...rest.slice(at), ...eyes.filter(over)].map((p, i) => ({ ...p, src: p.src.replace(from, to), zIndex: i }));
 rig.modelName = rig.modelName?.replace(from, to);
 fs.writeFileSync(`${pub}/rig.json`, JSON.stringify(rig, null, 1));
+if (args["smile-drop"]) console.log("smile drop", JSON.stringify(dropSmile(pub, Number(args["smile-drop"]))));
 console.log(`eyes of ${eyeDir} -> ${to}: shift ${dx.toFixed(2)} ${dy.toFixed(2)}, ${rig.parts.length} parts`);
