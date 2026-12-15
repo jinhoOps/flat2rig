@@ -6,7 +6,6 @@ import { type AppTab } from "./labels";
 import { type TextureViewMode } from "../workspace/ExposureWarningsPanel";
 import { renderSpriteGuideCanvas } from "../demo";
 import { clamp } from "../engine";
-import { DEFAULT_TRACKING_CONFIG, type TrackingConfig } from "../studio/faceTracker";
 
 const THEME_KEY = "flat2rig.theme";
 function loadTheme(): "dark" | "light" {
@@ -65,15 +64,12 @@ export function useWorkspaceView() {
   const [parameters, setParameters] = useState<Parameters>({ ...REST });
   const [paramGroupFilter, setParamGroupFilter] = useState<string>(PARAM_GROUPS[0].id);
   const [playing, setPlaying] = useState(false);
-  const [trackingConfig, setTrackingConfig] = useState<TrackingConfig>(DEFAULT_TRACKING_CONFIG);
-  const [trackingNote, setTrackingNote] = useState<string | null>(null);
-  const updateTrackingConfig = (patch: Partial<TrackingConfig>) =>
-    setTrackingConfig((prev) => ({ ...prev, ...patch }));
   const [modal, setModal] = useState<
     | "export"
     | "regenerate"
     | "reanalysis"
     | "replaceWorkspace"
+    | "closeApp"
     | "models"
     | "seethrough"
     | "ming"
@@ -81,6 +77,10 @@ export function useWorkspaceView() {
     | "help"
     | "spriteGuide"
     | "updates"
+    | "engine"
+    | "aiParts"
+    | "sheetReport"
+    | "parts"
     | null
   >(null);
   const [guideZoom, setGuideZoom] = useState<"fit" | 100 | 150 | 200>("fit");
@@ -94,8 +94,6 @@ export function useWorkspaceView() {
   const resetView = (p: Project) => {
     setParameters({ ...(p.rigProfile?.neutralParameters ?? REST) });
     setPlaying(false);
-    setTrackingConfig(DEFAULT_TRACKING_CONFIG);
-    setTrackingNote(null);
     setZoom(1);
     setSolo(false);
     setOriginal(false);
@@ -189,11 +187,6 @@ export function useWorkspaceView() {
     setParamGroupFilter,
     playing,
     setPlaying,
-    trackingConfig,
-    setTrackingConfig,
-    updateTrackingConfig,
-    trackingNote,
-    setTrackingNote,
     modal,
     setModal,
     guideZoom,

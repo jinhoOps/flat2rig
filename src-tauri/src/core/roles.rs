@@ -145,7 +145,12 @@ pub fn infer_part_role(id: &str, explicit_role: Option<PartRole>) -> PartRole {
         PartRole::Hat
     } else if id.starts_with("acc_") || id.starts_with("accessory") {
         PartRole::Accessory
-    } else if id == "clothes_hands" || id == "hands" || id.starts_with("hands_") {
+    } else if id == "clothes_hands"
+        || id == "hands"
+        || id.starts_with("hands_")
+        || id == "arm_L"
+        || id == "arm_R"
+    {
         PartRole::Hands
     } else if id == "body" {
         PartRole::Body

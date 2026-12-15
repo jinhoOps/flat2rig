@@ -1,0 +1,206 @@
+/** Character, motion, expression and pet controls for the live stage. */
+import { useEffect, useState, type ReactNode } from "react";
+import { engineOpenLink } from "../engineHost";
+import {
+  closePetWindow,
+  getPetWindowState,
+  openPetWindow,
+  setPetPassthrough,
+  type PetWindowState,
+} from "../native";
+import { expressionLabel, SLIDERS, SMILES, stageUrl, type MotionMode } from "./logic";
+import {
+  setExpression,
+  setMode,
+  setSlider,
+  showCharacter,
+  stopEngine,
+  talk,
+  toggleSmile,
+  useEngine,
+} from "./store";
+import { pickPackFolder } from "./pickers";
+import { PET_LOCK_KEY } from "./pet";
+
+const MODES: readonly { id: MotionMode; label: string }[] = [
+  { id: "auto", label: "자동" },
+  { id: "mouse", label: "마우스 따라보기" },
+  { id: "manual", label: "직접 조작" },
+];
+
+export function PetButtons() {
+  const [pet, setPet] = useState<PetWindowState | null>(null);
+  useEffect(() => {
+    void getPetWindowState().then(setPet);
+    // The pet window has its own lock and close buttons.
+    const refresh = () => void getPetWindowState().then(setPet);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  const unlock = async () => {
+    window.localStorage.removeItem(PET_LOCK_KEY);
+    setPet(await setPetPassthrough(false));
+  };
+  return (
+    <div className="engine-row">
+      <button
+        type="button"
+        data-action="engine-pet"
+        onClick={async () => setPet(pet?.open ? await closePetWindow() : await openPetWindow())}
+      >
+        {pet?.open ? "펫 창 닫기" : "데스크톱 펫으로 띄우기"}
+      </button>
+      {pet?.open && pet.passthrough && (
+        <button type="button" onClick={() => void unlock()}>
+          펫 클릭 통과 해제
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function LiveControls({
+  motion,
+}: {
+  /** The open project's motion settings, shown with the movement controls. */
+  motion?: ReactNode;
+}) {
+  const { packs, character, live, mode, sliders, expressions, expression, smile, talking } = useEngine();
+  const canSmile = !!packs.find((p) => p.id === character)?.smile;
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <section>
+        <div className="section-title">
+          <h2>캐릭터</h2>
+        </div>
+        <select
+          aria-label="캐릭터 선택"
+          value={character ?? ""}
+          onChange={(e) => void showCharacter(e.target.value)}
+        >
+          {character && !packs.some((p) => p.id === character) && (
+            <option value={character}>{character}</option>
+          )}
+          {packs.map((p) => (
+            <option key={p.id} value={p.id} title={p.id}>
+              {/* The id only helps when two characters share a name. */}
+              {p.name && packs.every((o) => o.id === p.id || o.name !== p.name) ? p.name : `${p.name ?? ""} (${p.id})`}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="full" onClick={() => void pickPackFolder()}>
+          팩 폴더 가져오기
+        </button>
+      </section>
+
+      <section>
+        <div className="section-title">
+          <h2>움직임</h2>
+        </div>
+        <div className="seg engine-modes" role="group" aria-label="움직임 방식">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={mode === m.id ? "active" : ""}
+              onClick={() => setMode(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        {mode === "mouse" && <p className="muted tiny">무대 위에서 마우스를 움직여 보세요.</p>}
+        {mode === "manual" &&
+          SLIDERS.map((s) => (
+            <div className="param-row" key={s.id}>
+              <div className="param-head">
+                <label htmlFor={`engine-${s.id}`}>{s.label}</label>
+                <span className="param-val">{(sliders[s.id] ?? s.rest).toFixed(s.max > 1 ? 0 : 2)}</span>
+              </div>
+              <input
+                id={`engine-${s.id}`}
+                aria-label={s.label}
+                type="range"
+                min={s.min}
+                max={s.max}
+                step={s.max > 1 ? 1 : 0.05}
+                value={sliders[s.id] ?? s.rest}
+                disabled={s.id === "eyes" && !!smile}
+                onChange={(e) => setSlider(s.id, +e.target.value)}
+              />
+            </div>
+          ))}
+        <button
+          type="button"
+          className={`full${talking ? " active" : ""}`}
+          data-action="engine-talk"
+          aria-pressed={talking}
+          onClick={() => void talk()}
+        >
+          {talking ? "말하는 중… 멈추기" : "말하기 (입 움직임 시험)"}
+        </button>
+        {motion}
+      </section>
+
+      {(expressions.length > 0 || canSmile) && (
+        <section>
+          <div className="section-title">
+            <h2>표정</h2>
+          </div>
+          <div className="candidate-pills">
+            {expressions.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`compact-pill${!smile && expression === id ? " active" : ""}`}
+                onClick={() => void setExpression(id)}
+              >
+                {expressionLabel(id)}
+              </button>
+            ))}
+            {canSmile &&
+              SMILES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`compact-pill${smile === s.id ? " active" : ""}`}
+                  data-smile={s.id}
+                  aria-pressed={smile === s.id}
+                  onClick={() => void toggleSmile(s.id)}
+                >
+                  {s.label}
+                </button>
+              ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <div className="section-title">
+          <h2>다른 곳에서 쓰기</h2>
+        </div>
+        <PetButtons />
+        <div className="engine-row">
+          <button type="button" onClick={() => void engineOpenLink("studio")}>
+            LangCore 스튜디오 열기
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!live.baseUrl) return;
+              await navigator.clipboard.writeText(stageUrl(live.baseUrl));
+              setCopied(true);
+            }}
+          >
+            {copied ? "복사했어요" : "OBS 주소 복사"}
+          </button>
+        </div>
+        <p className="muted tiny">웹캠·마이크·녹화는 LangCore 스튜디오에서 씁니다.</p>
+        <button type="button" className="full" onClick={() => void stopEngine()}>
+          엔진 끄기
+        </button>
+      </section>
+    </>
+  );
+}

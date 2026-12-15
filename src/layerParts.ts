@@ -23,6 +23,8 @@ import {
   effectiveBlend,
   expandTarget,
   isFoldable,
+  isStateLayer,
+  SMILE_NAME_RE,
   maskAt,
   sideOf,
   type LayerMapping,
@@ -523,7 +525,7 @@ export function planParts(
   };
   for (const m of mappings) {
     const node = byPath.get(m.path);
-    if (!node || !m.include || !m.target || !psd.pixels.has(m.path)) continue;
+    if (!node || !m.include || !m.target || !psd.pixels.has(m.path) || isStateLayer(node, m.target)) continue;
     const split = m.target.includes("{S}");
     const lash = Boolean(m.lashSplit && /^eye(?:\{S\}|[LR])_upper$/.test(m.target));
     const partIds: string[] = [];
@@ -904,6 +906,64 @@ export function buildLayerParts(
     splits,
     midlineX: options.midlineX,
   };
+}
+
+/**
+ * State layers (closed and smiling eyes, open mouth), one full-canvas picture per id at the working size,
+ * bottom → top. `after` is the built part each one is drawn directly above.
+ */
+export function buildStateLayers(
+  psd: ParsedPsd,
+  mappings: readonly LayerMapping[],
+  build: Pick<LayerPartsBuild, "width" | "height" | "parts" | "midlineX">,
+): { id: string; after: string | null; rgba: Uint8ClampedArray; smile?: true }[] {
+  const { width: W, height: H } = build;
+  const byPath = new Map(psd.layers.map((n) => [n.path, n]));
+  const wanted = new Map<string, { pieces: Piece[]; order: number }>();
+  const ordered = [...mappings].sort((a, b) => (byPath.get(a.path)?.order ?? 0) - (byPath.get(b.path)?.order ?? 0));
+  for (const m of ordered) {
+    const node = byPath.get(m.path);
+    const px = psd.pixels.get(m.path);
+    if (!node || !px || !m.include || !m.target || !isStateLayer(node, m.target)) continue;
+    for (const id of expandTarget(m.target)) {
+      const entry = wanted.get(id) ?? { pieces: [], order: -1 };
+      const piece: Piece = { node, px, blend: effectiveBlend(node), fold: false };
+      if (m.target.includes("{S}")) {
+        const want = partSide(id) === "L" ? 1 : 0;
+        piece.side = splitComponentsLR(px, build.midlineX).side.map((v) => (v === want ? 1 : 0));
+      }
+      // Its own opacity counts and a hidden flag does not.
+      entry.pieces.push(piece);
+      entry.order = Math.max(entry.order, node.order);
+      wanted.set(id, entry);
+    }
+  }
+  return [...wanted]
+    .sort((a, b) => a[1].order - b[1].order)
+    .flatMap(([id, { pieces: all, order }]) => {
+      // A closed eye and a smile drawing share the slot: stacking them would show both, so the smile's wins.
+      const smiles = id.endsWith("_closed") ? all.filter((p) => SMILE_NAME_RE.test(p.node.name.trim())) : [];
+      const pieces = smiles.length ? smiles : all;
+      const c = compositePart(pieces, psd.width, psd.height);
+      const scaled =
+        W === psd.width && H === psd.height
+          ? { data: c.acc, left: c.left, top: c.top, width: c.width, height: c.height }
+          : resamplePremul(c.acc, c.width, c.height, c.left, c.top, psd.width, psd.height, W, H);
+      const u8 = unpremultiplyU8(scaled.data);
+      const rgba = new Uint8ClampedArray(W * H * 4);
+      let drawn = false;
+      for (let y = Math.max(0, -scaled.top); y < scaled.height && y + scaled.top < H; y++) {
+        for (let x = Math.max(0, -scaled.left); x < scaled.width && x + scaled.left < W; x++) {
+          const from = (y * scaled.width + x) * 4;
+          if (!u8[from + 3]) continue;
+          drawn = true;
+          rgba.set(u8.subarray(from, from + 4), ((y + scaled.top) * W + x + scaled.left) * 4);
+        }
+      }
+      if (!drawn) return [];
+      const below = [...build.parts].reverse().find((p) => p.order < order);
+      return [{ id, after: below?.id ?? null, rgba, ...(smiles.length ? { smile: true as const } : {}) }];
+    });
 }
 
 /** Full-canvas straight RGBA of one built part. */

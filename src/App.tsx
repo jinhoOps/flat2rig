@@ -1,4 +1,4 @@
-import { CircleHelp, FileImage, ImagePlus, RefreshCw, Save, Upload } from "lucide-react";
+import { CircleHelp, FileImage, ImagePlus, RefreshCw, Replace, Save, Upload } from "lucide-react";
 import { readCsvTemplate } from "./io";
 import MenuBar from "./workspace/MenuBar";
 import { BrandMark } from "./brand/Brand";
@@ -16,9 +16,13 @@ import ModalHost from "./app/modals/ModalHost";
 import PanelDock from "./app/panels/PanelDock";
 import WelcomeScreen from "./app/panels/WelcomeScreen";
 import { useWorkspace } from "./app/useWorkspace";
+import { useCloseGuard } from "./app/closeGuard";
+import LiveStage from "./engine-live/LiveStage";
+import { useStage } from "./engine-live/useStage";
 
 export default function App() {
   const ws = useWorkspace();
+  useCloseGuard(ws.dirty, () => ws.setModal("closeApp"));
   const {
     dragging,
     focusMode,
@@ -41,6 +45,8 @@ export default function App() {
     partInput,
     replacePart,
     csvInput,
+    sheetsInput,
+    openSheets,
     task,
     setCsv,
     notify,
@@ -93,8 +99,6 @@ export default function App() {
     textureViewMode,
     playing,
     parameters,
-    trackingConfig,
-    setTrackingNote,
     meshes,
     projectTextures,
     start,
@@ -114,6 +118,8 @@ export default function App() {
     message,
     error,
   } = ws;
+  const stageOn = useStage(project?.createdAt);
+  const liveStage = stageOn && (!project || tab === "play");
 
   return (
     <div
@@ -190,6 +196,20 @@ export default function App() {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (file) openIncomingFile(file);
+        }}
+      />
+      <input
+        aria-label="파츠 시트 폴더 입력"
+        ref={sheetsInput}
+        type="file"
+        hidden
+        multiple
+        // A folder, not files: React has no type for the attribute.
+        {...{ webkitdirectory: "" }}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) openSheets(files);
         }}
       />
       <input
@@ -277,6 +297,10 @@ export default function App() {
           >
             <CircleHelp size={17} />
           </button>
+          <button data-action="replace-parts" disabled={!total || !!busy} onClick={() => setModal("parts")} title="눈웃음 · 입만 다른 그림으로 바꾸기">
+            <Replace size={15} />
+            파츠 바꾸기
+          </button>
           <button data-action="save" disabled={!project || !!busy} onClick={save} title="저장 (Ctrl+S)">
             <Save size={15} />
             저장
@@ -361,7 +385,9 @@ export default function App() {
                 }}
               />
             )}
-            {project ? (
+            {liveStage ? (
+              <LiveStage project={project} onSetup={() => setModal("engine")} />
+            ) : project ? (
               <Viewport
                 project={project}
                 selected={selected}
@@ -380,8 +406,6 @@ export default function App() {
                 playing={playing}
                 cleanStage={tab === "play"}
                 parameters={parameters}
-                trackingConfig={trackingConfig}
-                onTrackingNote={setTrackingNote}
                 meshes={meshes}
                 sharedTextures={projectTextures}
                 onStart={start}
@@ -416,7 +440,7 @@ export default function App() {
               <DoneToast key={doneNotice.id} notice={doneNotice} onClose={() => setDoneNotice(null)} />
             )}
           </div>
-          {!focusMode && project && isRigStage && total > 0 && (
+          {!focusMode && !liveStage && project && isRigStage && total > 0 && (
             <TransportBar
               playing={playing}
               busy={!!busy}

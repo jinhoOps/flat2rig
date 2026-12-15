@@ -16,6 +16,7 @@ export default function UpdatesModal({ ws }: { ws: Workspace }) {
     updateDownloaded,
     runUpdateInstall,
     setModal,
+    dirty,
   } = ws;
   return (
     <>
@@ -81,8 +82,9 @@ export default function UpdatesModal({ ws }: { ws: Workspace }) {
           {checkingUpdate ? "확인 중…" : "지금 다시 확인"}
         </button>
         {updateDownloaded ? (
-          <button className="primary" onClick={() => void relaunchApp()}>
-            앱 재시작하여 업데이트 적용
+          // A restart does not pass the close question, so unsaved work has to be saved first.
+          <button className="primary" disabled={dirty} onClick={() => void relaunchApp()}>
+            {dirty ? "작업을 저장하면 재시작할 수 있습니다" : "앱 재시작하여 업데이트 적용"}
           </button>
         ) : updateInfo?.status === "available" ? (
           <button

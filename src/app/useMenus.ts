@@ -1,4 +1,6 @@
 import { type MenuDef } from "../workspace/MenuBar";
+import { desktop } from "../native";
+import { requestClose } from "./closeGuard";
 import { DYNAMIC_LAYER_KINDS } from "../workspace/LayersPanel";
 import type { TaskRunner } from "./useTaskRunner";
 import type { ProjectStore } from "./useProjectStore";
@@ -156,6 +158,9 @@ export function useMenus(
           disabled: isBusy,
           onSelect: () => csvInput.current?.click(),
         },
+        ...(desktop
+          ? (["separator", { label: "종료", shortcut: "Alt+F4", onSelect: requestClose }] as const)
+          : []),
       ],
     },
     {
@@ -211,6 +216,7 @@ export function useMenus(
           onSelect: () => setTheme((v) => (v === "dark" ? "light" : "dark")),
         },
         { label: "패널 도크", checked: dockOpen, onSelect: () => setDockOpen((v) => !v) },
+        { label: "라이브 엔진 (LangCore)…", onSelect: () => setModal("engine") },
       ],
     },
     {

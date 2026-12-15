@@ -31,7 +31,6 @@ import {
   type ShapeSubstituteAsset,
   type ShapeSubstituteLayer,
 } from "./types";
-import type { StudioRigPivots } from "./studio/types";
 import { bounds, effectiveMask } from "./engine";
 import { canvas, partCanvases, pngBytes } from "./images";
 import { pngDataUrl } from "./layerProject";
@@ -702,62 +701,6 @@ function hydrateAndValidateV3Fields(
     }
     motionScale[sk] = sv;
   }
-  const isNumPair = (v: unknown): v is [number, number] =>
-    Array.isArray(v) &&
-    v.length === 2 &&
-    typeof v[0] === "number" &&
-    Number.isFinite(v[0]) &&
-    typeof v[1] === "number" &&
-    Number.isFinite(v[1]);
-
-  let studioPivots: StudioRigPivots | undefined;
-  if (rp.studioPivots !== undefined) {
-    const sp = rp.studioPivots;
-    if (
-      !isPlainObject(sp) ||
-      !isNumPair(sp.headPivot) ||
-      !isNumPair(sp.neckPivot) ||
-      !isNumPair(sp.eyeLCenter) ||
-      !isNumPair(sp.eyeRCenter) ||
-      !isNumPair(sp.mouthCenter) ||
-      (sp.collarTopY !== undefined &&
-        (typeof sp.collarTopY !== "number" || !Number.isFinite(sp.collarTopY)))
-    ) {
-      throw new Error("잘못된 스튜디오 피벗 정보입니다.");
-    }
-    let bust: StudioRigPivots["bust"];
-    if (sp.bust !== undefined) {
-      if (sp.bust === null) {
-        bust = null;
-      } else if (
-        isPlainObject(sp.bust) &&
-        isNumPair(sp.bust.left) &&
-        isNumPair(sp.bust.right) &&
-        isNumPair(sp.bust.radius) &&
-        typeof sp.bust.amount === "number" &&
-        Number.isFinite(sp.bust.amount)
-      ) {
-        bust = {
-          left: [sp.bust.left[0], sp.bust.left[1]],
-          right: [sp.bust.right[0], sp.bust.right[1]],
-          radius: [sp.bust.radius[0], sp.bust.radius[1]],
-          amount: sp.bust.amount,
-        };
-      } else {
-        throw new Error("잘못된 스튜디오 피벗 바스트 정보입니다.");
-      }
-    }
-    studioPivots = {
-      headPivot: [sp.headPivot[0], sp.headPivot[1]],
-      neckPivot: [sp.neckPivot[0], sp.neckPivot[1]],
-      eyeLCenter: [sp.eyeLCenter[0], sp.eyeLCenter[1]],
-      eyeRCenter: [sp.eyeRCenter[0], sp.eyeRCenter[1]],
-      mouthCenter: [sp.mouthCenter[0], sp.mouthCenter[1]],
-      ...(typeof sp.collarTopY === "number" ? { collarTopY: sp.collarTopY } : {}),
-      ...(bust !== undefined ? { bust } : {}),
-    };
-  }
-
   const rigProfile: RigProfile = {
     proportionMode: rp.proportionMode,
     defaultShapeIds: {
@@ -773,7 +716,6 @@ function hydrateAndValidateV3Fields(
           clippingTargets: rp.clippingTargets as Record<string, string>,
         }
       : {}),
-    ...(studioPivots ? { studioPivots } : {}),
   };
 
   if (
@@ -798,29 +740,16 @@ function hydrateAndValidateV3Fields(
   ) {
     throw new Error("잘못된 재생 설정입니다.");
   }
-  if (
-    (pb.physicsEnabled !== undefined && typeof pb.physicsEnabled !== "boolean") ||
-    (pb.bangsShadow !== undefined && typeof pb.bangsShadow !== "boolean") ||
-    (pb.bangsThrough !== undefined && typeof pb.bangsThrough !== "boolean") ||
-    (pb.physicsIntensity !== undefined &&
-      (typeof pb.physicsIntensity !== "number" ||
-        !Number.isFinite(pb.physicsIntensity) ||
-        pb.physicsIntensity < 0 ||
-        pb.physicsIntensity > 2.5)) ||
-    (pb.physicsWind !== undefined &&
-      (typeof pb.physicsWind !== "number" ||
-        !Number.isFinite(pb.physicsWind) ||
-        pb.physicsWind < -2 ||
-        pb.physicsWind > 2))
-  ) {
-    throw new Error("잘못된 물리 · 효과 재생 설정입니다.");
-  }
   const shortcuts: Record<string, string> = {};
   for (const [key, expId] of Object.entries(pb.shortcuts)) {
     if (typeof expId !== "string" || !expById.has(expId)) {
       throw new Error(`재생 단축키(${key})가 존재하지 않는 표정을 참조합니다.`);
     }
     shortcuts[key] = expId;
+  }
+  const ex = p.engineExport;
+  if (ex !== undefined && (!isPlainObject(ex) || !["auto", "large", "soft"].includes(ex.headTurn as string))) {
+    throw new Error("잘못된 라이브 내보내기 설정입니다.");
   }
   const playback: PlaybackSettings = {
     defaultExpressionId: pb.defaultExpressionId,
@@ -830,21 +759,6 @@ function hydrateAndValidateV3Fields(
     autoIdle: pb.autoIdle,
     ...(typeof pb.autoMouthDemo === "boolean"
       ? { autoMouthDemo: pb.autoMouthDemo }
-      : {}),
-    ...(typeof pb.physicsEnabled === "boolean"
-      ? { physicsEnabled: pb.physicsEnabled }
-      : {}),
-    ...(typeof pb.physicsIntensity === "number"
-      ? { physicsIntensity: pb.physicsIntensity }
-      : {}),
-    ...(typeof pb.physicsWind === "number"
-      ? { physicsWind: pb.physicsWind }
-      : {}),
-    ...(typeof pb.bangsShadow === "boolean"
-      ? { bangsShadow: pb.bangsShadow }
-      : {}),
-    ...(typeof pb.bangsThrough === "boolean"
-      ? { bangsThrough: pb.bangsThrough }
       : {}),
     shortcuts,
   };
@@ -1112,6 +1026,17 @@ export function loadProject(bytes: Uint8Array): Project {
     }
   }
   const v3Fields = hydrateAndValidateV3Fields(p, files, p.width, p.height);
+  if (p.stateLayers !== undefined) {
+    const valid = (l: unknown) =>
+      isPlainObject(l) &&
+      typeof l.id === "string" &&
+      SAFE_ZIP_ID.test(l.id) &&
+      (l.after === null || typeof l.after === "string") &&
+      typeof l.texture === "string" &&
+      l.texture.startsWith("data:image/png");
+    if (!Array.isArray(p.stateLayers) || p.stateLayers.length > 32 || !p.stateLayers.every(valid))
+      throw new Error("잘못된 상태 레이어 정보입니다.");
+  }
   const layerSource =
     p.layerSource === undefined ? undefined : validateLayerSource(p.layerSource);
   const { skinningCache: skinningRecord, ...fields } = p;
@@ -1389,7 +1314,7 @@ function originNotes(project: Project): string {
         ? ["- 이 PSD는 외부 도구 See-through의 분해 결과로 판정됐습니다. 가려진 영역은 그 도구가 추정한 그림이므로 원화와 대조하세요."]
         : []),
     `- 레이어가 없어 만들지 않은 기본 파츠: ${src.missingDefaultParts.join(", ") || "없음"}`,
-    `- 랜드마크 출처: ${marks || "기록 없음"} (manual 외에는 추정값)`,
+    `- 랜드마크 출처: ${marks || "기록 없음"} (layer는 PSD 레이어에서 계산, manual 외에는 추정값)`,
   ].join("\n");
 }
 export function handoff(project: Project, csv: boolean) {

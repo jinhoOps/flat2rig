@@ -1,5 +1,5 @@
 import Character from "../../brand/Character";
-import { ChevronRight, CircleHelp, FolderOpen, ImagePlus, Layers } from "lucide-react";
+import { ChevronRight, CircleHelp, FolderOpen, ImagePlus, Layers, Sparkles } from "lucide-react";
 import type { Workspace } from "../useWorkspace";
 
 /** Start screen: open a layered PSD, a saved project or the external decomposition. */
@@ -24,6 +24,16 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
           <Layers size={18} />
           레이어 PSD 열기
         </button>
+        <div className="welcome-alt">
+          <button data-action="ai-parts" disabled={!!busy} onClick={() => ws.setModal("aiParts")}>
+            <Sparkles size={14} />
+            AI로 파츠 그림 만들기
+          </button>
+          <button data-action="open-sheets" disabled={!!busy} onClick={() => ws.sheetsInput.current?.click()}>
+            <FolderOpen size={14} />
+            파츠 시트 열기
+          </button>
+        </div>
         <div className="welcome-alt">
           <button disabled={!!busy} onClick={() => projectInput.current?.click()}>
             <FolderOpen size={14} />

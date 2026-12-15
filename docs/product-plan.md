@@ -1,42 +1,27 @@
 # flat2rig 제품 전환 계획
 
-작성일: 2026-11-15 · 개정일: 2026-11-16 (`v0.2.0-3`) · 2026-11-18 · 2026-11-19 · **2026-12-13 (`flat2rig v1.0` 리부트 — Clean-Room MIT Zero-SDK WebGL2 47파츠 제작·라이브 스튜디오)**
+작성일: 2026-11-15 · 개정일: 2026-11-16 (`v0.2.0-3`) · 2026-11-18 · 2026-11-19 · **2026-12-13 (`flat2rig v1.0` — 라이브 엔진을 외부 LangCore로 전환)**
 
 ---
 
-## 0. 2026-12-13 리부트 방향 (`flat2rig v1.0` — 이 절이 기존 계획을 대체한다)
+## 0. 2026-12-13 방향 (`flat2rig v1.0` — 이 절이 기존 계획을 대체한다)
 
-`flat2rig`는 `flat2rig` 고유 브랜딩과 **Daylight Drafting Acrylic**([DESIGN.md](../DESIGN.md) · [branding-motion.md](branding-motion.md)) 정체성을 유지하면서, 코어 리깅·물리·렌더링 엔진을 **클린룸 MIT Zero-SDK WebGL2 47파츠 + Physics3 스튜디오 아키텍처**로 재편한다. (구조적 영감: `langcore-live2d-studio`, 구현 및 에셋은 100% 클린룸 분리)
+flat2rig는 자기 브랜딩([DESIGN.md](../DESIGN.md) · [branding-motion.md](branding-motion.md))과 **MIT** 라이선스를 유지하고, 라이브 엔진은 직접 만들지 않는다. 상세 계획과 라이선스 경계는 [langcore-engine-plan.md](langcore-engine-plan.md)가 기준이다.
 
-### 라이선스 · 런타임 · 차별화 3대 원칙
-1. **MIT 오픈소스 라이선스 유지 (클린룸 원칙)**:
-   - [LICENSE](../LICENSE)는 **MIT**(`Copyright (c) 2026 KIM JINHO`)를 유지한다. 외부 AGPL-3.0-only 소스 코드나 CC BY-NC-ND 4.0 캐릭터 아트/미디어는 일절 복제·번들하지 않으며, 표준 컴퓨터 그래픽스·물리 알고리즘(4×4/1D 큐빅 베지어 FFD, 다단 감쇠 진자 ODE, WebGL2 하드웨어 스텐실 마스킹, 통합 `Body → Neck → Head` 순기구학)을 독자 TypeScript로 구현한다.
-   - 추후 단계에서도 MIT / Apache-2.0 / BSD 호환 의존성(예: MediaPipe Apache-2.0)만 채택한다.
-2. **Tauri v2 + Rust 데스크톱 메인 & Vite 브라우저 듀얼 지원 (Electron 제외)**:
-   - Electron 대신 **Tauri v2 + Rust**를 주 데스크톱 앱으로 유지한다(Win32 투명 클릭-스루 데스크톱 펫 창, 상시 로컬 OBS/Agent MCP/iPhone VTS UDP 브리지 내장 예정).
-   - 브라우저 모드(`npm run dev` / `vite build`)에서도 WebGL2 47파츠 스튜디오·PSD 편집·표정 재생이 동일하게 동작한다.
-3. **단순 재생 뷰어가 아닌 “인앱 제작 → 진단 → 라이브” 6대 개선**:
-   1. **앱 내 PSD → 47파츠 직접 제작 파이프라인**: B1 레이어 PSD 매핑을 47파츠 스키마 및 18~24파츠 경량 리그에 연결하고, Rust ONNX(`YOLOv3` + `HRNetV2` 28점)로 `headPivot`/`neckPivot`/`eyeLCenter`/`eyeRCenter`/`mouthCenter`/`bust`를 자동 배치하며, B6 `art.psd` + PhotoCraft 왕복 편집을 제공한다.
-   2. **클라우드 종속 탈피 · 멀티 백엔드 분해 허브**: ① 작가 레이어 PSD ② 로컬 ComfyUI Ming-Image(B8) ③ 로컬 See-through(B5) ④ 선택형 BYOK 클라우드 4-Pass를 통합 플러그인 백엔드로 지원한다.
-   3. **18~24파츠 ↔ 47파츠 단계적 호환(Progressive Rig)**: 47파츠가 모두 없어도 결손 파츠 폴백(클리핑 밀폐 + 덮개식/분리식 입)으로 즉시 자연스럽게 구동된다.
-   4. **모듈형 WebGL2 렌더러 + 자동 리깅 진단(QA)**: 캐릭터 종속 하드코딩 없는 범용 `src/studio/` 엔진과 포즈 포락선 이음새 구멍/야코비안 접힘/뒷머리 노출 검사기를 통합한다.
-   5. **Tauri v2 네이티브 데스크톱 펫 & 상시 로컬 브리지**: 개발 서버에 묶이지 않은 상시 Rust 로컬 브리지 및 경량 투명 펫 창.
-   6. **비주얼 표정·파라미터·물리 편집기 + `.flat2rig` 아카이브**: 코드 고정 프리셋을 넘어 사용자 커스텀 표정 썸네일·물리 파라미터를 프로젝트 파일에 영구 저장한다.
+| 담당 | 범위 |
+| --- | --- |
+| flat2rig (MIT, 이 저장소) | 레이어 PSD 매핑, 원화 분해(Ming/See-through), 숨은 영역, PhotoCraft 왕복, 랜드마크·피벗, 표정 편집, `.flat2rig` 저장, 간단 미리보기, 캐릭터 팩 제작·검사, 엔진 설치·실행, 데스크톱 펫 창 |
+| LangCore Live2D Studio (AGPL-3.0, 사용자가 직접 내려받는 외부 프로그램) | 고개·물리·입 모양, 트래킹·립싱크, OBS, Agent/MCP, 녹화 |
 
-### Phase 0 ~ Phase 4 전환 로드맵
-| Phase | 목표 | 핵심 산출물 |
-| --- | --- | --- |
-| **Phase 0** | 계획 통합, MIT 클린룸 규칙 확정, 구 단일 이미지 규칙 합성 아카이브 | 개정된 [product-plan.md](product-plan.md) · [development-tasks.md](development-tasks.md) · [AGENTS.md](../AGENTS.md) · [README.md](../README.md) |
-| **Phase 1** | 클린룸 `src/studio/` 47파츠 엔진 + Bézier Warp + Physics3(12체인) + 통합 FK 디포머 + WebGL2 스텐실/애니메이션 효과 + 앱 재생 통합 | `src/studio/*`, `src/rig/glRenderer.ts` 스텐실/효과 업그레이드, `evaluate.ts`/`render.ts`/`PlaybackPanel.tsx` 연동 |
-| **Phase 2** | 앱 내 47파츠 PSD 매핑 + 28점 자동 피벗 + `studioPivots` 저장 + 뒷머리/이음새 QA + 스튜디오 팩(`.exp3.json` + `rig.json`) 내보내기 | `src/studio/rigQa.ts`, `src/studio/manifestExport.ts`, `LayerPreparePanel.tsx`, `ExportModal.tsx` |
-| **Phase 3** | One-Euro 적응형 필터 + 마이크 스펙트럼 립싱크 + 커서 추적 + 프라이버시 웹캠/ARKit-52 매핑 | `src/studio/oneEuroFilter.ts`, `audioLipSync.ts`, `faceTracker.ts`, `Viewport.tsx`, `PlaybackPanel.tsx` |
-| **Phase 4** | Tauri v2 투명 클릭-스루 데스크톱 펫 + Rust stdlib HTTP/VTS UDP 로컬 브리지 + Node stdio MCP 서버 | `src-tauri/src/pet.rs`, `src-tauri/src/bridge.rs`, `src/pet/PetModeApp.tsx`, `scripts/flat2rig-mcp.mjs` |
-| **Phase 5** | Daylight Drafting Acrylic 랜딩 페이지(실시간 물리 데모) + GitHub Pages 멀티페이지 빌드·배포 | `landing.html`, `src/landing/*`, `scripts/build-pages.mjs`, `.github/workflows/pages.yml` (`https://jinhoOps.github.io/flat2rig/`) |
+- 두 프로그램은 팩 파일(`pack.json`, `rig.json`, PNG)과 루프백 HTTP로만 주고받는다.
+- LangCore의 코드·에셋은 저장소와 설치 파일에 넣지 않고 수정하지 않는다.
+- 자체 47파츠 스튜디오 엔진, 트래커, 로컬 브리지(2026-12-13 1차 구현)는 업스트림과 이름·상수가 겹쳐 제거했다.
+- 데스크톱 앱은 Tauri v2 + Rust, 브라우저 모드(`npm run dev` / `vite build`)는 제작·미리보기를 지원한다.
 
 ---
 
 ## (아카이브) v0.1–v0.3 기반 제품 전환 계획 및 검증 이력
-> **참고**: 아래 내용은 Phase 0 이전(`2026-11-15` ~ `2026-12-05`)에 작성된 v0.2/v0.3 설계 기준과 검증 경위입니다. 기존 B1/B6 PSD 왕복, B5 See-through, B8 Ming-Image, T12 게이트의 기술 자산은 위 Phase 1~4 로드맵에 통합 계승됩니다.
+> **참고**: 아래 내용은 Phase 0 이전(`2026-11-15` ~ `2026-12-05`)에 작성된 v0.2/v0.3 설계 기준과 검증 경위입니다. 기존 B1/B6 PSD 왕복, B5 See-through, B8 Ming-Image, T12 게이트의 기술 자산은 flat2rig의 제작 기능으로 계속 씁니다.
 
 
 이 문서는 제품 목표와 MVP 범위의 기준이다. 기존 `mvp-spec.md`와 `implementation-plan.md`의 Cubism 인계 중심 목표를 대체한다. 구현 순서와 개발자에게 전달할 지시는 [development-tasks.md](development-tasks.md)를 따른다.

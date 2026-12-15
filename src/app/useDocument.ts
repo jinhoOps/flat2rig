@@ -8,7 +8,7 @@ import {
   splitChangesWithMidline,
   withRebuiltLayerParts,
 } from "../layerProject";
-import type { Project } from "../types";
+import { PART_DEFS, type Project } from "../types";
 import { loadProject } from "../io";
 import { loadImage, pixels, readImage } from "../images";
 import { synthesizeShapeAssetsForProject } from "../rig/shapes";
@@ -21,11 +21,14 @@ import type { WorkspaceView } from "./useWorkspaceView";
 import type { RigMeshes } from "./useRigMeshes";
 import type { Prompts } from "./usePrompts";
 import { applyAnalysisResponse } from "./landmarks";
+import { faceFromLayers } from "../layerLandmarks";
 import type { AutoSeparation } from "./autoSeparation/useAutoSeparation";
 
 interface PendingDrop {
-  kind: "image" | "project" | "psd";
+  kind: "image" | "project" | "psd" | "sheets";
   file: File;
+  /** How to open what this hook does not load itself (a sheet folder; `file` is its `sheets.json`). */
+  resume?: () => void;
 }
 
 /** Opening projects, layered PSDs and illustrations. */
@@ -61,10 +64,10 @@ export function useDocument(
     setDoneNotice(null);
   };
   /** Holds the file back behind the save dialog while there is work that it would replace. */
-  const asksBeforeReplacing = (kind: PendingDrop["kind"], file: File) => {
+  const asksBeforeReplacing = (kind: PendingDrop["kind"], file: File, resume?: () => void) => {
     const cur = projectRef.current;
     if (!cur || !(dirty || cur.parts.length > 0)) return false;
-    setPendingDrop({ kind, file });
+    setPendingDrop({ kind, file, resume });
     setModal("replaceWorkspace");
     return true;
   };
@@ -140,6 +143,10 @@ export function useDocument(
       signal.throwIfAborted();
       if (jobId !== analysisJobSeq.current) return;
       next = applyAnalysisResponse(next, res, false);
+      // With the face read off the layers, a missing detector is nothing the user has to fix.
+      const fromLayers = faceFromLayers(next.landmarkProvenance);
+      const faceNote = fromLayers && res.status !== "detected" ? "얼굴 위치는 레이어에서 잡았습니다." : res.message;
+      if (fromLayers && res.status !== "detected") next = { ...next, analysisStatus: "idle", analysisNote: undefined };
       // Re-split one-layer L/R pairs around the landmark midline when it moves a component.
       const mid = landmarkMidlinePsd(next, build.sx);
       if (mid !== null && build.splits.length && splitChangesWithMidline(session, build, mid)) {
@@ -154,9 +161,11 @@ export function useDocument(
       update(next);
       setPsdSession(null);
       setDirty(true);
-      const missing = next.layerSource?.missingDefaultParts ?? [];
+      const missing = (next.layerSource?.missingDefaultParts ?? []).map(
+        (id) => PART_DEFS.find((d) => d[0] === id)?.[1] ?? id,
+      );
       notify(
-        `레이어로 파츠 ${build.parts.length}개를 만들었습니다. ${res.message}${missing.length ? ` 레이어가 없는 기본 파츠: ${missing.join(", ")} (자동으로 채우지 않음).` : ""}`,
+        `레이어로 파츠 ${build.parts.length}개를 만들었습니다. ${faceNote}${missing.length ? ` 레이어가 없는 기본 파츠: ${missing.join(", ")} (자동으로 채우지 않음).` : ""}`,
       );
       celebrate(
         `${next.name} · 파츠 ${build.parts.length}개 완성`,
@@ -193,8 +202,8 @@ export function useDocument(
     setPendingDrop(null);
     setModal(null);
     if (!drop) return;
-    const open = { project: openProjectFile, psd: openPsd, image: openImage }[drop.kind];
-    open(drop.file, true);
+    if (drop.kind === "sheets") drop.resume?.();
+    else ({ project: openProjectFile, psd: openPsd, image: openImage })[drop.kind](drop.file, true);
   };
   /** Start screen or PSD mapping: one task fills the window, so the editing panels stay away. */
   const focusMode = !project || !!psdSession;
@@ -215,6 +224,10 @@ export function useDocument(
     openImage,
     openPsd,
     generateFromPsd,
+    asksBeforeReplacing,
+    clearPendingDrop: () => setPendingDrop(null),
+    /** Shows a project built elsewhere in place of the open one. */
+    showProject: reset,
     openIncomingFile,
     openPendingDrop,
     focusMode,

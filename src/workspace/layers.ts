@@ -1,4 +1,4 @@
-import { inferPartRole, type Part, type PartRole } from "../types";
+import { inferPartRole, type Part, type LayerSourceRecord, type PartRole } from "../types";
 
 /**
  * T11a: layer-panel model. Rows follow the real composite order (top of the stack first, the way a
@@ -59,12 +59,25 @@ export function partHasFill(part: Pick<Part, "fillMask">): boolean {
   return any;
 }
 
-export function statusLabel(status: Part["status"]): string {
-  return status === "approved" ? "확인됨" : status === "missing" ? "미해당" : "확인 필요";
+/** `sure` marks a draft whose layer named the part outright, so there is nothing to question. */
+export function statusLabel(status: Part["status"], sure = false): string {
+  return status === "approved" ? "확인됨" : status === "missing" ? "미해당" : sure ? "초안" : "확인 필요";
+}
+
+/** Parts whose layer the PSD import had to guess at: a group's name, a folded blend or a crossed order. */
+export function unsureParts(source: Pick<LayerSourceRecord, "mappings" | "interleaved">): Set<string> {
+  const guessed = source.mappings.filter((m) => m.include && m.target && (m.source === "group" || m.blend));
+  return new Set([
+    ...guessed.flatMap((m) =>
+      m.target!.includes("{S}") ? [m.target!.replace("{S}", "L"), m.target!.replace("{S}", "R")] : [m.target!],
+    ),
+    ...source.interleaved.map((x) => x.id),
+  ]);
 }
 
 /** Rows top-first in composite order (ties keep array order, as the renderer does). */
-export function layerRows(parts: readonly Part[]): LayerRow[] {
+export function layerRows(parts: readonly Part[], source?: LayerSourceRecord): LayerRow[] {
+  const unsure = source && unsureParts(source);
   return parts
     .map((part, i) => ({ part, i }))
     .sort((a, b) => (a.part.compositeOrder ?? a.i) - (b.part.compositeOrder ?? b.i))
@@ -76,7 +89,7 @@ export function layerRows(parts: readonly Part[]): LayerRow[] {
         roleLabel: ROLE_LABELS[role] ?? "기타",
         order,
         hasFill: partHasFill(part),
-        statusLabel: statusLabel(part.status),
+        statusLabel: statusLabel(part.status, !!unsure && part.provenance === "layer" && !unsure.has(part.id)),
         group: part.group || "기타",
       };
     })

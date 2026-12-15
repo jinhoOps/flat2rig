@@ -58,14 +58,10 @@ flat2rig는 일러스트 1장에서 눈·입 모양과 표정을 선택하고 �
   - 선택 정리: `src-tauri/`에서 `cargo clean --release` 또는 `cargo clean --profile dev` (전체 정리는 `cargo clean`). `cargo-sweep`이 설치된 경우 `cargo sweep -t 14` 등으로 오래된 해시 캐시만 제거할 수 있다.
   - `target/`과 달리 `models/`(`manifest.json`, `.onnx`) 등 실제 런타임 에셋은 빌드 캐시가 아니므로 절대 삭제하지 않는다.
 
-## 8. 클린룸 MIT 원칙 및 스튜디오 엔진 아키텍처
-- **MIT 라이선스 및 클린룸 경계**:
-  - 루트 [LICENSE](LICENSE)는 **MIT**를 유지한다. AGPL/GPL 계열 외부 저장소의 소스 코드, 셰이더, 바이너리나 `CC BY-NC-ND` 캐릭터 아트·미디어 에셋을 복사·번들하지 않는다.
-  - 47파츠 스튜디오 엔진(`src/studio/`)은 표준 그래픽스·물리 수식(큐빅 베지어 FFD, 감쇠 다단 진자 ODE, WebGL2 하드웨어 스텐실 마스킹, `Body → Neck → Head` 순기구학)을 독자(Clean-Room) TypeScript로 구현한다.
-  - 추후 추가하는 서드파티 라이브러리·모델도 MIT / Apache-2.0 / BSD 등 허용적 라이선스만 채택한다.
-- **실행 런타임**:
-  - 주 데스크톱 앱은 **Tauri v2 + Rust**를 유지하고, **Vite 브라우저 모드**(`npm run dev` / `vite build`)를 함께 지원한다. Electron은 사용하지 않으며, 데스크톱 펫과 OBS/Agent/iPhone 브리지는 Rust 백엔드로 구현한다.
-- **엔진 경계 및 기존 일치성 보존**:
-  - `src/studio/`는 47파츠 계층·Physics3·WebGL2 스튜디오 렌더러의 모듈 경계이며, 기존 `src/engine.ts` ↔ `src-tauri/src/core/`의 Rust↔TS 변형 수식·좌표·파라미터 범위 일치는 그대로 보존한다.
-  - 캐릭터 종속 특수효과(특정 모델 ID 분기 등)를 코어 렌더러에 하드코딩하지 않고 일반 역할(`StudioPartRole`)과 설정 기반으로 동작시킨다.
-
+## 8. 외부 라이브 엔진과 라이선스 경계
+- **구조**: flat2rig는 그림 → 파츠 → 리그 팩 제작·검사와 엔진 설치·실행을 맡는다. 움직임·물리·트래킹·립싱크·OBS·Agent 제어는 사용자가 직접 내려받는 [LangCore Live2D Studio](https://github.com/Misakago/langcore-live2d-studio)(AGPL-3.0)를 수정하지 않고 별도 프로세스로 실행해 쓴다. 상세: [docs/langcore-engine-plan.md](docs/langcore-engine-plan.md).
+- **저장소에 넣지 않는 것**: 루트 [LICENSE](LICENSE)는 **MIT**를 유지한다. LangCore의 소스·셰이더·상수·프롬프트·리그 데이터·캐릭터 그림을 복사·번들·패치하지 않는다. 쓰는 것은 공개된 파일 형식, URL 인자, HTTP API뿐이다. 다른 AGPL/GPL 코드와 `CC BY-NC-ND` 에셋도 같다.
+- **화면 표기**: 라이브 무대 옆과 설치 화면에 `LangCore Live2D Studio · AGPL-3.0 · 소스`를 항상 보인다. 프로그램 라이선스(AGPL-3.0)와 기본 캐릭터 조건(비상업·변경 금지)은 한 문장에 섞지 않는다.
+- **자체 라이브 엔진을 다시 만들지 않는다**: 간단 미리보기(`src/rig/`, 머리카락 물리 `stepHairPhysics`)는 엔진 없이 제작 결과를 확인하는 용도다.
+- **실행 런타임**: 주 데스크톱 앱은 **Tauri v2 + Rust**, **Vite 브라우저 모드**(`npm run dev` / `vite build`)를 함께 지원하고 Electron은 쓰지 않는다. 엔진 설치·실행과 데스크톱 펫은 데스크톱 앱에서만 동작한다.
+- **기존 일치성 보존**: `src/engine.ts` ↔ `src-tauri/src/core/`의 Rust↔TS 변형 수식·좌표·파라미터 범위 일치를 유지한다. 캐릭터 종속 특수효과(특정 모델 ID 분기 등)를 코어 렌더러에 하드코딩하지 않는다.

@@ -2012,3 +2012,99 @@ button.layer-group-header:hover:not(:disabled) {
   background: var(--surface);
   color: var(--ink-strong);
 }
+
+/* Part sheets: the prompt, the notes and the box-on-picture replacement. */
+.sheet-prompt {
+  user-select: text;
+  background: var(--surface-muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.sheet-notes {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  padding-left: 18px;
+}
+.parts-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 18px;
+  align-items: start;
+}
+.parts-picture-scroll {
+  max-height: calc(100dvh - 250px);
+  overflow: auto;
+  margin-top: 10px;
+}
+.parts-picture {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.parts-picture img {
+  display: block;
+  width: 100%;
+}
+.parts-box {
+  position: absolute;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+.parts-box.is-new {
+  border-style: dashed;
+}
+.parts-box b {
+  position: absolute;
+  left: -2px;
+  bottom: 100%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.parts-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.parts-kinds span,
+.parts-kinds small {
+  width: 100%;
+}
+.parts-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+}
+.parts-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.parts-problem {
+  color: var(--danger, #b42318);
+}
+.parts-faces {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.parts-faces figure {
+  margin: 0 0 8px;
+  text-align: center;
+  font-size: 12px;
+}
+.parts-faces canvas {
+  width: 100%;
+  background: var(--surface-muted);
+  border-radius: 6px;
+}
+.parts-layout small {
+  display: block;
+}
+
+.parts-note { margin: 4px 0; font-size: 12px; }
