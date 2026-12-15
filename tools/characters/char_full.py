@@ -347,6 +347,9 @@ def build(cfg, original, fg, fused, crops, shape):
         piece = front.copy()
         piece[..., 3] *= half
         parts[f"hair_side_{side}"] = islands(piece, 1500)
+        if "lockEdge" in cfg:  # the drawn layer's edge is stepped, and shows as a dotted line against the eye white
+            a = parts[f"hair_side_{side}"][..., 3]
+            parts[f"hair_side_{side}"][..., 3] = np.clip((ndimage.gaussian_filter(a, cfg["lockEdge"]) - 0.5) * 2 + 0.5, 0, 1)
 
     # Rear hair: drawn as seen from behind, mirrored onto the front.
     mid = cfg["back"]

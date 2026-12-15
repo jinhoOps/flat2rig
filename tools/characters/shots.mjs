@@ -1,5 +1,5 @@
 // Capture posed screenshots of packs in a running LangCore stage (black-box: URL + HTTP API only).
-//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--scale 2] [--record 1] [--motion seconds]
+//   node tools/characters/shots.mjs [--engine <engine dir>] [--url http://127.0.0.1:17451] --char f2r-sutteang --out <dir> [--poses poses.json] [--size 1200x1500] [--scale 2 (device scale of the stills)] [--settle ms before each still] [--record 1] [--cast 1] [--bare 1] [--gl d3d11|swiftshader] [--motion seconds | --timeline keys.json]
 import fs from "node:fs";
 import path from "node:path";
 import { startEngine } from "./engine-server.mjs";
@@ -43,7 +43,11 @@ const post = async (body) => {
   if (!r.ok) throw new Error(`state ${r.status} ${await r.text()}`);
 };
 
-const browser = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+// Draw on the GPU: software rendering reaches about 7 frames a second, and the engine eases parameter changes frame by
+// frame, so a recording made that way shows every blink and expression change many times slower than the app does.
+const gl = args.gl ?? (process.platform === "win32" ? "d3d11" : "swiftshader");
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu", "--ignore-gpu-blocklist"];
+const browser = await chromium.launch({ channel: "msedge", headless: true, args: glArgs });
 const ctx = await browser.newContext({
   viewport: { width, height },
   deviceScaleFactor: Number(args.scale ?? 1),
@@ -56,12 +60,12 @@ page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("requestfailed", (r) => errors.push(`failed ${r.url()}`));
 const loaded = new Set();
 page.on("requestfinished", (r) => loaded.add(new URL(r.url()).pathname));
-await page.goto(`${url}/?obs=1&mode=manual`, { waitUntil: "load", timeout: 120000 });
+await page.goto(`${url}/?obs=1&mode=${args.mode ?? "manual"}`, { waitUntil: "load", timeout: 120000 });
 // Let the default character finish first; switching while it still loads can leave the default on screen.
 await page.waitForTimeout(8000);
-await post({ characterId: args.char, params: NEUTRAL });
+await post(args.bare ? { characterId: args.char } : { characterId: args.char, params: NEUTRAL });
 for (let i = 0; i < 120 && !loaded.has(`/characters/${args.char}/rig.json`); i++) await page.waitForTimeout(500);
-if (!loaded.has(`/characters/${args.char}/rig.json`)) throw new Error(`${args.char} did not load`);
+if (!loaded.has(`/characters/${args.char}/rig.json`)) throw new Error(`${args.char} did not load\n${errors.join("\n")}\n${[...loaded].filter((p) => p.includes("characters")).slice(0, 8)}`);
 await page.waitForTimeout(5000);
 
 // --motion <seconds>: sweep the head, body, eyes and mouth at 30 Hz instead of taking stills (use with --record).
@@ -79,10 +83,54 @@ if (args.motion) {
     t = (Date.now() - start) / 1000;
   }
 }
-for (const [name, params] of Object.entries(args.motion ? {} : poses)) {
+// --timeline <file>: play scripted keys [{t, params, expression, talk}] at 30 Hz (use with --record). Values ease from one key
+// to the next, the expression holds from its key on, and "talk": true moves the mouth until the next key.
+const keys = args.timeline ? JSON.parse(fs.readFileSync(args.timeline, "utf8")) : null;
+if (keys) {
+  // --cast 1: keep every frame the page draws while the keys play and lay them out in f30/ at 30 a second, for
+  // `ffmpeg -framerate 30 -i f30/%04d.jpg`. The built-in video stops at 25 frames a second.
+  const cast = args.cast ? [] : null;
+  const session = cast ? await ctx.newCDPSession(page) : null;
+  if (cast) {
+    fs.mkdirSync(path.join(out, "cast"), { recursive: true });
+    session.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+      const file = `cast/${String(cast.length).padStart(5, "0")}.jpg`;
+      fs.writeFileSync(path.join(out, file), Buffer.from(data, "base64"));
+      cast.push({ file, t: metadata.timestamp });
+      session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    });
+    await session.send("Page.startScreencast", { format: "jpeg", quality: 95, everyNthFrame: 1 });
+  }
+  const start = Date.now();
+  const end = keys[keys.length - 1].t;
+  for (let t = 0; t < end; t = (Date.now() - start) / 1000) {
+    const i = keys.findLastIndex((k) => k.t <= t);
+    const from = keys[i], to = keys[i + 1] ?? from;
+    const f = (t - from.t) / (to.t - from.t || 1);
+    const a = { ...NEUTRAL, ParamEyeLSmile: 0, ParamEyeRSmile: 0, ...from.params };
+    const b = { ...NEUTRAL, ParamEyeLSmile: 0, ParamEyeRSmile: 0, ...to.params };
+    const params = Object.fromEntries(Object.keys(a).map((n) => [n, a[n] + (b[n] - a[n]) * f]));
+    if (from.talk) params.ParamMouthOpenY = 0.8 * Math.abs(Math.sin((t / 0.7) * 2 * Math.PI));
+    // --bare: only the expression is sent, so the engine plays it the way it does for an app that sets nothing else.
+    await post(args.bare ? { expression: from.expression ?? "neutral" } : { expression: from.expression ?? "neutral", params });
+    await page.waitForTimeout(33);
+  }
+  if (cast) {
+    await session.send("Page.stopScreencast");
+    // Frame k of the 30 fps film is the last one drawn by k/30 s. ffmpeg's concat list rounds stills this short to
+    // its own 1/25 s clock and lets the events drift.
+    fs.mkdirSync(path.join(out, "f30"), { recursive: true });
+    for (let k = 0, i = 0; k < Math.round(end * 30); k++) {
+      while (i + 1 < cast.length && cast[i + 1].t - cast[0].t <= k / 30) i++;
+      fs.copyFileSync(path.join(out, cast[i].file), path.join(out, "f30", `${String(k).padStart(4, "0")}.jpg`));
+    }
+    console.log("cast", cast.length, "frames", (cast.at(-1).t - cast[0].t).toFixed(2), "s");
+  }
+}
+for (const [name, params] of Object.entries(args.motion || keys ? {} : poses)) {
   const { expression, ...values } = params;
   await post({ expression: expression ?? "neutral", params: { ...NEUTRAL, ...values } });
-  await page.waitForTimeout(4000); // eye and expression easing takes longer than the blink check below
+  await page.waitForTimeout(Number(args.settle ?? 4000));
   // The engine blinks on its own: open eyes carry more detail, so the largest of a few stills is the one without a blink.
   let best = null;
   for (let i = 0; i < 3; i++) {
