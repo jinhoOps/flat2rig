@@ -1,0 +1,15 @@
+{
+ "extends": "rritteang-full.json",
+ "id": "f2r-rritteang-v6",
+ "pad": [100, 0, 100, 0],
+ "hairSheets": {
+  "wide": 100,
+  "bottom": {"level": 1930, "depth": 117},
+  "holeArea": 50000,
+  "inset": 150,
+  "split": 900,
+  "collarBelow": 1400,
+  "collarReach": 8,
+  "collarLine": 3
+ }
+}

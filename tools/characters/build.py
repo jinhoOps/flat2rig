@@ -277,7 +277,8 @@ def main():
     full = {}
     hair_layers = ("back_hair", "hair_side_R", "hair_side_L", "hair_bangs")
     for name, l in parts.items():
-        full[name] = extend_canvas(l, pad, cfg["extend"], dome=name in hair_layers and "crown" in cfg["extend"])
+        # A builder may hand over a layer that already spans the padded canvas (Rritteang's hair reaches past the figure).
+        full[name] = l if l.shape[:2] == canvas[::-1] and pad[0] + pad[2] else extend_canvas(l, pad, cfg["extend"], dome=name in hair_layers and "crown" in cfg["extend"])
 
     out = Path(args.out)
     cfg.setdefault("pivots", {})
