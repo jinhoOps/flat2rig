@@ -49,3 +49,7 @@ tools/**/.venv/
 tools/**/cache/
 **/__pycache__/
 *.pyc
+
+# Scratch scripts
+*.tmp.mjs
+*.tmp.js
