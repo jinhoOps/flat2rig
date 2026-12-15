@@ -54,7 +54,7 @@ EYE_INFO = {
     "crease": (6, 2, "쌍꺼풀"),
     "lashes_lower": (6, 2, "아래 속눈썹"),
     "lashes_upper": (8, 4, "속눈썹"),
-    "closed": (8, 4, "눈 감음"),
+    "closed": (8, 4, "눈웃음"),
 }
 for side in "RL":
     for k, (cols, rows, name) in EYE_INFO.items():
