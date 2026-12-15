@@ -116,6 +116,15 @@ node tools/characters/psd.mjs write <out>/work/f2r-rritteang-v6/psd.json c1/psd/
 - 시트의 아래 가장자리에서 다발이 그대로 잘려 있다. 마지막 117 px을 부드럽게 옅게 한다(`bottom`). 선을 긋거나 끝을 새로 만들지 않았다.
 - 머리를 세우면 시트도 같이 12° 돌아가 왼쪽 머리가 캔버스 밖으로 나간다. 설정 `pad`와 `hairSheets.wide`로 캔버스를 양옆 100 px 넓히고(`build.py`는 이미 넓은 층을 그대로 받는다) 머리카락 층만 넓게 만든다.
 
+### 머리카락 시트를 새로 받을 때 (한 틀 시트, `hairSheets.frame`, `config/rritteang-frame.json`)
+
+v6의 시트는 아래가 잘려 있고 12° 기울어 있어 새로 받기로 했다(요청 묶음: `c1/kit/rritteang-hair/`, `prompt.md`). 새 시트는 머리 캔버스가 아니라 **전신 틀**로 그린다.
+
+- 틀 만들기: `hairkit.py refs <빌드의 layers 폴더> <원본 png> <out>`이 `front-ref.png`(v5 정지 자세 전신, 초록 `#00FF00` 배경), `nohair-ref.png`(머리카락 층만 뺀 것), `look-ref.png`(원본의 머리카락)를 만든다. 틀은 2:3(2570×3855)이고 피규어 캔버스(1830×3855)가 가운데에 있다(`offset` 370). 후드가 앞머리 층에 합쳐진 v5로는 후드만 따로 못 빼므로 `config/rritteang-kitref.json`(`hoodInBangs: false`)으로 한 번 더 조립해 그 layers를 쓴다.
+- 쓰기: `hairSheets.frame`에 `front`·`back` 파일, `bg`, `canvas`, `offset`을 적는다. 시트는 회전 없이 `canvas` 크기로 키워(`hairsheet.frame_layer`) 피규어 캔버스에 놓인다. 배경은 `key_out`으로 뺀다: 키 색 쪽으로 치우친 정도가 알파이고 키 색을 색에서 덜어내 초록 테두리가 남지 않는다. 앞 시트의 앞머리도 이 시트에서 오고(v5 앞머리 끝선으로 자른다), 후드는 v5 그대로 위에 덮는다.
+- 이 경로에서는 아래 가장자리 옅게 하기, 카라 빼기, 12° 보정이 필요 없다. 뒷머리는 얼굴 구멍이 없어야 하고, 남은 구멍이 있으면 위의 규칙대로 머리카락 자기 어두운 색으로 채운다.
+- 시험: `hairkit.py synth`가 v5 머리카락 층을 틀 그대로 초록 위에 절반 크기로 그려 합성 시트를 만들고, `test_hairframe.py`가 제자리로 돌아오는지(중심 이동, 알파 IoU, 색 오차, 초록 번짐)를 확인한다. 합성 시트로 `rritteang-frame-test.json`을 끝까지 조립해도 v5와 같은 자리에 놓인다.
+
 ## 2. 정렬된 파츠 세트를 받은 경우 (`builder: "sutteang2"`, `char_sutteang2.py`)
 
 수땡은 정면 마스터(864×1152), 정렬 레이어, 크롭 상자가 있는 큰 원본을 받아 마스터를 3배로 키운 캔버스에 올렸다(`config/sutteang3.json`). 받은 레이어가 통째로 그려져 있으면 그리기와 정합 단계가 필요 없다.

@@ -44,15 +44,63 @@ def without_collar(src, cfg):
     return hair
 
 
+def key_out(rgb, bg="#00FF00", lo=0.04, hi=0.9):
+    """Premultiplied-clean RGBA from a picture on one flat key colour (#00FF00, #FF00FF or #0000FF).
+
+    The key strength of a pixel is how far it lies towards the key colour beyond every other channel, so a pixel half
+    hair and half background gets half alpha, and the key colour is taken out of its colour (no green rim). Hair that is
+    nowhere near the key colour keeps alpha 1 and its own colour.
+    """
+    rgb = np.asarray(rgb, np.float32)[..., :3]
+    key = np.array([int(bg[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255
+    on = key > 0.5
+    s = rgb[..., on].min(-1) - (rgb[..., ~on].max(-1) if (~on).any() else 0)
+    raw = 1 - np.clip(s, 0, 1)
+    colour = (rgb - (1 - raw)[..., None] * key) / np.maximum(raw, 1e-3)[..., None]
+    a = np.where(s <= 0, 1.0, lib.smoothstep(lo, hi, raw)).astype(np.float32)  # a faint tint is background; near full is hair
+    return np.concatenate([np.clip(colour, 0, 1), a[..., None]], -1).astype(np.float32)
+
+
+def frame_layer(img, cfg, size, P):
+    """A full-frame sheet drawn in front-ref.png's framing, on the wide figure canvas (width W + 2P).
+
+    No rotation: the sheet is keyed, scaled to the frame (cfg['canvas'], which holds the figure canvas at cfg['offset']) and
+    cut to the canvas. `img` is float RGBA (lib.load): a picture on the key colour (no transparency), or one already keyed.
+    """
+    from PIL import Image
+    arr = np.asarray(img, np.float32)
+    keyed = key_out(arr[..., :3], cfg["bg"]) if arr[..., 3].min() > 0.99 else arr
+    w, h = cfg["canvas"]
+    # Scale premultiplied, so the keyed edge does not pick up the colour of what lies beyond it.
+    pm = np.concatenate([keyed[..., :3] * keyed[..., 3:], keyed[..., 3:]], -1)
+    chans = [np.asarray(Image.fromarray(pm[..., c]).resize((w, h), Image.LANCZOS)) for c in range(4)]
+    pm = np.stack(chans, -1).clip(0, 1)
+    ox, oy = cfg["offset"]
+    W, H = size
+    out = np.zeros((H, W, 4), np.float32)
+    x0, y0 = ox - P, oy
+    xs, ys = max(0, -x0), max(0, -y0)
+    xe, ye = min(W, w - x0), min(H, h - y0)
+    out[ys:ye, xs:xe] = pm[y0 + ys:y0 + ye, x0 + xs:x0 + xe]
+    a = out[..., 3:]
+    return np.concatenate([out[..., :3] / np.maximum(a, 1e-3), a], -1).astype(np.float32)
+
+
 def sheet_hair(src, cfg, warp, M, t, size):
     """The front sheet's hair (no hood, no collar pieces) on the canvas."""
     return warp(fade_bottom(without_collar(src, cfg), cfg), M, t, size)
 
 
-def rear_hair(src, cfg, warp, M, t, size, debug=False):
-    """The back sheet's hair on the canvas, its hidden parts filled with its own dark shade. Returns (rear, fill)."""
-    hair = warp(fade_bottom(src["rear"], cfg), M, t, size)
-    hood = warp(lib.layer(np.ones(src["hood_b"].shape + (3,), np.float32), src["hood_b"].astype(np.float32)), M, t, size)[..., 3] > 0.5
+def rear_hair(src, cfg, warp, M, t, size, debug=False, placed=None, hood=None):
+    """The back sheet's hair on the canvas, its hidden parts filled with its own dark shade. Returns (rear, fill).
+
+    `placed` (and `hood`, the hood's mask on the canvas) stand in for the head-canvas sheet when the back sheet is a
+    full-frame one that is already on the canvas."""
+    if placed is not None:
+        hair = placed
+    else:
+        hair = warp(fade_bottom(src["rear"], cfg), M, t, size)
+        hood = warp(lib.layer(np.ones(src["hood_b"].shape + (3,), np.float32), src["hood_b"].astype(np.float32)), M, t, size)[..., 3] > 0.5
     solid = hair[..., 3] > 0.5
     seen = solid | hood
     # What the sheet's hair and hood enclose and show nothing of is the head: the face-shaped hole and the neck gap under
@@ -65,6 +113,8 @@ def rear_hair(src, cfg, warp, M, t, size, debug=False):
     fill = (face | (hood & mass)) & ~solid
     fill = ndimage.binary_dilation(fill, iterations=2) & ~solid & (face | hood | fill)
     # The hair's own dark shade, taken beside the hole.
+    if not fill.any():
+        return hair.astype(np.float32), fill
     ring = ndimage.binary_dilation(fill, iterations=40) & solid
     lum = hair[..., :3] @ LUMA
     dark = ring & (lum < np.percentile(lum[ring], 35))

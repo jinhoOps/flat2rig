@@ -1,0 +1,5 @@
+{
+ "extends": "rritteang-full.json",
+ "id": "f2r-rritteang-kitref",
+ "hoodInBangs": false
+}
