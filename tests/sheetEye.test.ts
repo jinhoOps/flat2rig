@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { betweenLids, hiddenIris, partLashes, settleLower, underLid } from "../src/sheets/eye";
+import { betweenLids, hiddenIris, partLashes, settleLower, splitEye, underLid } from "../src/sheets/eye";
 import { createRaster, type Raster } from "../src/sheets/raster";
 
 const SIZE = 40;
@@ -80,5 +80,19 @@ describe("an open eye drawn with its lashes on", () => {
     expect(at(parted.lower!, 40, 63)).toBe(255);
     expect(at(parted.lower!, 60, 50)).toBe(0);
     expect(at(parted.eye, 40, 70)).toBe(0);
+  });
+});
+
+describe("the white an iris is clipped to", () => {
+  it("loses the narrow corner towards the nose and keeps the rest", () => {
+    // A wide eye whose last four columns narrow to a thin spike on the inner side.
+    const eye = createRaster(60, 30);
+    for (let x = 6; x < 56; x++) for (let y = 4; y < 26; y++) eye.data.set([250, 250, 252, 255], (y * 60 + x) * 4);
+    for (let x = 2; x < 6; x++) for (let y = 14; y < 16; y++) eye.data.set([250, 250, 252, 255], (y * 60 + x) * 4);
+    const alphaAt = (r: Raster, x: number, y: number) => r.data[(y * 60 + x) * 4 + 3];
+    const [whiteRight] = splitEye(eye, { white: "w", iris: "i" }, undefined, "left");
+    expect(alphaAt(whiteRight.image, 3, 15)).toBe(0);
+    expect(alphaAt(whiteRight.image, 30, 15)).toBe(255);
+    expect(alphaAt(whiteRight.image, 55, 15)).toBe(255);
   });
 });

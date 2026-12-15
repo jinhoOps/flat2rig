@@ -127,7 +127,7 @@ function openEyes(sheet: Raster, box: Box, image: Raster, character: Character, 
   const distance = Math.hypot(character.eyeL.x - character.eyeR.x, character.eyeL.y - character.eyeR.y);
   for (const [i, side] of sides.entries()) {
     const { upper, lower, eye, disc } = eyes[i];
-    const layers = splitEye(eye, { white: names.white(side), iris: names.iris(side) }, disc).map((layer, n) => ({
+    const layers = splitEye(eye, { white: names.white(side), iris: names.iris(side) }, disc, side === "R" ? "right" : "left").map((layer, n) => ({
       ...layer,
       image: n && disc ? hiddenIris(layer.image, disc, upper) : underLid(layer.image, upper, distance * per * 0.15, "own"),
     }));

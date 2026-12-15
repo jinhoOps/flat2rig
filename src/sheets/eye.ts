@@ -37,7 +37,7 @@ function litColor(image: Raster, mask: Mask): Rgb | undefined {
 }
 
 /** The white (filled behind the iris, which covers it at rest) and the iris of one drawn eye. */
-export function splitEye(eye: Raster, ids: { white: string; iris: string }, disc?: Mask): Layer[] {
+export function splitEye(eye: Raster, ids: { white: string; iris: string }, disc?: Mask, inner?: "left" | "right"): Layer[] {
   const { width, height, data } = eye;
   const solid = alphaMask(eye, 100);
   const white = maskFrom(width, height, (i) => {
@@ -56,9 +56,30 @@ export function splitEye(eye: Raster, ids: { white: string; iris: string }, disc
   let kept = subtract(alphaMask(eye, 1), iris);
   if (disc) kept = subtract(kept, and(dilate(disc, 3), maskFrom(width, height, (i) => data[i * 4 + 2] > data[i * 4] + 20)));
   drawOver(under, cut(eye, kept));
+  if (inner) roundCorner(under, inner);
   const out: Layer[] = [{ id: ids.white, image: under }];
   if (area(iris) > area(solid) * 0.05) out.push({ id: ids.iris, image: cut(eye, and(iris, alphaMask(eye, 1))) });
   return out;
+}
+
+/**
+ * The white clips the iris, so the narrow corner it runs out into towards the nose is taken off: an eye
+ * looking that way would show the iris there as a blue fang past the eye. Columns are cut from the inner
+ * edge until one is at least this share of the eye's tallest.
+ */
+const CORNER_HEIGHT = 0.6;
+
+function roundCorner(white: Raster, inner: "left" | "right") {
+  const { width, height, data } = white;
+  const tall = new Array<number>(width).fill(0);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3] > 0) tall[x]++;
+  const most = Math.max(...tall);
+  if (!most) return;
+  const xs = [...tall.keys()].filter((x) => tall[x] > 0);
+  for (const x of inner === "left" ? xs : xs.reverse()) {
+    if (tall[x] >= most * CORNER_HEIGHT) break;
+    for (let y = 0; y < height; y++) data[(y * width + x) * 4 + 3] = 0;
+  }
 }
 
 /** What is taken off an eye for a lid drawn over it: only what the lid covers. */
