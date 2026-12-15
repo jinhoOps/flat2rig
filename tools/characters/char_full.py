@@ -348,9 +348,15 @@ def build(cfg, original, fg, fused, crops, shape):
     xxw = np.arange(-P, W + P, dtype=np.float32)[None, :] + 0 * yyw
     acrossw = np.abs(xxw - split)
     frame = sheet_hair.get("frame") if sheet_hair else None
+    whole = sheet_hair.get("whole") if sheet_hair else None
     if sheet_hair:  # the owner's sheet as it is: no redrawing, no recolouring
         if frame:  # a full-frame sheet in front-ref's framing: placed by scaling alone, no rotation
             front = hairsheet.frame_layer(lib.load(frame["front"]), frame, wsize, P)
+            bangs_w = front.copy()
+        elif whole:  # the owner's whole picture: its hair is cut out, nothing is drawn
+            solid = lambda *names: np.logical_or.reduce([parts[n][..., 3] > 0.3 for n in names])
+            front = hairsheet.whole_hair(whole, warp, wsize, P, solid("brow_R", "brow_L", "eye_R_sclera", "eye_L_sclera", "eye_R_iris", "eye_L_iris", "glasses"),
+                                         parts["face_base"][..., 3] > 0.5)
             bangs_w = front.copy()
         else:
             front = hairsheet.sheet_hair(hcfg["_src"], sheet_hair, warp, M, t_w, wsize)
@@ -363,7 +369,7 @@ def build(cfg, original, fg, fused, crops, shape):
     crown = ndimage.binary_fill_holes(ndimage.binary_closing(hood_mask | (parts["hair_bangs"][..., 3] > 0.5), iterations=12))
     front[..., 3] *= ~((yyw < eye_y - gap * 0.85) & ~pad_w(ndimage.binary_erosion(crown, iterations=cfg["crownInset"])))
     front[..., 3] *= yyw > eye_y - gap * 1.1
-    if frame:  # the fringe too comes from the new sheet (the head art's fringe is the tilted one): cut where v5's fringe ended
+    if frame or whole:  # the fringe too comes from the new sheet (the head art's fringe is the tilted one): cut where v5's fringe ended
         fringe_a = bangs_w[..., 3] * recut.jagged(xxw, yyw, eye_y - gap * 0.2 + np.clip(gap * cfg["fringe"] * 1.3 - acrossw, 0, None) * 2.5, gap * 0.3)
         parts["hair_bangs"] = islands(np.concatenate([bangs_w[..., :3], fringe_a[..., None]], -1), 2500)
     for side, half in (("R", xxw < split), ("L", xxw >= split)):
@@ -377,7 +383,11 @@ def build(cfg, original, fg, fused, crops, shape):
     # Rear hair: the owner's back sheet; drawn as seen from behind in the old way, mirrored onto the front.
     mid = cfg["back"]
     if sheet_hair:
-        if frame:
+        if whole:  # nothing of the rear hair is visible at rest: only the hidden mass behind head, neck and body
+            hide = pad_w((parts["face_base"][..., 3] > 0.5) | (parts["body_inner"][..., 3] > 0.5) | (parts["jacket_torso"][..., 3] > 0.5))
+            rear, fill = hairsheet.hidden_fill(bangs_w, pad_w(hood_mask) > 0, hide, sheet_hair, debug=bool(os.environ.get("F2R_FILL_DEBUG")))
+            split_y = sheet_hair["split"]
+        elif frame:
             placed = hairsheet.frame_layer(lib.load(frame["back"]), frame, wsize, P)
             hood_w = pad_w(hood_mask.astype(np.uint8)) > 0
             rear, fill = hairsheet.rear_hair(None, sheet_hair, warp, M, t_w, wsize, debug=bool(os.environ.get("F2R_FILL_DEBUG")), placed=placed, hood=hood_w)
@@ -403,7 +413,7 @@ def build(cfg, original, fg, fused, crops, shape):
 
     # The engine moves an accessory more slowly than hair; a hood worn over the hair has to travel with it.
     if cfg.get("hoodInBangs"):
-        parts["hair_bangs"] = lib.over(pad_w(hood) if frame else hood, parts["hair_bangs"])
+        parts["hair_bangs"] = lib.over(pad_w(hood) if (frame or whole) else hood, parts["hair_bangs"])
         del parts["headdress_main"]
     else:
         parts["headdress_main"] = hood

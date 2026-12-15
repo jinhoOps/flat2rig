@@ -1,0 +1,31 @@
+{
+ "extends": "rritteang-v6.json",
+ "id": "f2r-rritteang-v7",
+ "hairSheets": {
+  "wide": 100,
+  "split": 1800,
+  "fillTo": 2000,
+  "inset": 60,
+  "closeFill": 40,
+  "whole": {
+   "picture": "C:/Users/kjh/orca/flat2rig/artifacts/orchestration/engine/c1/kit/rritteang-hair/user-long-2026-12-15.png",
+   "angle": 2.6,
+   "scale": 0.962,
+   "centre": [885, 1230],
+   "to": [915, 1127],
+   "dark": 0.60,
+   "open": 5,
+   "keepArea": 3000,
+   "reach": 8,
+   "close": 10,
+   "holeArea": 20000,
+   "paleHair": 0.72,
+   "tinyHole": 4000,
+   "eyeReach": 10,
+   "skinLum": 0.88,
+   "matteReach": 70,
+   "matteLine": 0.07,
+   "matteMin": 0.12
+  }
+ }
+}
