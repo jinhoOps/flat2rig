@@ -179,7 +179,7 @@ def whole_hair(cfg, warp, size, P, not_hair, face):
     return warp(out, M, tw, size)
 
 
-def hidden_fill(front, hood, hide, cfg, debug=False):
+def hidden_fill(front, hood, hide, cfg, debug=False, face=None, split=0):
     """The rear hair when the visible hair comes whole from a picture: only what nobody sees at rest, in the hair's own dark
     shade (the median of the darkest 35% of the hair beside it). It lies behind the head, the neck and the top of the body
     (`hide`) and the hood, no further than `inset` from their outer edge, down to canvas row `fillTo`, so a turn or tilt
@@ -193,12 +193,25 @@ def hidden_fill(front, hood, hide, cfg, debug=False):
     # turn or a tilt moves the cover away.
     cover = ndimage.binary_erosion(hide | hood | (front[..., 3] > 0.97), iterations=2)
     fill = mass & cover & ~solid & (yy <= cfg["fillTo"])
+    # Behind the neck the picture has hair, where its own sweater and hands stood; here the neck is narrower and two small
+    # pockets between the chin, the collar and the locks show the background. They are filled the same way.
+    pocket = np.zeros_like(fill)
+    weight = fill.astype(np.float32)
+    if face is not None:
+        # within reach of the chin and neck, fading out over `neckFade` px so that no straight or round cut is left
+        near = ndimage.distance_transform_edt(~face)
+        pocket = (near < cfg["neckReach"]) & ~(solid | hood | hide | (front[..., 3] > 0.02))
+        pocket = ndimage.binary_dilation(pocket, iterations=2) & ~solid & ~hide & (near < cfg["neckReach"])
+        weight = np.maximum(weight, pocket * (1 - lib.smoothstep(cfg["neckReach"] - cfg["neckFade"], cfg["neckReach"], near)))
+        fill = fill | pocket
     ring = ndimage.binary_dilation(fill, iterations=60) & solid
     lum = front[..., :3] @ LUMA
     dark = ring & (lum < np.percentile(lum[ring], 35))
     shade = np.median(front[..., :3][dark], axis=0)
     paint = np.ones(front.shape[:2] + (3,), np.float32) * (np.array([1.0, 0.0, 1.0], np.float32) if debug else shade)
-    return lib.layer(paint, ndimage.gaussian_filter(fill.astype(np.float32), 0.8).clip(0, 1)).astype(np.float32), fill
+    if debug:
+        paint[pocket] = [0.0, 1.0, 1.0]  # the pockets that show at rest are cyan
+    return lib.layer(paint, ndimage.gaussian_filter(weight, 0.8).clip(0, 1)).astype(np.float32), fill
 
 
 def frame_layer(img, cfg, size, P):

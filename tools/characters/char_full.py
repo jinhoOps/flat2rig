@@ -385,7 +385,8 @@ def build(cfg, original, fg, fused, crops, shape):
     if sheet_hair:
         if whole:  # nothing of the rear hair is visible at rest: only the hidden mass behind head, neck and body
             hide = pad_w((parts["face_base"][..., 3] > 0.5) | (parts["body_inner"][..., 3] > 0.5) | (parts["jacket_torso"][..., 3] > 0.5))
-            rear, fill = hairsheet.hidden_fill(bangs_w, pad_w(hood_mask) > 0, hide, sheet_hair, debug=bool(os.environ.get("F2R_FILL_DEBUG")))
+            rear, fill = hairsheet.hidden_fill(bangs_w, pad_w(hood_mask) > 0, hide, sheet_hair, debug=bool(os.environ.get("F2R_FILL_DEBUG")),
+                                              face=pad_w(parts["face_base"][..., 3] > 0.5), split=split + P)
             split_y = sheet_hair["split"]
         elif frame:
             placed = hairsheet.frame_layer(lib.load(frame["back"]), frame, wsize, P)

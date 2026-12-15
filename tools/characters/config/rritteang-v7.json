@@ -7,6 +7,8 @@
   "fillTo": 2000,
   "inset": 60,
   "closeFill": 40,
+  "neckReach": 260,
+  "neckFade": 120,
   "whole": {
    "picture": "C:/Users/kjh/orca/flat2rig/artifacts/orchestration/engine/c1/kit/rritteang-hair/user-long-2026-12-15.png",
    "angle": 2.6,
@@ -20,7 +22,7 @@
    "close": 10,
    "holeArea": 20000,
    "paleHair": 0.72,
-   "tinyHole": 4000,
+   "tinyHole": 12000,
    "eyeReach": 10,
    "skinLum": 0.88,
    "matteReach": 70,
