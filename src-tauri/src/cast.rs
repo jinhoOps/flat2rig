@@ -10,7 +10,7 @@
 use crate::engine_host::EngineHost;
 use serde::{Deserialize, Serialize};
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Url, WebviewUrl, WebviewWindowBuilder};
 
 pub const TRACKER_LABEL: &str = "tracker";
 /// Event to the main window: the script's report, or `{"camera":"off"}` once the window is gone.
@@ -25,7 +25,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
     --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 const PROFILE: &str = "tracker-webview";
 /// Far off every screen. The window still counts as shown, so the page keeps drawing frames.
-const OFF_SCREEN: f64 = -32000.0;
+const OFF_SCREEN: i32 = -20000;
 /// For checks on a developer's PC: a generated test pattern instead of the real camera.
 const FAKE_CAMERA_VAR: &str = "FLAT2RIG_FAKE_CAMERA";
 
@@ -100,40 +100,42 @@ pub async fn open_tracker_window(app: AppHandle, options: TrackerOptions) -> Res
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join(PROFILE);
-    let window =
-        WebviewWindowBuilder::new(&app, TRACKER_LABEL, WebviewUrl::External(url))
-            .title("flat2rig 카메라")
-            .inner_size(360.0, 270.0)
-            .position(OFF_SCREEN, OFF_SCREEN)
-            .decorations(false)
-            .shadow(false)
-            .resizable(false)
-            .focused(false)
-            .skip_taskbar(true)
-            .content_protected(true)
-            .initialization_script(script)
-            .data_directory(profile)
-            .additional_browser_args(&browser_args())
-            .on_navigation(move |to| to.origin().ascii_serialization() == stay)
-            .on_permission_request(move |webview, kind| {
-                let ours = webview
-                    .url()
-                    .is_ok_and(|u| u.origin().ascii_serialization() == allowed);
-                match kind {
-                    PermissionKind::Camera | PermissionKind::Microphone if ours => {
-                        PermissionResponse::Allow
-                    }
-                    _ => PermissionResponse::Default,
+    let window = WebviewWindowBuilder::new(&app, TRACKER_LABEL, WebviewUrl::External(url))
+        .title("flat2rig 카메라")
+        .inner_size(360.0, 270.0)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .focused(false)
+        .skip_taskbar(true)
+        .content_protected(true)
+        .initialization_script(script)
+        .data_directory(profile)
+        .additional_browser_args(&browser_args())
+        .on_navigation(move |to| to.origin().ascii_serialization() == stay)
+        .on_permission_request(move |webview, kind| {
+            let ours = webview
+                .url()
+                .is_ok_and(|u| u.origin().ascii_serialization() == allowed);
+            match kind {
+                PermissionKind::Camera | PermissionKind::Microphone if ours => {
+                    PermissionResponse::Allow
                 }
-            })
-            .on_document_title_changed(move |_, title| {
-                if let Some(report) = title.strip_prefix(REPORT_PREFIX) {
-                    let _ = events.emit_to("main", TRACKER_EVENT, report);
-                }
-            })
-            .build()
-            .map_err(|e| format!("카메라 창을 열 수 없습니다: {e}"))?;
+                _ => PermissionResponse::Default,
+            }
+        })
+        .on_document_title_changed(move |_, title| {
+            if let Some(report) = title.strip_prefix(REPORT_PREFIX) {
+                let _ = events.emit_to("main", TRACKER_EVENT, report);
+            }
+        })
+        .build()
+        .map_err(|e| format!("카메라 창을 열 수 없습니다: {e}"))?;
     let _ = window.set_zoom(ZOOM);
+    // Moved after it exists: a position off every screen is ignored while a window is being made.
+    window
+        .set_position(PhysicalPosition::new(OFF_SCREEN, OFF_SCREEN))
+        .map_err(|e| format!("카메라 창을 감출 수 없습니다: {e}"))?;
     Ok(())
 }
 

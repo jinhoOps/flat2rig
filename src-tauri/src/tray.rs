@@ -8,7 +8,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager};
 
 const TRAY_ID: &str = "flat2rig";
-/// Event to the main window: `face:<id>`, `stop` or `quit`.
+/// Event to the main window: `face:<id>`, `stop`, `quit`, and `hidden`/`shown` around the tray
+/// (a hidden window still counts as visible to its page, which would keep drawing).
 pub const TRAY_EVENT: &str = "tray";
 
 /// One entry of the 표정 menu.
@@ -72,6 +73,7 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.set_focus();
     }
     let _ = app.remove_tray_by_id(TRAY_ID);
+    let _ = app.emit_to("main", TRAY_EVENT, "shown");
 }
 
 /// Something is on air while the engine answers.
@@ -88,6 +90,7 @@ pub fn hide_to_tray(app: AppHandle, faces: Vec<TrayFace>) -> Result<(), String> 
     if let Some(window) = app.get_webview_window("main") {
         window.hide().map_err(|e| e.to_string())?;
     }
+    let _ = app.emit_to("main", TRAY_EVENT, "hidden");
     Ok(())
 }
 

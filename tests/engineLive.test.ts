@@ -147,6 +147,8 @@ describe("our smiling faces", () => {
   const shut = { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 3, ParamEyeRSmile: 3 };
   const open = { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamEyeLSmile: 0, ParamEyeRSmile: 0 };
   const smile = { id: "smile", blush: false } as const;
+  // A laugh pins the mouth shape, or face tracking puckers the open mouth.
+  const laughMouth = { ParamMouthOpenY: 1, ParamMouthForm: 0, ParamMouthFunnel: 0, ParamMouthPucker: 0 };
   const sent = () => (host.engineAgentState.mock.calls as unknown as [{ params: unknown }][]).map((c) => c[0].params);
 
   it("lie over every movement mode, and take the eyes from the eye slider", () => {
@@ -154,7 +156,7 @@ describe("our smiling faces", () => {
     expect(controlParams("mouse", {}, { x: 1, y: 0 }, smile)).toMatchObject({ ...shut, ParamAngleX: 30 });
     expect(controlParams("manual", { eyes: 0.5, headX: 10 }, null, smile)).toEqual({ ...shut, ParamAngleX: 10 });
     const laugh = controlParams("manual", { mouth: 0.2, headZ: 5 }, null, { id: "laugh", blush: false });
-    expect(laugh).toEqual({ ...shut, ParamMouthOpenY: 1, ParamAngleZ: -7 });
+    expect(laugh).toEqual({ ...shut, ...laughMouth, ParamAngleZ: -7 });
     expect(controlParams("auto", {}, null, { id: "laugh", blush: true })).toMatchObject({ ParamCheek: 1 });
   });
 
@@ -179,7 +181,7 @@ describe("our smiling faces", () => {
       await store.toggleSmile("laugh");
       await vi.advanceTimersByTimeAsync(store.BACK_MS + 100);
       expect(sent()).toEqual([
-        { ...shut, ParamMouthOpenY: 1, ParamAngleZ: -7 },
+        { ...shut, ...laughMouth, ParamAngleZ: -7 },
         { ...open, ParamMouthOpenY: 0, ParamAngleZ: 0 },
         null,
       ]);

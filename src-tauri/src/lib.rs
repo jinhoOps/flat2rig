@@ -1,13 +1,13 @@
 pub mod analysis;
-pub mod core;
 mod cast;
-mod tray;
+pub mod core;
 pub mod engine_host;
 pub mod inference;
 pub mod ming;
 pub mod pet;
 pub mod rig;
 pub mod seethrough;
+mod tray;
 pub mod updater;
 use analysis::{
     detector::{detect_faces, FaceCandidate, DEFAULT_FACE_SCORE_THRESHOLD},

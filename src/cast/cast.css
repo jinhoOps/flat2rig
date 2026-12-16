@@ -50,3 +50,4 @@
   .cast-body { grid-template-columns: 140px 1fr; grid-template-rows: none; overflow-y: auto; }
   .cast-side { grid-column: 1 / -1; overflow: visible; }
 }
+.cast .seg button.active, .mode-switch button.active { background: var(--accent); border-color: var(--accent); color: #fff; }

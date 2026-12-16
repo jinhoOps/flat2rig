@@ -137,7 +137,9 @@ const OPEN_AGAIN = { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamEyeLSmile: 0, Para
  */
 function faceParams({ id, blush, laughed }: Face): Record<string, number> {
   const cheek = (value: number): Record<string, number> => (blush ? { ParamCheek: value } : {});
-  if (id === "laugh") return { ...SHUT_SMILING, ParamMouthOpenY: 1, ParamAngleZ: -7, ...cheek(1) };
+  // The mouth shape too: face tracking would otherwise pucker the open mouth into a small "o".
+  const mouth = { ParamMouthOpenY: 1, ParamMouthForm: 0, ParamMouthFunnel: 0, ParamMouthPucker: 0 };
+  if (id === "laugh") return { ...SHUT_SMILING, ...mouth, ParamAngleZ: -7, ...cheek(1) };
   const rest = laughed ? { ParamMouthOpenY: 0, ParamAngleZ: 0, ...cheek(0) } : {};
   return { ...(id === "smile" ? SHUT_SMILING : OPEN_AGAIN), ...rest };
 }

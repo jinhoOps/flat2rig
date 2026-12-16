@@ -3,6 +3,7 @@
  * character itself; the view in the middle is the OBS page.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
 import { castCharacter, engineDir, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
@@ -14,7 +15,7 @@ import ModeSwitch from "../app/ModeSwitch";
 import { requestMode } from "../app/mode";
 import { fireFace } from "./faces";
 import { holdHotkeys, releaseHotkeys } from "./hotkeys";
-import { closeTracker } from "./api";
+import { closeTracker, onTray } from "./api";
 import {
   acceleratorFromKey,
   assignHotkey,
@@ -54,6 +55,7 @@ export default function CastScreen() {
   const [copied, setCopied] = useState(false);
   const [guide, setGuide] = useState(false);
   const [setup, setSetup] = useState(false);
+  const [inTray, setInTray] = useState(false);
   const running = status?.state === "running" && !!status.baseUrl;
   const current = packs.some((p) => p.id === character) ? character : packs[0]?.id;
 
@@ -91,6 +93,15 @@ export default function CastScreen() {
       alive = false;
     };
   }, [ids]);
+
+  // Nothing is drawn for a window in the tray; OBS has its own page.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const listening = onTray((action) => {
+      if (action === "hidden" || action === "shown") setInTray(action === "hidden");
+    });
+    return () => void listening.then((off) => off());
+  }, []);
 
   const clients = useRef<string[]>([]);
   useEffect(() => {
@@ -167,7 +178,8 @@ export default function CastScreen() {
     window.setTimeout(() => setCopied(false), 2000);
   };
   // The character shown here is an OBS page as well.
-  const obsConnected = obsPages - (running && settings.showCharacter ? 1 : 0) > 0;
+  const viewing = running && settings.showCharacter && !inTray;
+  const obsConnected = obsPages - (viewing ? 1 : 0) > 0;
 
   const installed = status?.state === "installed" || running;
   const hasSmile = !!packs.find((p) => p.id === current)?.smile;
@@ -240,7 +252,7 @@ export default function CastScreen() {
           <div className="cast-view-area">
             <div className="cast-view" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
               {/* No `allow="camera"`: this page cannot open a camera even if it tried. */}
-              {running && settings.showCharacter && url && (
+              {viewing && url && (
                 <iframe key={url} title="방송 화면" src={url} style={{ colorScheme: "light" }} />
               )}
             </div>

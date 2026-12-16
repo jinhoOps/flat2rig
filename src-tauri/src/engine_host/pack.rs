@@ -411,11 +411,7 @@ impl EngineHost {
         Ok(packs.into_iter().map(|(id, _)| id).collect())
     }
 
-    pub fn pack_preview(
-        &self,
-        id: &str,
-        install_dir: Option<&str>,
-    ) -> Result<PackPreview, String> {
+    pub fn pack_preview(&self, id: &str, install_dir: Option<&str>) -> Result<PackPreview, String> {
         require_pack_id(id)?;
         let dir = self.resolve(install_dir)?;
         require_engine(&dir)?;
