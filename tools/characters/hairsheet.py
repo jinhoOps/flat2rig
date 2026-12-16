@@ -200,10 +200,12 @@ def hidden_fill(front, hood, hide, cfg, debug=False, face=None, split=0):
     if face is not None:
         # within reach of the chin and neck, fading out over `neckFade` px so that no straight or round cut is left
         near = ndimage.distance_transform_edt(~face)
+        bottom = np.nonzero(face.any(1))[0].max()
+        below = lib.smoothstep(bottom - cfg["neckUp"], bottom - cfg["neckUp"] + 80, yy.astype(np.float32))  # not up at the temples
         pocket = (near < cfg["neckReach"]) & ~(solid | hood | hide | (front[..., 3] > 0.02))
         pocket = ndimage.binary_dilation(pocket, iterations=2) & ~solid & ~hide & (near < cfg["neckReach"])
-        weight = np.maximum(weight, pocket * (1 - lib.smoothstep(cfg["neckReach"] - cfg["neckFade"], cfg["neckReach"], near)))
-        fill = fill | pocket
+        weight = np.maximum(weight, pocket * below * (1 - lib.smoothstep(cfg["neckReach"] - cfg["neckFade"], cfg["neckReach"], near)))
+        fill = fill | (pocket & (weight > 0.02))
     ring = ndimage.binary_dilation(fill, iterations=60) & solid
     lum = front[..., :3] @ LUMA
     dark = ring & (lum < np.percentile(lum[ring], 35))

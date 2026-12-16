@@ -7,6 +7,7 @@
   "fillTo": 2000,
   "inset": 60,
   "closeFill": 40,
+  "neckUp": 180,
   "neckReach": 260,
   "neckFade": 120,
   "whole": {
