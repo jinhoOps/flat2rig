@@ -8,8 +8,8 @@ const STEPS = [
   ["download", "받기"],
   ["node", "Node.js"],
   ["engine", "엔진"],
-  ["character", "첫 캐릭터"],
-  ["broadcast", "방송"],
+  ["broadcast", "첫 방송"],
+  ["character", "내 캐릭터"],
   ["faq", "문제 해결"],
 ] as const;
 
@@ -68,7 +68,7 @@ export default function StartApp() {
       <main>
         <h1>시작하기</h1>
         <p className="start-lead">
-          Windows 기준이에요. 위에서부터 하나씩 따라 하면 됩니다.
+          Windows 기준이에요. 4단계까지 하면 클로이로 방송이 됩니다.
           <br />
           macOS 앱은 아직 없어요. 맥에서는 <a href="./studio.html">브라우저에서 해보기</a>만 됩니다.
         </p>
@@ -156,38 +156,57 @@ export default function StartApp() {
           </div>
         </Step>
 
-        <Step id="engine" title="라이브 엔진 설치" text="flat2rig 앱 안에서 합니다." current={current}>
-          <p>
-            엔진(LangCore)은 AGPL 라이선스의 별도 프로그램이고, 내 캐릭터는 그대로 내 것이에요.
-          </p>
+        <Step id="engine" title="엔진 설치" text="캐릭터를 움직이는 별도 프로그램이에요. 한 번만 하면 됩니다." current={current}>
           <ol className="start-list">
-            <li>위쪽 메뉴 「보기」 → 「라이브 엔진 (LangCore)…」</li>
+            <li>flat2rig를 켜고 「방송하기」를 누르세요.</li>
+            <li>위의 「엔진 설정」을 누르세요.</li>
             <li>「위 조건을 확인했고, 내려받는 데 동의합니다.」에 체크하세요.</li>
+            <li>「설치」를 누르세요. 약 240MB를 받고, 몇 분 걸려요.</li>
+            <li>「설치를 마쳤습니다.」가 나오면 「닫기」.</li>
+          </ol>
+          <p className="start-small">
+            설치하면 약 480MB를 씁니다. 엔진(LangCore)은 AGPL-3.0이고, 함께 든 기본 캐릭터는 조건이 따로
+            있어요. 내 캐릭터는 그대로 내 것이에요.
+          </p>
+          <Shot src="start/engine.png" width={520} height={454} alt="엔진 설치 창: 조건 안내, 동의 칸, 설치 버튼" />
+        </Step>
+
+        <Step id="broadcast" title="클로이로 방송 해보기" text="내 캐릭터가 없어도 바로 됩니다." current={current}>
+          <ol className="start-list">
+            <li>「방송하기」에서 「엔진 켜기」를 누르세요.</li>
             <li>
-              「설치」를 누르세요. 약 240MB를 받고 약 480MB를 쓰며, 몇 분 걸려요.
+              「클로이 (기본 캐릭터)」를 고르세요. 처음이면 이미 골라져 있어요.
             </li>
+            <li>「OBS에 추가」를 누르면 주소가 복사돼요.</li>
+            <li>OBS에서 소스 + → 「브라우저」를 고르세요.</li>
+            <li>URL에 붙여 넣고, 너비와 높이는 앱에 나온 숫자를 넣으세요.</li>
+            <li>얼굴을 따라 움직이게 하려면 「웹캠」에서 「카메라 켜기」를 누르세요.</li>
           </ol>
-          <Shot src="start/engine.png" width={540} height={478} alt="flat2rig의 라이브 엔진 설치 창: 조건 안내, 동의 칸, 설치 버튼" />
+          <Shot src="start/cast.png" width={1280} height={880} alt="방송하기 화면: 클로이, 카메라 켜기, OBS에 추가 버튼" />
+          <p className="start-safe">카메라 화면은 앱에도 OBS에도 나오지 않아요. 캐릭터만 움직입니다.</p>
+          <p>창을 닫아도 트레이에서 계속 방송돼요. 끝낼 때는 트레이 아이콘 → 「종료」.</p>
         </Step>
 
-        <Step id="character" title="첫 캐릭터" text="레이어 PSD나 파츠 시트를 여세요." current={current}>
-          <ol className="start-list">
-            <li>「레이어 PSD 열기」 또는 「파츠 시트 열기」</li>
-            <li>눈 · 입 · 머리카락이 맞게 잡혔는지 확인</li>
-            <li>「재생」 단계에서 「라이브로 움직이기」</li>
-          </ol>
-          <Shot src="start/welcome.png" width={1100} height={920} alt="flat2rig 첫 화면: 레이어 PSD 열기 버튼" />
-        </Step>
-
-        {/* TODO(cast): add screenshot after the cast branch merges */}
-        <Step id="broadcast" title="방송하기" text="OBS에 내 캐릭터를 띄워요." current={current}>
-          <ol className="start-list">
-            <li>flat2rig를 「방송하기」 모드로 바꾸고 「OBS에 추가」로 주소를 복사</li>
-            <li>OBS에서 소스 + → 「브라우저」, URL에 붙여 넣기</li>
-            <li>너비와 높이는 앱에 나온 숫자 그대로</li>
-          </ol>
-          <p>flat2rig 창을 닫아도 트레이에서 계속 켜져 있어요.</p>
-          <p className="start-safe">카메라 화면은 앱에도 OBS에도 절대 나오지 않아요. 캐릭터만 움직입니다.</p>
+        <Step id="character" title="내 캐릭터 만들기" text="「만들기」 첫 화면에서 가진 것에 맞는 칸을 고르세요." current={current}>
+          <Shot src="start/welcome.png" width={880} height={936} alt="만들기 첫 화면: 레이어 PSD, 그림, 완성된 캐릭터 세 칸" />
+          <h3>레이어 PSD가 있어요</h3>
+          <p>
+            「레이어 PSD 열기」 → 눈 · 입 · 머리카락 확인 → 「재생」 단계의 「라이브로 움직이기」.
+          </p>
+          <h3>그림부터 시작해요</h3>
+          <p>
+            「AI로 파츠 그림 만들기」로 그림을 받고, 「파츠 시트 열기」로 여세요. 「See-through로 그림 분해」는 외부
+            도구가 있어야 해요. 그다음은 위와 같아요.
+          </p>
+          <h3>완성된 캐릭터가 있어요</h3>
+          <p>
+            「캐릭터 폴더 열기」를 누르고 받은 결과 폴더를 그대로 고르세요. 폴더 안을 뒤질 필요 없어요. 그다음
+            「방송하기로」를 누르세요.
+          </p>
+          <p className="start-safe">
+            저장은 알아서 돼요. 첫 화면의 「최근 작업」에서 다시 여세요. 파일 메뉴의 「.flat2rig 파일로
+            내보내기…」는 파일을 남에게 줄 때만 씁니다.
+          </p>
         </Step>
 
         <Step id="faq" title="자주 묻는 문제" text="막힌 곳을 눌러 보세요." current={current}>
@@ -203,8 +222,27 @@ export default function StartApp() {
             <li>Node.js를 설치한 뒤에는 flat2rig를 다시 실행하세요.</li>
           </Faq>
           <Faq q="OBS에 아무것도 안 나와요">
-            <li>flat2rig에서 엔진이 켜져 있는지 확인하세요.</li>
-            <li>주소를 다시 복사해 붙여 넣으세요. 바뀌었을 수 있어요.</li>
+            <li>flat2rig 「방송하기」 위쪽이 「엔진 켜짐」인지 확인하세요.</li>
+            <li>「OBS에 추가」로 주소를 다시 복사해 붙여 넣으세요. 바뀌었을 수 있어요.</li>
+          </Faq>
+          <Faq q="클로이가 안 보여요">
+            <li>지운 적이 있다면 「기본 캐릭터」를 펼쳐 「클로이 다시 넣기」를 누르세요.</li>
+          </Faq>
+          <Faq q="받은 캐릭터 폴더가 안 열려요">
+            <li>압축 파일이면 먼저 압축을 푸세요.</li>
+            <li>받은 결과 폴더 자체를 고르세요. 그 안의 더 깊은 폴더가 아니에요.</li>
+            <li>
+              엔진이 없으면 열 수 없어요. <a href="#engine">3단계</a>를 먼저 하세요.
+            </li>
+            <li>
+              「완성된 캐릭터가 없어요」가 나오면 캐릭터 폴더가 아니에요. PSD는 「레이어 PSD 열기」, 파츠 시트는
+              「파츠 시트 열기」로 여세요.
+            </li>
+          </Faq>
+          <Faq q="저장한 프로젝트는 어디 있나요">
+            <li>첫 화면의 「최근 작업」에 있어요. 앱이 알아서 저장합니다.</li>
+            <li>파일 위치는 「보관함 폴더 열기」로 볼 수 있어요.</li>
+            <li>가지고 있던 .flat2rig 파일은 「파일에서 가져오기」로 여세요.</li>
           </Faq>
           <Faq q="얼굴을 따라 움직이지 않아요">
             <li>카메라를 쓰는 다른 앱(화상 회의 등)을 끄세요.</li>
