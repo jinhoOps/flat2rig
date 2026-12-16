@@ -53,9 +53,12 @@ def loose(src, name):
     return a.astype(np.float32)
 
 
-def place(layer, scale, offset, shape):
-    """canvas = scale * source + offset, on premultiplied colour: no rotation, no warp."""
+def place(layer, scale, offset, shape, angle=0.0):
+    """canvas = scale * source + offset, on premultiplied colour: no warp. `angle` turns the source about its middle
+    first (degrees, counter-clockwise on screen), to lean a level piece with the face."""
     im = Image.fromarray((layer * 255 + 0.5).astype(np.uint8), "RGBA").convert("RGBa")
+    if angle:
+        im = im.rotate(angle, resample=Image.BICUBIC)
     data = (1 / scale, 0, -offset[0] / scale, 0, 1 / scale, -offset[1] / scale)
     out = im.transform((shape[1], shape[0]), Image.AFFINE, data, Image.BICUBIC).convert("RGBA")
     return np.asarray(out, np.float32) / 255
@@ -281,7 +284,7 @@ def build(cfg, original, fg, fused, crops, shape):
     parts["hair_bangs"] = lib.over(hood, bangs).astype(np.float32)  # the hood travels with the hair under it
     if "glassesFile" in cfg:  # the owner's own glasses, lenses as see-through as delivered
         g = cfg["glassesFile"]
-        parts["glasses"] = place(loose(src, g["file"]), g["scale"], g["offset"], shape)
+        parts["glasses"] = place(loose(src, g["file"]), g["scale"], g["offset"], shape, g.get("angle", 0.0))
     else:
         parts["glasses"] = glasses_from(src, ["bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow", "hair_clip"], cfg)
     parts["headdress_back"] = inside_hood(read(src, "back_hood_ears"), read(src, "hood_front"), cfg)
