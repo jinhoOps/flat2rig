@@ -164,6 +164,36 @@ def open_mouth(src, parts, cfg):
     parts["mouth_tongue"] = np.roll(fitted(only(tongue, low)), -spec["tongueLift"], axis=0)
 
 
+def pout_mouth(src, cavity, cfg):
+    """The rounded mouth: the engine drops the open mouth for it when pucker or funnel passes 0.36, and shows nothing
+    at all without it. It is the interior drawing scaled down to "size" round the opening's middle, with its own rim
+    line kept "line" px wide (scaling it along with the rest would leave it thinner than the other mouth lines)."""
+    spec = cfg["poutMouth"]
+    inside = read(src, "mouth_interior")
+    solid = inside[..., 3] > 0.5
+    ys, xs = np.nonzero(solid)
+    box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+    rim = solid & ~ndimage.binary_erosion(solid, iterations=cfg["openMouth"]["rim"])
+    line = np.median(inside[..., :3][rim], axis=0)  # the drawing's own line colour
+    core = ndimage.binary_erosion(inside[..., 3] > 0.9, iterations=cfg["openMouth"]["rim"])
+
+    w, h = spec["size"]
+    cy, cx = [(int(v.min()) + int(v.max())) // 2 for v in np.nonzero(cavity[..., 3] > 0.5)]
+    x0, y0 = cx - w // 2, cy - h // 2
+
+    def fitted(rgba):
+        im = Image.fromarray((rgba * 255 + 0.5).astype(np.uint8), "RGBA").convert("RGBa")
+        return np.asarray(im.resize((w, h), Image.LANCZOS, box=box).convert("RGBA"), np.float32) / 255
+
+    shape = fitted(inside)[..., 3]
+    colour = fitted(np.concatenate([lib.nearest_fill(inside[..., :3], core), inside[..., 3:] * 0 + 1], -1))[..., :3]
+    depth = ndimage.distance_transform_edt(np.pad(shape > 0.5, 1))[1:-1, 1:-1]
+    k = np.clip(spec["line"] + 0.5 - depth, 0, 1)[..., None]
+    out = np.zeros_like(inside)
+    out[y0 : y0 + h, x0 : x0 + w] = np.concatenate([colour * (1 - k) + line * k, shape[..., None]], -1)
+    return out
+
+
 KIT_NAMES = {"hair_bangs_side_l_r": "bangs_side_L_R", "hair_bangs_center": "bangs_center", "hood_front": "hood_front"}
 
 
@@ -333,6 +363,8 @@ def build(cfg, original, fg, fused, crops, shape):
         open_mouth(src, parts, cfg)
     else:
         interior_mouth(src, parts, cfg, yy)
+    if "poutMouth" in cfg:
+        parts["mouth_pout"] = pout_mouth(src, parts["mouth_cavity"], cfg)
     ys, xs = np.nonzero(parts["mouth_cavity"][..., 3] > 0.5)
     cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
 
