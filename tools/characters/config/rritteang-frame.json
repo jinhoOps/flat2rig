@@ -7,8 +7,8 @@
   "inset": 150,
   "split": 1800,
   "frame": {
-   "front": "C:/Users/kjh/orca/flat2rig/artifacts/orchestration/engine/c1/kit/rritteang-hair/hair_front.png",
-   "back": "C:/Users/kjh/orca/flat2rig/artifacts/orchestration/engine/c1/kit/rritteang-hair/hair_back.png",
+   "front": "artifacts/orchestration/engine/c1/kit/rritteang-hair/hair_front.png",
+   "back": "artifacts/orchestration/engine/c1/kit/rritteang-hair/hair_back.png",
    "bg": "#00FF00",
    "canvas": [2570, 3855],
    "offset": [370, 0]

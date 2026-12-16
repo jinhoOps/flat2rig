@@ -21,6 +21,6 @@
  "tongueFrom": 0.45,
  "glassesSheet": "Gemini_Generated_Image_cbzbhrcbzbhrcbzb_3",
  "glassesBox": [430, 1070, 1310, 1390],
- "glassesBangs": "C:/Users/kjh/orca/flat2rig/artifacts/orchestration/engine/c1/kit/rritteang-bangs-old",
+ "glassesBangs": "artifacts/orchestration/engine/c1/kit/rritteang-bangs-old",
  "after": {"arm_R": "headdress_main", "arm_L": "headdress_main"}
 }
