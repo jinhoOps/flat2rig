@@ -7,7 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauri } from "@tauri-apps/api/core";
 import { Brush, Radio } from "lucide-react";
 import { BrandMark } from "./brand/Brand";
-import { askUnsaved, closeDecision, closeNow, hasUnsaved } from "./app/closeGuard";
+import { askUnsaved, closeDecision, closeNow, hasUnsaved, saveUnsaved } from "./app/closeGuard";
 import { readMode, rememberMode, requestMode, useRequestedMode, type AppMode } from "./app/mode";
 import { appIsLive, closeTracker, hideToTray, onTray, showMainWindow } from "./cast/api";
 import { FACES } from "./cast/logic";
@@ -40,13 +40,18 @@ export default function Root() {
   const [trayNotice, setTrayNotice] = useState(false);
   const leaving = !!wanted && wanted !== mode && mode === "work" && hasUnsaved();
 
+  /** Leaving the editor saves its work; the question is left for when that is not possible. */
+  const [unsaved, setUnsaved] = useState(false);
   const enter = (next: AppMode) => {
+    setUnsaved(false);
     rememberMode(next);
     setMode(next);
     requestMode(null);
   };
   useEffect(() => {
-    if (wanted && !leaving) enter(wanted);
+    if (!wanted) return setUnsaved(false);
+    if (!leaving) return enter(wanted);
+    void saveUnsaved().then((saved) => (saved ? enter(wanted) : setUnsaved(true)));
   }, [wanted, leaving]);
 
   useEffect(() => {
@@ -97,7 +102,7 @@ export default function Root() {
           </div>
         </main>
       )}
-      {leaving && (
+      {leaving && unsaved && (
         <div className="guide-scrim">
           <div className="guide" role="alertdialog" aria-modal="true" aria-label="저장하지 않은 작업">
             <h2>저장하지 않은 작업이 있어요</h2>

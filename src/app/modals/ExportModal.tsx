@@ -3,7 +3,7 @@ import type { Workspace } from "../useWorkspace";
 
 /** Export choices. */
 export default function ExportModal({ ws }: { ws: Workspace }) {
-  const { project, total, approved, exportCurrentFramePng, exportArtPsdForEdit, output, remaining } = ws;
+  const { project, total, approved, exportCurrentFramePng, exportArtPsdForEdit, output, remaining, exportProjectFile } = ws;
   return (
     <>
       <h2>내보내기</h2>
@@ -56,11 +56,21 @@ export default function ExportModal({ ws }: { ws: Workspace }) {
         </span>
         <Download size={18} />
       </button>
+      <button className="export-choice" data-action="export-project" onClick={exportProjectFile}>
+        <span className="choice-icon">
+          <Box size={22} />
+        </span>
+        <span>
+          <strong>.flat2rig 파일로 내보내기…</strong>
+          <small>작업 전체를 원하는 곳에 따로 저장 · 다른 PC로 옮길 때</small>
+        </span>
+        <Download size={18} />
+      </button>
       {remaining > 0 && (
         <p className="export-warning">확인하지 않은 파츠 {remaining}개의 상태는 작업 가이드에 기록합니다.</p>
       )}
       <p className="muted tiny">
-        활성 대체 눈·입 모양 및 저장한 표정·물리 설정은 .flat2rig 프로젝트에만 저장됩니다. 기본 PSD에는 기준
+        활성 대체 눈·입 모양 및 저장한 표정·물리 설정은 프로젝트에 저장됩니다. 기본 PSD에는 기준
         원본 파츠만 포함되며, 자체 메쉬·변형 키는 저장되지 않습니다. 실제 Cubism Editor 가져오기 호환성은 별도
         확인이 필요합니다.
       </p>

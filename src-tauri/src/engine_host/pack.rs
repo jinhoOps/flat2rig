@@ -243,21 +243,61 @@ fn read_pack(folder: &Path, id: &str) -> Result<Vec<PackFile>, String> {
     Ok(files)
 }
 
+/// The finished characters of a folder: in the engine layout at its top, or in `pack/` just below
+/// (how a result folder is delivered).
 pub(super) fn read_pack_folder(folder: &Path) -> Result<Vec<(String, Vec<PackFile>)>, String> {
-    let ids: Vec<String> = list(folder)
-        .into_iter()
-        .filter(|p| p.has_manifest && p.has_rig)
-        .map(|p| p.id)
-        .collect();
-    if ids.is_empty() {
-        return Err(
-            "가져올 팩이 없습니다. src/characters/f2r-이름과 public/characters/f2r-이름이 함께 들어 있는 폴더를 고르세요."
-                .into(),
-        );
+    for base in [folder.to_path_buf(), folder.join("pack")] {
+        let ids: Vec<String> = list(&base)
+            .into_iter()
+            .filter(|p| p.has_manifest && p.has_rig)
+            .map(|p| p.id)
+            .collect();
+        if !ids.is_empty() {
+            return ids
+                .into_iter()
+                .map(|id| read_pack(&base, &id).map(|files| (id, files)))
+                .collect();
+        }
     }
-    ids.into_iter()
-        .map(|id| read_pack(folder, &id).map(|files| (id, files)))
-        .collect()
+    Err(
+        "이 폴더에는 완성된 캐릭터가 없어요. 레이어 PSD는 「레이어 PSD 열기」로, 파츠 시트는 「파츠 시트 열기」로 여세요."
+            .into(),
+    )
+}
+
+/// The files of a result folder that the editor can open again.
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterSources {
+    pub flat2rig: Option<String>,
+    pub psd: Option<String>,
+}
+
+/// Looks only at the folder's top and at `psd/`, the top first; links are skipped.
+pub(super) fn character_sources(folder: &Path) -> CharacterSources {
+    let mut found = CharacterSources::default();
+    for dir in [folder.to_path_buf(), folder.join("psd")] {
+        if !std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            continue;
+        }
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .collect();
+        files.sort();
+        let first = |ext: &str| {
+            files
+                .iter()
+                .find(|f| f.extension().is_some_and(|x| x.eq_ignore_ascii_case(ext)))
+                .map(|f| f.to_string_lossy().into_owned())
+        };
+        found.flat2rig = found.flat2rig.or_else(|| first("flat2rig"));
+        found.psd = found.psd.or_else(|| first("psd"));
+    }
+    found
 }
 
 /// The part ids of a rig, none when it cannot be read.
@@ -421,6 +461,10 @@ impl EngineHost {
             self.install_pack(id, files, install_dir)?;
         }
         Ok(packs.into_iter().map(|(id, _)| id).collect())
+    }
+
+    pub fn character_sources(&self, folder: &str) -> Result<CharacterSources, String> {
+        Ok(character_sources(&super::validate_dir(folder)?))
     }
 
     pub fn pack_preview(&self, id: &str, install_dir: Option<&str>) -> Result<PackPreview, String> {

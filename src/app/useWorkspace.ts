@@ -21,6 +21,7 @@ import { useMing } from "./useMing";
 import { useFileDrop } from "./useFileDrop";
 import { useShortcuts } from "./useShortcuts";
 import { useMenus } from "./useMenus";
+import { useLibrary } from "./useLibrary";
 
 /** Everything the panels and dialogs work with. */
 export function useWorkspace() {
@@ -39,15 +40,17 @@ export function useWorkspace() {
   const stage = useRigStage(runner, store, view);
   const analysis = useFaceAnalysis(runner, store, view);
   const autoSeparation = useAutoSeparation(runner, store, view, models, prompts);
-  const doc = useDocument(runner, store, view, rig, prompts, autoSeparation);
-  const exports = useExports(runner, store, view, rig);
+  const library = useLibrary(runner, store, rig);
+  const doc = useDocument(runner, store, view, rig, prompts, autoSeparation, library);
+  const exports = useExports(runner, store, view, rig, library);
   const seeThrough = useSeeThrough(runner, view, doc);
   const ming = useMing(runner, view, doc);
   const fileDrop = useFileDrop(runner, view, doc);
   const sheets = useSheets(runner, store, view, doc);
   const shortcuts = useShortcuts(runner, store, view, doc);
-  const menuBar = useMenus(runner, store, view, appUpdate, models, partList, doc, exports, seeThrough, ming);
+  const menuBar = useMenus(runner, store, view, appUpdate, models, partList, doc, exports, seeThrough, ming, library);
   return {
+    library,
     ...runner,
     ...store,
     ...view,

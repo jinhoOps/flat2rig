@@ -874,3 +874,66 @@ fn chloe_is_added_updated_and_stays_removed() {
         "the deletion was forgotten"
     );
 }
+
+#[test]
+fn a_delivered_folder_its_pack_folder_and_a_bare_layout_all_open() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("engine");
+    fake_engine(&dir, FAKE_VITE);
+    let host = EngineHost::new(tmp.path().join("data"));
+    let arg = dir.to_string_lossy().into_owned();
+    let import = |folder: &Path| host.import_packs(&folder.to_string_lossy(), Some(&arg));
+    let synthetic = |root: &Path, id: &str| {
+        write(root, &format!("src/characters/{id}/pack.json"), "{}");
+        write(root, &format!("public/characters/{id}/rig.json"), "{}");
+    };
+
+    let delivered = tmp.path().join("final-v1");
+    synthetic(&delivered.join("pack"), "f2r-given");
+    write(&delivered, "screenshots/a.md", "ignored");
+    assert_eq!(import(&delivered).unwrap(), ["f2r-given"]);
+    assert_eq!(import(&delivered.join("pack")).unwrap(), ["f2r-given"]);
+    let bare = tmp.path().join("bare");
+    synthetic(&bare, "f2r-bare");
+    assert_eq!(import(&bare).unwrap(), ["f2r-bare"]);
+    assert!(dir.join("public/characters/f2r-given/rig.json").is_file());
+
+    let none = import(&delivered.join("screenshots")).unwrap_err();
+    assert!(none.contains("레이어 PSD 열기") && none.contains("파츠 시트 열기"));
+    assert!(
+        !none.contains("characters"),
+        "no paths in user text: {none}"
+    );
+
+    // What the editor can open again: the top and `psd/` only.
+    let sources = |folder: &Path| host.character_sources(&folder.to_string_lossy()).unwrap();
+    assert_eq!(sources(&delivered), CharacterSources::default());
+    write(&delivered, "deeper/x.psd", "x");
+    write(&delivered, "psd/given.psd", "x");
+    write(&delivered, "given.flat2rig", "x");
+    let found = sources(&delivered);
+    assert!(found.psd.unwrap().ends_with("given.psd"));
+    assert!(found.flat2rig.unwrap().ends_with("given.flat2rig"));
+    write(&delivered, "top.PSD", "x");
+    assert!(sources(&delivered).psd.unwrap().ends_with("top.PSD"));
+    assert!(host.character_sources("relative/path").is_err());
+}
+
+/// Local check with real result folders, which are never committed:
+/// `F2R_ENGINE=<engine copy> F2R_FOLDERS=<a>;<b> cargo test real_result_folders -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn real_result_folders_install() {
+    let engine = std::env::var("F2R_ENGINE").expect("F2R_ENGINE");
+    let folders = std::env::var("F2R_FOLDERS").expect("F2R_FOLDERS");
+    let tmp = tempfile::tempdir().unwrap();
+    let host = EngineHost::new(tmp.path().to_path_buf());
+    for folder in folders.split(';') {
+        let ids = host.import_packs(folder, Some(&engine)).unwrap();
+        println!("{folder} -> {ids:?} {:?}", host.character_sources(folder));
+        let listed = host.list_packs(Some(&engine)).unwrap();
+        assert!(ids
+            .iter()
+            .all(|id| listed.iter().any(|p| &p.id == id && p.has_rig)));
+    }
+}

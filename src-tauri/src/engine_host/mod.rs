@@ -12,7 +12,7 @@ mod relay;
 #[cfg(test)]
 mod tests;
 
-pub use pack::{PackFile, PackPreview, PackSummary};
+pub use pack::{CharacterSources, PackFile, PackPreview, PackSummary};
 pub use process::ToolInfo;
 
 use serde::{Deserialize, Serialize};
@@ -550,6 +550,14 @@ pub async fn engine_import_packs(
         host.import_packs(&folder, install_dir.as_deref())
     })
     .await
+}
+
+#[tauri::command]
+pub async fn engine_character_sources(
+    app: tauri::AppHandle,
+    folder: String,
+) -> Result<CharacterSources, String> {
+    blocking(app, move |_, host| host.character_sources(&folder)).await
 }
 
 /// Opens one of a few fixed pages in the default browser.
