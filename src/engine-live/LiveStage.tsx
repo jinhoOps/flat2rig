@@ -17,9 +17,11 @@ import {
 } from "./store";
 import ErrorNote from "./ErrorNote";
 import LiveControls from "./LiveControls";
+import { useStageAway } from "./useStageAway";
 import "./engine-live.css";
 
 const HEARTBEAT_MS = 4000;
+const AWAY_CHECK_MS = 1000;
 
 export default function LiveStage({
   project,
@@ -32,6 +34,9 @@ export default function LiveStage({
   const { live, mode, character } = useEngine();
   const box = useRef<HTMLDivElement>(null);
   const connecting = live.phase === "working" && live.step === "stage";
+  // The stage stops drawing while nobody looks at it: with the pet up, two engines cost twice as much.
+  const away = useStageAway(AWAY_CHECK_MS);
+  const resting = live.phase === "live" && away !== null;
 
   useEffect(() => {
     if (connecting) void connectStage();
@@ -56,7 +61,7 @@ export default function LiveStage({
   return (
     <div className={`engine-stage${project ? "" : " is-standalone"}`} data-phase={live.phase}>
       <div className="engine-stage-main">
-        <div className="engine-frame">
+        <div className={`engine-frame${resting ? " is-resting" : ""}`}>
           {live.baseUrl && live.phase !== "failed" && (
             <EngineView
               key={live.stageKey}
@@ -92,6 +97,11 @@ export default function LiveStage({
                   {f.label}
                 </button>
               ))}
+            </div>
+          )}
+          {resting && away === "pet" && (
+            <div className="engine-cover" role="status">
+              <p>데스크톱 펫에서 움직이는 중이에요. 펫 창을 닫으면 여기에 다시 보여요.</p>
             </div>
           )}
           {live.phase === "working" && (

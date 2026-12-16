@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useWindowAway } from "../windowAway";
 import "./brand.css";
 import { CharacterRig, VIEW, type Expression } from "./characterRig";
 
@@ -16,6 +17,9 @@ export default function Character({
   const rigRef = useRef<CharacterRig>(undefined as unknown as CharacterRig);
   rigRef.current ??= new CharacterRig();
   const renderRef = useRef<() => void>(() => {});
+  const restartRef = useRef<() => void>(() => {});
+  const away = useWindowAway();
+  const awayRef = useRef(away);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -46,8 +50,9 @@ export default function Character({
       cancelAnimationFrame(frame);
       last = 0;
       if (still.matches) render();
-      else if (visible) frame = requestAnimationFrame(tick);
+      else if (visible && !awayRef.current) frame = requestAnimationFrame(tick);
     };
+    restartRef.current = restart;
 
     const resize = new ResizeObserver(() => {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -91,6 +96,11 @@ export default function Character({
       still.removeEventListener("change", restart);
     };
   }, []);
+
+  useEffect(() => {
+    awayRef.current = away;
+    restartRef.current();
+  }, [away]);
 
   useEffect(() => {
     rigRef.current.expression = expression;
