@@ -70,8 +70,8 @@ def glasses_from(src, hair_names, cfg):
     """The frames as they sit on the canvas: what the glasses composite shows that the hair layers alone do not."""
     both = read(src, cfg["glassesSheet"])
     hair = lib.empty(both.shape[:2])
-    for name in hair_names:
-        hair = lib.over(read(src, name), hair)
+    for name in hair_names:  # the composite was made with the first bangs, so those are what it is compared with
+        hair = lib.over(read(cfg["glassesBangs"] if name.startswith("bangs") else src, name), hair)
     pm = lambda l: np.concatenate([l[..., :3] * l[..., 3:], l[..., 3:]], -1)
     d = np.abs(pm(both) - pm(hair)).max(-1)
     x0, y0, x1, y1 = cfg["glassesBox"]
@@ -223,9 +223,9 @@ def build(cfg, original, fg, fused, crops, shape):
     ys, xs = np.nonzero(cavity[..., 3] > 0.5)
     cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
 
-    side_hair = read(src, "bangs_side_L_R")
-    for s in "RL":
-        parts[f"hair_side_{s}"] = only(side_hair, sides[s])
+    # The character's right lock (viewer's left) has its own, newer drawing; the left one is the right half of the pair.
+    parts["hair_side_R"] = read(src, "bangs_side_R")
+    parts["hair_side_L"] = only(read(src, "bangs_side_L_R"), sides["L"])
     hood = lib.empty(shape)
     for name in ("hood_front", "ribbon_bow", "hair_clip"):
         hood = lib.over(read(src, name), hood)
@@ -265,7 +265,7 @@ def build(cfg, original, fg, fused, crops, shape):
 def drawing(src, out):
     """What the set looks like at rest, in the order it is meant to be stacked."""
     order = ["back_hood_ears", "rear_hair_strands", "neck", "hoodie_body", "head_base", "ears_L_R", "eye_white", "eye",
-             "eye_sparkle", "eyebrows_L_R", "mouth_default", "bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow",
+             "eye_sparkle", "eyebrows_L_R", "mouth_default", "bangs_side_R", "bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow",
              "hair_clip", "arms_toward", "hoodie_arms"]
     img = lib.empty((2336, 1752))
     for name in order:
