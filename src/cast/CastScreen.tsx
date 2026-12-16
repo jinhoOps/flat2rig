@@ -1,0 +1,360 @@
+/**
+ * 방송하기: character, engine, face tracking, faces and the OBS address. It draws nothing of the
+ * character itself; the view in the middle is the OBS page.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Keyboard, Play, Square } from "lucide-react";
+import * as host from "../engineHost";
+import { castCharacter, engineDir, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
+import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
+import { explainError, statusClientIds, type EngineError } from "../engine-live/logic";
+import ErrorNote from "../engine-live/ErrorNote";
+import EngineModal from "../engine-live/EngineModal";
+import ModeSwitch from "../app/ModeSwitch";
+import { requestMode } from "../app/mode";
+import { fireFace } from "./faces";
+import { holdHotkeys, releaseHotkeys } from "./hotkeys";
+import { closeTracker } from "./api";
+import {
+  acceleratorFromKey,
+  assignHotkey,
+  defaultHotkeys,
+  ENGINE_PORT,
+  FACES,
+  hotkeyText,
+  OBS_SIZES,
+  obsUrl,
+  obsView,
+  readHotkeys,
+  readSettings,
+  writeHotkeys,
+  writeSettings,
+  type CastSettings,
+  type FaceId,
+} from "./logic";
+import GuideDialog, { guideDismissed } from "./GuideDialog";
+import TrackingPanel from "./TrackingPanel";
+import "../engine-live/engine-live.css";
+import "./cast.css";
+
+const POLL_MS = 1500;
+
+export default function CastScreen() {
+  const { status, packs, character, expression, smile, busy } = useEngine();
+  const [settings, setSettings] = useState(readSettings);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<EngineError | null>(null);
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [framed, setFramed] = useState(0);
+  const [chosen, setChosen] = useState(() => readFraming("cast"));
+  const [obsPages, setObsPages] = useState(0);
+  const [keys, setKeys] = useState(readHotkeys);
+  const [failed, setFailed] = useState<FaceId[]>([]);
+  const [editing, setEditing] = useState<FaceId | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [guide, setGuide] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const running = status?.state === "running" && !!status.baseUrl;
+  const current = packs.some((p) => p.id === character) ? character : packs[0]?.id;
+
+  const save = (patch: Partial<CastSettings>) =>
+    setSettings((old) => {
+      const next = { ...old, ...patch };
+      writeSettings(next);
+      return next;
+    });
+  const report = (e: unknown) => setError(explainError(e));
+
+  useEffect(() => {
+    void refreshStatus();
+    return () => void releaseHotkeys();
+  }, []);
+
+  useEffect(() => {
+    if (current && current !== character) void castCharacter(current).catch(() => {});
+  }, [current, character]);
+
+  // Avatars and the framing boxes of every installed pack; both work with the engine off.
+  const ids = packs.map((p) => p.id).join();
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      for (const id of ids ? ids.split(",") : []) {
+        const preview = await host.enginePackPreview(id, engineDir()).catch(() => null);
+        if (!alive || !preview) continue;
+        if (preview.rig) saveFrameData(id, preview.rig);
+        if (preview.avatar) setAvatars((old) => ({ ...old, [id]: `data:image/png;base64,${preview.avatar}` }));
+        setFramed((n) => n + 1);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [ids]);
+
+  const clients = useRef<string[]>([]);
+  useEffect(() => {
+    if (!running) {
+      clients.current = [];
+      setObsPages(0);
+      return;
+    }
+    let alive = true;
+    const poll = async () => {
+      try {
+        const now = statusClientIds(await host.engineAgentStatus());
+        // A page that just connected (the camera window, OBS) does not know the choice yet.
+        if (now.some((id) => !clients.current.includes(id))) await syncCast();
+        clients.current = now;
+        const obs = await host.engineBridge("obs-status");
+        if (alive) setObsPages(Number(obs.obsCount) || 0);
+      } catch {
+        // Stopped from outside (the tray, the editor): ask what is true now.
+        if (alive) await refreshStatus();
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), POLL_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [running]);
+
+  const startEngine = async () => {
+    setError(null);
+    setStarting(true);
+    try {
+      await host.engineStart(engineDir());
+      await refreshStatus();
+    } catch (e) {
+      report(e);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  // ---- Hotkeys ----
+  useEffect(() => {
+    // Released while a key is being chosen, so that the key reaches this window.
+    if (editing) void releaseHotkeys();
+    else void holdHotkeys(keys, fireFace).then(setFailed);
+  }, [keys, editing]);
+  useEffect(() => {
+    if (!editing) return;
+    const press = (e: KeyboardEvent) => {
+      e.preventDefault();
+      const accelerator = e.code === "Escape" ? null : acceleratorFromKey(e);
+      if (e.code === "Backspace" || accelerator) {
+        const next = assignHotkey(keys, editing, accelerator ?? "");
+        writeHotkeys(next);
+        setKeys(next);
+      }
+      if (e.code === "Escape" || e.code === "Backspace" || accelerator) setEditing(null);
+    };
+    window.addEventListener("keydown", press, true);
+    return () => window.removeEventListener("keydown", press, true);
+  }, [editing, keys]);
+
+  // ---- OBS ----
+  const data = useMemo(() => readFrameData(current), [current, framed]);
+  const framing: Framing = chosen ?? (data ? defaultFraming(data, "cast") : "full");
+  const size = OBS_SIZES[framing];
+  const url = status?.baseUrl && current ? obsUrl(status.baseUrl, current, data ? obsView(data, framing, size) : null) : "";
+  const copy = async () => {
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+  // The character shown here is an OBS page as well.
+  const obsConnected = obsPages - (running && settings.showCharacter ? 1 : 0) > 0;
+
+  const installed = status?.state === "installed" || running;
+  const hasSmile = !!packs.find((p) => p.id === current)?.smile;
+  const faces = FACES.filter((f) => hasSmile || (f.id !== "smile" && f.id !== "laugh"));
+
+  return (
+    <div className="cast">
+      <header className="cast-bar">
+        <ModeSwitch mode="cast" />
+        <span className={`cast-dot${running ? " is-on" : ""}`}>{running ? "엔진 켜짐" : "엔진 꺼짐"}</span>
+        {running ? (
+          <button type="button" data-action="cast-engine-stop" disabled={busy === "stop"} onClick={() => void closeTracker().then(stopEngine)}>
+            <Square size={14} /> 끄기
+          </button>
+        ) : (
+          <button type="button" className="primary" data-action="cast-engine-start" disabled={starting || !installed} onClick={() => void startEngine()}>
+            <Play size={14} /> {starting ? "켜는 중…" : "엔진 켜기"}
+          </button>
+        )}
+        {status && !installed && (
+          <button type="button" onClick={() => setSetup(true)}>
+            엔진 설정
+          </button>
+        )}
+      </header>
+      {error && (
+        <div className="cast-error" role="alert">
+          <ErrorNote error={error} />
+        </div>
+      )}
+
+      <div className="cast-body">
+        <section className="cast-card cast-characters" aria-label="캐릭터">
+          {packs.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={p.id === current ? "active" : ""}
+              aria-pressed={p.id === current}
+              onClick={() => void castCharacter(p.id).catch(report)}
+            >
+              {avatars[p.id] ? <img src={avatars[p.id]} alt="" /> : <span className="cast-noavatar" />}
+              <span>{p.name ?? p.id}</span>
+            </button>
+          ))}
+          {!packs.length && (
+            <button type="button" onClick={() => requestMode("work")}>
+              만들기에서 캐릭터 만들기
+            </button>
+          )}
+        </section>
+
+        <section className="cast-card cast-stage" aria-label="방송 화면">
+          <div className="seg" role="group" aria-label="화면 구도">
+            {data &&
+              FRAMINGS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={framing === f.id ? "active" : ""}
+                  onClick={() => {
+                    writeFraming("cast", f.id);
+                    setChosen(f.id);
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+          </div>
+          <div className="cast-view-area">
+            <div className="cast-view" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
+              {/* No `allow="camera"`: this page cannot open a camera even if it tried. */}
+              {running && settings.showCharacter && url && (
+                <iframe key={url} title="방송 화면" src={url} style={{ colorScheme: "light" }} />
+              )}
+            </div>
+          </div>
+          <label className="engine-consent">
+            <input type="checkbox" checked={settings.showCharacter} onChange={(e) => save({ showCharacter: e.target.checked })} />
+            캐릭터 보기
+          </label>
+        </section>
+
+        <div className="cast-side">
+          <TrackingPanel running={running} character={current} settings={settings} save={save} onError={report} />
+
+          <section className="cast-card" aria-label="표정">
+            <div className="cast-faces">
+              {faces.map((f) => {
+                const on = f.id === "smile" || f.id === "laugh" ? smile === f.id : !smile && expression === f.id;
+                return (
+                  <div key={f.id} className="cast-face">
+                    <button type="button" data-face={f.id} className={on ? "active" : ""} disabled={!running} onClick={() => fireFace(f.id)}>
+                      {f.label}
+                    </button>
+                    <button
+                      type="button"
+                      className={`cast-key${failed.includes(f.id) ? " is-failed" : ""}`}
+                      data-key={f.id}
+                      title="단축키 바꾸기"
+                      onClick={() => setEditing(editing === f.id ? null : f.id)}
+                    >
+                      {editing === f.id ? "키 입력…" : hotkeyText(keys[f.id])}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            {editing && <p className="tiny">새 키를 누르세요. Esc 취소 · Backspace 지우기</p>}
+            {failed.length > 0 && (
+              <p className="tiny cast-warn" role="alert">
+                {failed.map((id) => hotkeyText(keys[id])).join(", ")}: 다른 프로그램이 쓰고 있어 등록하지 못했어요. 다른 키를 골라 주세요.
+              </p>
+            )}
+            <button
+              type="button"
+              className="cast-reset"
+              onClick={() => {
+                const next = defaultHotkeys();
+                writeHotkeys(next);
+                setKeys(next);
+              }}
+            >
+              <Keyboard size={13} /> 기본 키로
+            </button>
+          </section>
+
+          <section className="cast-card" aria-label="OBS">
+            <button
+              type="button"
+              className="primary"
+              data-action="cast-obs"
+              disabled={!url || !running}
+              onClick={() => {
+                void copy();
+                if (!guideDismissed("obs")) setGuide(true);
+              }}
+            >
+              <Copy size={14} /> {copied ? "주소를 복사했어요" : "OBS에 추가"}
+            </button>
+            {url && running && <input aria-label="OBS 주소" readOnly value={url} onFocus={(e) => e.target.select()} />}
+            <p className="tiny">
+              브라우저 소스 {size.width} × {size.height}
+              {obsConnected && <span className="cast-dot is-on"> OBS 연결됨</span>}
+            </p>
+            {running && status?.port !== ENGINE_PORT && (
+              <p className="tiny cast-warn">포트가 {status?.port}로 바뀌었어요. OBS 주소를 다시 넣어 주세요.</p>
+            )}
+            <button type="button" className="cast-reset" onClick={() => setGuide(true)}>
+              넣는 방법
+            </button>
+          </section>
+        </div>
+      </div>
+
+      {guide && (
+        <GuideDialog id="obs" title="OBS에 넣기" onClose={() => setGuide(false)}>
+          <ol className="cast-steps">
+            <li>소스 + → 브라우저</li>
+            <li>URL에 복사한 주소 붙여넣기</li>
+            <li>
+              너비 {size.width}, 높이 {size.height}
+            </li>
+            <li>배경은 투명해요. 페이지 권한은 그대로 두세요.</li>
+            <li>카메라는 flat2rig가 켜요. OBS에는 캐릭터만 나와요.</li>
+          </ol>
+        </GuideDialog>
+      )}
+      {setup && (
+        <div className="guide-scrim">
+          <div className="guide guide-wide" role="dialog" aria-modal="true" aria-label="엔진 설정">
+            <EngineModal onShowStage={() => setSetup(false)} />
+            <div className="guide-foot">
+              <span />
+              <button
+                type="button"
+                onClick={() => {
+                  setSetup(false);
+                  void refreshStatus();
+                }}
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

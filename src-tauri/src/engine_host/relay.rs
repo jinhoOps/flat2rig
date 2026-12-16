@@ -16,6 +16,11 @@ pub(super) enum Endpoint {
     State,
     Perform,
     Interrupt,
+    /// How many studio tabs and OBS pages are connected.
+    ObsStatus,
+    IphoneStatus,
+    IphoneConnect,
+    IphoneDisconnect,
 }
 
 impl Endpoint {
@@ -25,6 +30,10 @@ impl Endpoint {
             Endpoint::State => "/api/agent/state",
             Endpoint::Perform => "/api/agent/perform",
             Endpoint::Interrupt => "/api/agent/interrupt",
+            Endpoint::ObsStatus => "/api/obs/status",
+            Endpoint::IphoneStatus => "/api/iphone/status",
+            Endpoint::IphoneConnect => "/api/iphone/connect",
+            Endpoint::IphoneDisconnect => "/api/iphone/disconnect",
         }
     }
 }

@@ -132,3 +132,15 @@ export function engineAgentInterrupt(
 ): Promise<EngineAgentReply> {
   return call("engine_agent_interrupt", { body });
 }
+
+export type EngineBridge = "obs-status" | "iphone-status" | "iphone-connect" | "iphone-disconnect";
+
+/** The engine's OBS and iPhone bridges. */
+export function engineBridge(target: EngineBridge, body?: Record<string, unknown>): Promise<EngineAgentReply> {
+  return call("engine_bridge", { target, body: body ?? null });
+}
+
+/** Avatar (base64 PNG) and rig of an installed pack. */
+export function enginePackPreview(packId: string, installDir?: string): Promise<{ avatar: string | null; rig: string | null }> {
+  return call("engine_pack_preview", { packId, installDir: installDir ?? null });
+}

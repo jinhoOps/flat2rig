@@ -5,7 +5,7 @@
  */
 
 export type Framing = "full" | "upper" | "face";
-export type Surface = "stage" | "pet";
+export type Surface = "stage" | "pet" | "cast";
 
 export const FRAMINGS: { id: Framing; label: string }[] = [
   { id: "full", label: "전신" },
@@ -101,7 +101,7 @@ export function frameData(rig: Rig): FrameData | null {
 }
 
 export function defaultFraming(data: FrameData, surface: Surface): Framing {
-  return surface === "stage" && data.fullBody ? "upper" : "full";
+  return surface !== "pet" && data.fullBody ? "upper" : "full";
 }
 
 export function placeFrame(

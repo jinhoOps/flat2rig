@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import Root from "./Root";
 import PetStage from "./engine-live/PetStage";
 import "./style.css";
 import "./design.css";
@@ -11,6 +11,6 @@ const mode =
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {mode === "pet" ? <PetStage /> : <App />}
+    {mode === "pet" ? <PetStage /> : <Root />}
   </React.StrictMode>,
 );

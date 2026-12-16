@@ -17,6 +17,8 @@ import PanelDock from "./app/panels/PanelDock";
 import WelcomeScreen from "./app/panels/WelcomeScreen";
 import { useWorkspace } from "./app/useWorkspace";
 import { useCloseGuard } from "./app/closeGuard";
+import ModeSwitch from "./app/ModeSwitch";
+import { requestMode } from "./app/mode";
 import LiveStage from "./engine-live/LiveStage";
 import { useStage } from "./engine-live/useStage";
 
@@ -266,7 +268,7 @@ export default function App() {
       />
       <header className="ws-titlebar topbar">
         <MenuBar menus={menus}>
-          <a className="brand ws-brand" href="#" onClick={(e) => e.preventDefault()} aria-label="flat2rig">
+          <a className="brand ws-brand" href="#" onClick={(e) => (e.preventDefault(), requestMode("home"))} aria-label="시작 화면">
             <BrandMark />
           </a>
         </MenuBar>
@@ -276,6 +278,7 @@ export default function App() {
           <span className="version">v{appVersion}</span>
         </span>
         <div className="header-actions ws-actions">
+          <ModeSwitch mode="work" />
           {updateInfo?.status === "available" && (
             <button
               className="compact-pill active"

@@ -18,6 +18,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.0.0",
+    "@tauri-apps/plugin-global-shortcut": "^2.4.1",
     "ag-psd": "^34.2.0",
     "delaunator": "^5.0.1",
     "fflate": "^0.8.2",
@@ -33,6 +34,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^31.3.0",
     "playwright-core": "^1.65.1",
     "postcss": "^8.5.33",
     "prettier": "^3.10.1",

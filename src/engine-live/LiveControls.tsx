@@ -1,5 +1,6 @@
 /** Character, motion, expression and pet controls for the live stage. */
 import { useEffect, useState, type ReactNode } from "react";
+import { requestMode } from "../app/mode";
 import { engineOpenLink } from "../engineHost";
 import {
   closePetWindow,
@@ -8,7 +9,7 @@ import {
   setPetPassthrough,
   type PetWindowState,
 } from "../native";
-import { expressionLabel, SLIDERS, SMILES, stageUrl, type MotionMode } from "./logic";
+import { expressionLabel, SLIDERS, SMILES, type MotionMode } from "./logic";
 import {
   setExpression,
   setMode,
@@ -65,9 +66,8 @@ export default function LiveControls({
   /** The open project's motion settings, shown with the movement controls. */
   motion?: ReactNode;
 }) {
-  const { packs, character, live, mode, sliders, expressions, expression, smile, talking } = useEngine();
+  const { packs, character, mode, sliders, expressions, expression, smile, talking } = useEngine();
   const canSmile = !!packs.find((p) => p.id === character)?.smile;
-  const [copied, setCopied] = useState(false);
   return (
     <>
       <section>
@@ -181,22 +181,16 @@ export default function LiveControls({
           <h2>다른 곳에서 쓰기</h2>
         </div>
         <PetButtons />
-        <div className="engine-row">
-          <button type="button" onClick={() => void engineOpenLink("studio")}>
-            LangCore 스튜디오 열기
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (!live.baseUrl) return;
-              await navigator.clipboard.writeText(stageUrl(live.baseUrl));
-              setCopied(true);
-            }}
-          >
-            {copied ? "복사했어요" : "OBS 주소 복사"}
-          </button>
-        </div>
-        <p className="muted tiny">웹캠·마이크·녹화는 LangCore 스튜디오에서 씁니다.</p>
+        {/* Work mode only; broadcasting never needs the studio. */}
+        <button type="button" className="full" onClick={() => void engineOpenLink("studio")}>
+          LangCore 스튜디오 열기
+        </button>
+        <p className="muted tiny engine-leak-warning">
+          스튜디오에서 프라이버시 모드를 끄면 실제 카메라 화면이 보여요. 그 창은 OBS로 잡지 마세요.
+        </p>
+        <button type="button" className="full" data-action="engine-cast" onClick={() => requestMode("cast")}>
+          방송하기 (웹캠 · OBS)
+        </button>
         <button type="button" className="full" onClick={() => void stopEngine()}>
           엔진 끄기
         </button>

@@ -35,6 +35,15 @@ pub struct PackSummary {
     pub blush: bool,
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackPreview {
+    /// `avatar.png` as base64.
+    pub avatar: Option<String>,
+    /// `rig.json` as text.
+    pub rig: Option<String>,
+}
+
 /// `^f2r-[a-z0-9-]{1,40}$`, so upstream characters are never touched.
 pub(super) fn valid_pack_id(id: &str) -> bool {
     id.strip_prefix("f2r-").is_some_and(|rest| {
@@ -400,6 +409,28 @@ impl EngineHost {
             self.install_pack(id, files, install_dir)?;
         }
         Ok(packs.into_iter().map(|(id, _)| id).collect())
+    }
+
+    pub fn pack_preview(
+        &self,
+        id: &str,
+        install_dir: Option<&str>,
+    ) -> Result<PackPreview, String> {
+        require_pack_id(id)?;
+        let dir = self.resolve(install_dir)?;
+        require_engine(&dir)?;
+        let public = dir.join(ROOTS[1]).join(id);
+        let small = |name: &str| {
+            let path = public.join(name);
+            let size = std::fs::metadata(&path).ok()?.len();
+            (size <= 8 * 1024 * 1024)
+                .then(|| std::fs::read(path).ok())
+                .flatten()
+        };
+        Ok(PackPreview {
+            avatar: small("avatar.png").map(|bytes| STANDARD.encode(bytes)),
+            rig: small("rig.json").and_then(|bytes| String::from_utf8(bytes).ok()),
+        })
     }
 
     pub fn list_packs(&self, install_dir: Option<&str>) -> Result<Vec<PackSummary>, String> {
