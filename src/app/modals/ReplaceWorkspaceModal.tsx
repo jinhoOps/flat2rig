@@ -1,40 +1,40 @@
-import { saveFile } from "../../native";
-import { safeName, saveProject } from "../../io";
 import { Save } from "lucide-react";
 import type { Workspace } from "../useWorkspace";
 
-/** Save before another file replaces the workspace. */
+/**
+ * Before another project replaces unsaved work. On desktop it only appears when saving into the
+ * library failed; the browser asks whether to download the project.
+ */
 export default function ReplaceWorkspaceModal({ ws }: { ws: Workspace }) {
-  const { pendingDrop, project, dirty, projectRef, setPendingDrop, setModal, task, skinningRef, setDirty } =
-    ws;
+  const { pendingDrop, project, setPendingDrop, setModal, task, setDirty, library, writeProjectFile } = ws;
   if (!pendingDrop) return null;
   const close = () => {
     setPendingDrop(null);
     setModal(null);
   };
   const saveThenOpen = async () => {
-    const cur = projectRef.current;
-    if (!cur) {
-      close();
-      return;
-    }
-    let savedOk = false;
-    await task("워크스페이스 저장 중", async () => {
-      savedOk = await saveFile(
-        `${safeName(cur.name)}.flat2rig`,
-        await saveProject(cur, { skinning: skinningRef.current }),
-      );
-      if (savedOk) setDirty(false);
-    });
-    if (savedOk) ws.openPendingDrop();
+    let saved = false;
+    if (library.available) saved = await library.saveNow();
+    else
+      await task("워크스페이스 저장 중", async () => {
+        saved = await writeProjectFile();
+        if (saved) setDirty(false);
+      });
+    if (saved) ws.openPendingDrop();
   };
+  const name = <strong>{project?.name ?? "현재 프로젝트"}</strong>;
   return (
     <>
-      <h2>현재 워크스페이스를 저장할까요?</h2>
+      <h2>{library.available ? "작업을 저장하지 못했어요" : "지금 작업이 열려 있어요"}</h2>
       <p>
-        새 파일(<strong>{pendingDrop.file.name}</strong>)을 열기 전에 현재 작업(
-        <strong>{project?.name ?? "현재 프로젝트"}</strong>)을 <code>.flat2rig</code>로 저장하시겠습니까?
-        {dirty ? " 저장하지 않은 변경 사항이 있습니다." : ""}
+        {library.available ? (
+          <>{name}의 마지막 변경이 저장되지 않았습니다.</>
+        ) : (
+          <>
+            {name}를 <code>.flat2rig</code> 파일로 내려받고 열 수 있습니다.
+          </>
+        )}{" "}
+        다음에 열 것: <strong>{pendingDrop.name}</strong>
       </p>
       <div className="two-buttons">
         <button className="primary" onClick={() => void saveThenOpen()}>

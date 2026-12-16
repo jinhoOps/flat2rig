@@ -16,7 +16,8 @@ import ModalHost from "./app/modals/ModalHost";
 import PanelDock from "./app/panels/PanelDock";
 import WelcomeScreen from "./app/panels/WelcomeScreen";
 import { useWorkspace } from "./app/useWorkspace";
-import { useCloseGuard } from "./app/closeGuard";
+import { closeNow, useCloseGuard } from "./app/closeGuard";
+import SaveStatus from "./app/panels/SaveStatus";
 import ModeSwitch from "./app/ModeSwitch";
 import { requestMode } from "./app/mode";
 import LiveStage from "./engine-live/LiveStage";
@@ -24,7 +25,15 @@ import { useStage } from "./engine-live/useStage";
 
 export default function App() {
   const ws = useWorkspace();
-  useCloseGuard(ws.dirty, () => ws.setModal("closeApp"));
+  // On desktop, closing saves into the library and asks only when that fails.
+  useCloseGuard(
+    ws.dirty,
+    () => {
+      if (!ws.library.available) return ws.setModal("closeApp");
+      void ws.library.flush().then((saved) => (saved ? closeNow() : ws.setModal("closeApp")));
+    },
+    ws.library.available ? ws.library.flush : undefined,
+  );
   const {
     dragging,
     focusMode,
@@ -274,7 +283,11 @@ export default function App() {
         </MenuBar>
         <span className="project-title ws-title">
           {project?.name ?? "새 프로젝트"}
-          {dirty && <i className="dirty-dot" aria-label="저장하지 않은 변경" />}
+          {ws.library.available ? (
+            project && <SaveStatus saving={ws.library.saving} dirty={dirty} savedAt={ws.library.savedAt} />
+          ) : (
+            dirty && <i className="dirty-dot" aria-label="저장하지 않은 변경" />
+          )}
           <span className="version">v{appVersion}</span>
         </span>
         <div className="header-actions ws-actions">

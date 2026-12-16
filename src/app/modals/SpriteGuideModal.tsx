@@ -64,7 +64,7 @@ export default function SpriteGuideModal({ ws }: { ws: Workspace }) {
           className="primary"
           onClick={() => {
             setModal(null);
-            void demoFile().then(openImage);
+            void demoFile().then((file) => openImage(file, false, "sample"));
           }}
         >
           샘플 일러스트로 체험

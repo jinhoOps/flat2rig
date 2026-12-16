@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import type { Project } from "../types";
 import { UndoHistory } from "../rig/history";
 import { useProjectTextures } from "../rig/useProjectTextures";
+import { type LibrarySource, newLibraryId } from "../library/api";
 import type { TaskRunner } from "./useTaskRunner";
 
 /** The open project with undo history and drag previews. */
@@ -10,7 +11,15 @@ export function useProjectStore(runner: TaskRunner) {
   const [project, setProject] = useState<Project | null>(null);
   const projectRef = useRef<Project | null>(null);
   const projectTextures = useProjectTextures(project);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirtyState] = useState(false);
+  /** The same, readable by the auto-saver between renders. */
+  const dirtyRef = useRef(false);
+  /** Where the open project lives in the library. Not part of the project file. */
+  const bindingRef = useRef<{ id: string; source: string } | null>(null);
+  const setDirty = useCallback((value: boolean) => {
+    dirtyRef.current = value;
+    setDirtyState(value);
+  }, []);
   const [historyCount, setHistoryCount] = useState([0, 0]);
   const history = useRef(new UndoHistory<Project>()).current;
 
@@ -66,8 +75,12 @@ export function useProjectStore(runner: TaskRunner) {
   );
   const undo = useCallback(() => stepHistory("undo"), [stepHistory]);
   const redo = useCallback(() => stepHistory("redo"), [stepHistory]);
-  /** Opens another project: no undo back into the previous one. */
-  const replaceProject = (p: Project) => {
+  /**
+   * Opens another project: no undo back into the previous one. Without an `id` it is new to the
+   * library.
+   */
+  const replaceProject = (p: Project, from: { source: LibrarySource | string; id?: string } = { source: "file" }) => {
+    bindingRef.current = { id: from.id ?? newLibraryId(), source: from.source };
     history.clear();
     setHistoryCount(history.counts);
     setDirty(false);
@@ -79,6 +92,8 @@ export function useProjectStore(runner: TaskRunner) {
     projectRef,
     projectTextures,
     dirty,
+    dirtyRef,
+    bindingRef,
     setDirty,
     historyCount,
     update,

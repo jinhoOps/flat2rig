@@ -22,9 +22,10 @@ import type { TaskRunner } from "./useTaskRunner";
 import type { ProjectStore } from "./useProjectStore";
 import type { WorkspaceView } from "./useWorkspaceView";
 import type { RigMeshes } from "./useRigMeshes";
+import type { Library } from "./useLibrary";
 
 /** Saving, exporting and the external PSD round trip. */
-export function useExports(runner: TaskRunner, store: ProjectStore, view: WorkspaceView, rig: RigMeshes) {
+export function useExports(runner: TaskRunner, store: ProjectStore, view: WorkspaceView, rig: RigMeshes, library: Library) {
   const { task, notify, celebrate, setError } = runner;
   const { projectRef, projectTextures, setDirty, project, commit } = store;
   const { setModal, parameters, setDelivered } = view;
@@ -78,19 +79,37 @@ export function useExports(runner: TaskRunner, store: ProjectStore, view: Worksp
       }
     });
   };
-  const save = () => {
+  /** A `.flat2rig` file where the user says: the download in the browser, a save dialog on desktop. */
+  const writeProjectFile = async () => {
     const p = projectRef.current;
-    if (!p) return;
-    void task("프로젝트 저장 중", async () => {
-      const saved = await saveFile(
-        `${safeName(p.name)}.flat2rig`,
-        await saveProject(p, { skinning: skinningRef.current }),
-      );
-      if (saved) {
-        setDirty(false);
+    if (!p) return false;
+    return saveFile(`${safeName(p.name)}.flat2rig`, await saveProject(p, { skinning: skinningRef.current }));
+  };
+  const exportProjectFile = () => {
+    if (!projectRef.current) return;
+    setModal(null);
+    void task("프로젝트 파일 내보내는 중", async () => {
+      if (await writeProjectFile()) {
         setDelivered(true);
-        notify("프로젝트를 저장했습니다.");
-        celebrate("프로젝트를 저장했습니다", `${safeName(p.name)}.flat2rig · 표정과 움직임 설정 포함`);
+        notify(".flat2rig 파일로 내보냈습니다.");
+      }
+    });
+  };
+  /** 「저장」: into the library on desktop, without a dialog. */
+  const save = () => {
+    if (!projectRef.current) return;
+    const done = () => {
+      setDelivered(true);
+      notify("저장했습니다.");
+    };
+    if (library.available) {
+      void library.saveNow().then((ok) => ok && done());
+      return;
+    }
+    void task("프로젝트 저장 중", async () => {
+      if (await writeProjectFile()) {
+        setDirty(false);
+        done();
       }
     });
   };
@@ -177,6 +196,8 @@ export function useExports(runner: TaskRunner, store: ProjectStore, view: Worksp
     csvInput,
     exportCurrentFramePng,
     save,
+    writeProjectFile,
+    exportProjectFile,
     output,
     exportArtPsdForEdit,
     inspectArtPsdReimport,
