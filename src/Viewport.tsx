@@ -28,6 +28,7 @@ import {
   type SubstituteLayerTexture,
 } from "./rig/render";
 import type { ProjectTextureSet } from "./rig/useProjectTextures";
+import { useWindowAway } from "./windowAway";
 
 interface Props {
   project: Project;
@@ -298,6 +299,10 @@ export default function Viewport(props: Props) {
     };
   }, [props.sharedTextures, p.shapeAssets, p.width, p.height, p.landmarks]);
   const [transitionElapsedMs, setTransitionElapsedMs] = useState(0);
+  // Playback is not drawn while the window is put away.
+  const away = useWindowAway();
+  const awayRef = useRef(away);
+  awayRef.current = away;
   useEffect(() => {
     if (p.activeExpressionId === exprTransition.current.currentId) return;
     const prevId = exprTransition.current.currentId;
@@ -386,7 +391,7 @@ export default function Viewport(props: Props) {
     const tick = (time: number) => {
       const el = element.current;
       const cur = liveRenderRef.current;
-      if (el && cur && !brushWork.current) {
+      if (el && cur && !brushWork.current && !awayRef.current) {
         const ctx = el.getContext("2d");
         if (ctx) {
           const timeSec = (time - start) / 1000;
