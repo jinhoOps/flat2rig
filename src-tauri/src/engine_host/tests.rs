@@ -819,6 +819,63 @@ fn only_fixed_links_can_be_opened() {
 }
 
 #[test]
+fn chloe_is_added_updated_and_stays_removed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("engine");
+    let arg = dir.to_string_lossy().into_owned();
+    let host = EngineHost::new(tmp.path().join("data"));
+    assert!(
+        !host.ensure_chloe(&arg).unwrap(),
+        "no engine, nothing added"
+    );
+    fake_engine(&dir, "");
+    let manifest = dir.join("src/characters/f2r-chloe/pack.json");
+    let version = || -> Option<u64> {
+        let value: Value = serde_json::from_slice(&std::fs::read(&manifest).ok()?).ok()?;
+        value["flat2rigVersion"].as_u64()
+    };
+
+    // Missing: added, once.
+    assert!(host.ensure_chloe(&arg).unwrap());
+    assert_eq!(version(), Some(chloe::VERSION));
+    assert!(!host.ensure_chloe(&arg).unwrap());
+    let listed = host.list_packs(Some(&arg)).unwrap();
+    assert_eq!(listed[0].id, "f2r-chloe");
+    assert_eq!(listed[0].name.as_deref(), Some("클로이"));
+    assert!(listed[0].has_rig && listed[0].smile);
+
+    // Older: written over.
+    write(
+        &dir,
+        "src/characters/f2r-chloe/pack.json",
+        r#"{"flat2rigVersion":0}"#,
+    );
+    assert!(host.ensure_chloe(&arg).unwrap());
+    assert_eq!(version(), Some(chloe::VERSION));
+
+    // A pack of that name that is not ours is left alone.
+    write(
+        &dir,
+        "src/characters/f2r-chloe/pack.json",
+        r#"{"id":"f2r-chloe"}"#,
+    );
+    assert!(!host.ensure_chloe(&arg).unwrap());
+
+    // Deleted by the user: not added again, until asked back.
+    host.remove_pack("f2r-chloe", Some(&arg)).unwrap();
+    assert!(!host.ensure_chloe(&arg).unwrap());
+    assert!(!manifest.exists());
+    host.restore_chloe(Some(&arg)).unwrap();
+    assert_eq!(version(), Some(chloe::VERSION));
+    std::fs::remove_dir_all(dir.join("src/characters/f2r-chloe")).unwrap();
+    std::fs::remove_dir_all(dir.join("public/characters/f2r-chloe")).unwrap();
+    assert!(
+        host.ensure_chloe(&arg).unwrap(),
+        "the deletion was forgotten"
+    );
+}
+
+#[test]
 fn a_delivered_folder_its_pack_folder_and_a_bare_layout_all_open() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("engine");

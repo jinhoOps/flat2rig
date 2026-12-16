@@ -3,6 +3,7 @@
 //! installs the pinned commit, runs it as a separate process bound to loopback, writes `f2r-`
 //! character packs into it and relays its agent HTTP API.
 
+mod chloe;
 mod install;
 mod link;
 mod pack;
@@ -441,7 +442,11 @@ pub async fn engine_status(
     app: tauri::AppHandle,
     install_dir: Option<String>,
 ) -> Result<EngineStatus, String> {
-    blocking(app, move |_, host| host.status(install_dir.as_deref())).await
+    blocking(app, move |_, host| {
+        let status = host.status(install_dir.as_deref())?;
+        Ok(host.status_with_chloe(status))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -460,7 +465,7 @@ pub async fn engine_install(
             &|step, done, total| crate::emit_progress(app, job_id, step, done, total),
         );
         host.finish_job(job_id);
-        result
+        result.map(|status| host.status_with_chloe(status))
     })
     .await
 }
@@ -512,6 +517,17 @@ pub async fn engine_remove_pack(
 ) -> Result<EngineStatus, String> {
     blocking(app, move |_, host| {
         host.remove_pack(&pack_id, install_dir.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn engine_restore_chloe(
+    app: tauri::AppHandle,
+    install_dir: Option<String>,
+) -> Result<EngineStatus, String> {
+    blocking(app, move |_, host| {
+        host.restore_chloe(install_dir.as_deref())
     })
     .await
 }

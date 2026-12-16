@@ -430,6 +430,9 @@ impl EngineHost {
         {
             let _ops = lock(&self.ops);
             require_engine(&dir)?;
+            if id == super::chloe::ID {
+                self.forget_chloe()?;
+            }
             if ROOTS.iter().any(|root| dir.join(root).join(id).exists()) {
                 self.with_engine_stopped(&dir, || {
                     for root in ROOTS {

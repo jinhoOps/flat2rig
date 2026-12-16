@@ -2,6 +2,10 @@
 import type { EngineStatus } from "../engineHost";
 import type { Project } from "../types";
 
+/** The logo character the app carries (`tools/mascot`); chosen when nothing else was. */
+export const CHLOE_ID = "f2r-chloe";
+export const CHLOE_LABEL = "클로이 (기본 캐릭터)";
+
 export type SetupView =
   | "checking"
   | "node"

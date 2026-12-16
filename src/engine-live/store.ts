@@ -10,6 +10,7 @@ import type { Project } from "../types";
 import type { EnginePackIssue } from "../engine-pack";
 import { forgetFrameData, saveFrameData } from "./framing";
 import {
+  CHLOE_ID,
   controlParams,
   explainError,
   isCancelled,
@@ -318,6 +319,23 @@ export async function removeCharacter(id: string) {
       if (state.live.phase !== "off") closeStage();
     } else if (state.live.phase !== "off") await showCharacter(next);
     else await castCharacter(next);
+  } catch (error) {
+    set({ error: explainError(error) });
+  } finally {
+    set({ busy: null });
+  }
+}
+
+/** 「클로이 다시 넣기」: she is added again and becomes the chosen character. */
+export async function restoreChloe() {
+  set({ busy: "import", error: null, notice: null });
+  try {
+    await host.engineRestoreChloe(engineDir());
+    forgetFrameData(CHLOE_ID);
+    await refreshStatus();
+    bumpEpoch();
+    if (state.live.phase !== "off") await showCharacter(CHLOE_ID);
+    else await castCharacter(CHLOE_ID);
   } catch (error) {
     set({ error: explainError(error) });
   } finally {
