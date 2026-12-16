@@ -2,6 +2,6 @@
  "extends": "rritteang-v8.json",
  "id": "f2r-rritteang-v9",
  "hoodBackInset": 0,
- "openMouth": {"file": "mouth", "rim": 10, "tongueLift": 8},
+ "openMouth": {"file": "mouth_open_line", "rim": 10, "tongueLift": 8},
  "sameBounds": [["mouth_cavity", "mouth_lip_open"]]
 }

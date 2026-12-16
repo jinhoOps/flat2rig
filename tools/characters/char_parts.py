@@ -21,6 +21,12 @@ import recut
 
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 MARK = (slice(2184, 2248), slice(1600, 1664))  # the sparkle every layer carries
+# The owner's sheets every build reads (ref/ritteang, see its NAMES.md), in the order they are stacked at rest.
+# The smiling eyes, lower body, glasses and open-mouth line are named by the configs.
+SHEETS = ["hood_back_ears", "hair_rear_strands", "body_neck", "body_hoodie", "face_head_base", "face_ears_l_r", "eye_white",
+          "eye_iris", "eye_sparkle", "eye_lids", "mouth_default", "hair_bangs_side_r", "hair_bangs_side_l_r",
+          "hair_bangs_center", "hood_front", "acc_ribbon_bow", "acc_hair_clip", "body_arms_toward", "body_hoodie_arms"]
+EXTRA_SHEETS = ["hair_rear", "mouth_interior", "mouth_tongue"]  # read by build, not part of the rest picture
 HEIGHT = 2336  # rows the layers are read at: a taller figure (cfg "height") adds empty rows below the parts canvas
 
 
@@ -158,12 +164,16 @@ def open_mouth(src, parts, cfg):
     parts["mouth_tongue"] = np.roll(fitted(only(tongue, low)), -spec["tongueLift"], axis=0)
 
 
+KIT_NAMES = {"hair_bangs_side_l_r": "bangs_side_L_R", "hair_bangs_center": "bangs_center", "hood_front": "hood_front"}
+
+
 def glasses_from(src, hair_names, cfg):
     """The frames as they sit on the canvas: what the glasses composite shows that the hair layers alone do not."""
     both = read(src, cfg["glassesSheet"])
     hair = lib.empty(both.shape[:2])
     for name in hair_names:  # the composite was made with the first bangs and hood, so those are compared with
-        hair = lib.over(read(cfg["glassesBangs"] if name.startswith(("bangs", "hood")) else src, name), hair)
+        first = KIT_NAMES.get(name)
+        hair = lib.over(read(cfg["glassesBangs"], first) if first else read(src, name), hair)
     pm = lambda l: np.concatenate([l[..., :3] * l[..., 3:], l[..., 3:]], -1)
     d = np.abs(pm(both) - pm(hair)).max(-1)
     x0, y0, x1, y1 = cfg["glassesBox"]
@@ -267,7 +277,7 @@ def split_lashes(layer, eye_y, mid):
 def interior_mouth(src, parts, cfg, yy):
     """The interior drawing whole as the open mouth, with the teeth and tongue cut from their drawings."""
     parts["mouth_cavity"] = read(src, "mouth_interior")
-    teeth = read(src, "mouth_teeth")
+    teeth = read(src, "no-use/mouth_teeth")  # only configs without "openMouth"
     ys, _ = np.nonzero(teeth[..., 3] > 0.5)
     white_tooth = ndimage.binary_dilation((teeth[..., :3] @ LUMA > 0.85) & (yy < (ys.min() + ys.max()) / 2), iterations=2)
     parts["mouth_teeth"] = only(teeth, white_tooth)
@@ -283,7 +293,7 @@ def build(cfg, original, fg, fused, crops, shape):
     yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
     parts = {}
 
-    iris = read(src, "eye")
+    iris = read(src, "eye_iris")
     label, _ = ndimage.label(iris[..., 3] > 0.5)
     boxes = sorted((s for s in ndimage.find_objects(label) if s[1].stop - s[1].start > 50), key=lambda s: s[1].start)
     centres = {side: [(s[1].start + s[1].stop) / 2, (s[0].start + s[0].stop) / 2] for side, s in zip("RL", boxes)}
@@ -294,7 +304,7 @@ def build(cfg, original, fg, fused, crops, shape):
     cfg["eyes"] = {s: {"iris": {"c": centres[s]}} for s in "RL"}
 
     white, spark = read(src, "eye_white"), read(src, "eye_sparkle")
-    lines = split_lashes(read(src, "eyebrows_L_R"), eye_y, mid)
+    lines = split_lashes(read(src, "eye_lids"), eye_y, mid)
     for s in "RL":
         parts[f"eye_{s}_sclera"] = eye_white(white, iris, sides[s], cfg)
         parts[f"eye_{s}_iris"] = only(iris, sides[s])
@@ -308,12 +318,12 @@ def build(cfg, original, fg, fused, crops, shape):
     if "smile" in cfg:
         print("smile eyes: scale", cfg["smile"]["scale"], "offset", smile_eyes(src, parts, centres, mid, shape, cfg))
 
-    face = read(src, "head_base")
+    face = read(src, "face_head_base")
     parts["face_base"] = face
     widths = (face[..., 3] > 0.5).sum(1)
     low = np.nonzero((widths < widths.max() * cfg["chinWidth"]) & (np.arange(height) > eye_y))[0]
     chin = float(low[0])
-    ears = read(src, "ears_L_R")
+    ears = read(src, "face_ears_l_r")
     for s in "RL":
         parts[f"ear_{s}"] = only(ears, sides[s])
 
@@ -327,34 +337,34 @@ def build(cfg, original, fg, fused, crops, shape):
     cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
 
     # The character's right lock (viewer's left) has its own, newer drawing; the left one is the right half of the pair.
-    parts["hair_side_R"] = read(src, "bangs_side_R")
-    parts["hair_side_L"] = only(read(src, "bangs_side_L_R"), sides["L"])
+    parts["hair_side_R"] = read(src, "hair_bangs_side_r")
+    parts["hair_side_L"] = only(read(src, "hair_bangs_side_l_r"), sides["L"])
     hood = lib.empty(shape)
-    for name in ("hood_front", "ribbon_bow", "hair_clip"):
+    for name in ("hood_front", "acc_ribbon_bow", "acc_hair_clip"):
         hood = lib.over(read(src, name), hood)
-    bangs = read(src, "bangs_center")
+    bangs = read(src, "hair_bangs_center")
     parts["hair_bangs"] = lib.over(hood, bangs).astype(np.float32)  # the hood travels with the hair under it
     if "glassesFile" in cfg:  # the owner's own glasses, lenses as see-through as delivered
         g = cfg["glassesFile"]
         parts["glasses"] = place(loose(src, g["file"]), g["scale"], g["offset"], shape, g.get("angle", 0.0))
     else:
-        parts["glasses"] = glasses_from(src, ["bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow", "hair_clip"], cfg)
-    back = read(src, "back_hood_ears")  # hoodBackInset 0: as drawn, with its ears, outline and side flaps
+        parts["glasses"] = glasses_from(src, ["hair_bangs_side_l_r", "hair_bangs_center", "hood_front", "acc_ribbon_bow", "acc_hair_clip"], cfg)
+    back = read(src, "hood_back_ears")  # hoodBackInset 0: as drawn, with its ears, outline and side flaps
     parts["headdress_back"] = inside_hood(back, read(src, "hood_front"), cfg) if cfg["hoodBackInset"] else back
 
-    rear = lib.over(read(src, "rear_hair_strands"), without_hood(read(src, "rear_hair"), cfg)).astype(np.float32)
+    rear = lib.over(read(src, "hair_rear_strands"), without_hood(read(src, "hair_rear"), cfg)).astype(np.float32)
     split_y = cfg["rearSplit"]
     parts["back_hair"] = only(rear, recut.jagged(xx, yy, split_y + 40, 90))
     parts["back_hair_low"] = only(rear, 1 - recut.jagged(xx, yy, split_y - 150, 90))
 
-    body = read(src, "hoodie_body")
+    body = read(src, "body_hoodie")
     collar_y = np.nonzero(body[:, int(mid), 3] > 0.5)[0].min()
     parts["jacket_torso"] = body
     if "lower" in cfg:  # skirt and legs under the hoodie's hem, one layer with it so a sway cannot part them
         low = cfg["lower"]
         parts["jacket_torso"] = lib.over(body, place(loose(src, low["file"]), low["scale"], low["offset"], shape)).astype(np.float32)
-    parts["body_inner"] = only(read(src, "neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
-    arms = lib.over(read(src, "hoodie_arms"), read(src, "arms_toward")).astype(np.float32)
+    parts["body_inner"] = only(read(src, "body_neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
+    arms = lib.over(read(src, "body_hoodie_arms"), read(src, "body_arms_toward")).astype(np.float32)
     for s in "RL":
         parts[f"arm_{s}"] = only(arms, sides[s])
 
@@ -375,9 +385,7 @@ def build(cfg, original, fg, fused, crops, shape):
 
 def drawing(src, out, cfg=None):
     """What the set looks like at rest, in the order it is meant to be stacked."""
-    order = ["back_hood_ears", "rear_hair_strands", "neck", "hoodie_body", "head_base", "ears_L_R", "eye_white", "eye",
-             "eye_sparkle", "eyebrows_L_R", "mouth_default", "bangs_side_R", "bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow",
-             "hair_clip", "arms_toward", "hoodie_arms"]
+    order = SHEETS
     global HEIGHT
     cfg = cfg or {}
     HEIGHT = cfg.get("height", HEIGHT)

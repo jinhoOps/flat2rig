@@ -16,7 +16,7 @@ const manifestPath = join(home, "manifest.json");
 const layers = (name) => `artifacts/v03-t12/layers/${name}`;
 const himikan = "artifacts/v1/himikan-composite.png";
 const ritteang = "artifacts/w2-eval/inputs/default-ritteang.png";
-const sd2 = "ref/sutteang/sd/2_1788090415376.png";
+const sd2 = "ref/sutteang/no-use/sd/2_1788090415376.png";
 const fromLayers = (name, ...flags) => ({
   input: layers(name),
   args: [...flags, "--pose-renders", "--from-layers", layers(name)],
