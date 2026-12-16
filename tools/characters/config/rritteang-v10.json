@@ -1,0 +1,5 @@
+{
+ "extends": "rritteang-v9.json",
+ "id": "f2r-rritteang-v10",
+ "poutMouth": {"size": [56, 44], "line": 4.5}
+}
