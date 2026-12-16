@@ -263,7 +263,7 @@ pub struct EngineHost {
 impl EngineHost {
     /// Address of the engine once it answers.
     pub(crate) fn ready_base_url(&self) -> Option<String> {
-        self.link("studio").ok()
+        self.link("studio", None).ok()
     }
 
     pub fn new(app_data: PathBuf) -> Self {
