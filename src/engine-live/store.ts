@@ -511,7 +511,17 @@ function dropFace() {
 function current() {
   const id = state.smile ?? (opening ? "back" : null);
   const blush = !!state.packs.find((p) => p.id === state.character)?.blush;
-  return controlParams(state.mode, state.sliders, pointerAt, id && { id, blush, laughed });
+  const params = controlParams(state.mode, state.sliders, pointerAt, id && { id, blush, laughed });
+  return arms ? { ...params, ...arms } : params;
+}
+
+/** The streamer's arms, over whatever else is held; null lets them go. */
+let arms: Record<string, number> | null = null;
+
+export function setArms(values: { ParamArmL: number; ParamArmR: number } | null) {
+  if (!values && !arms) return;
+  arms = values && { ...values };
+  hold(current());
 }
 
 export function setMode(mode: MotionMode) {

@@ -55,6 +55,8 @@ pub struct TrackerOptions {
     pub camera: Option<String>,
     pub mic: Option<String>,
     pub lip_sync: bool,
+    /// Also find the arms in the picture.
+    pub arms: bool,
     pub character: Option<String>,
 }
 
@@ -174,12 +176,14 @@ mod tests {
         let options = TrackerOptions {
             camera: Some("usb \"video\"".into()),
             lip_sync: true,
+            arms: true,
             ..Default::default()
         };
         let script = init_script("http://127.0.0.1:17431", &options).unwrap();
         let head = script.lines().next().unwrap();
         assert!(head.contains(r#""camera":"usb \"video\"""#));
         assert!(head.contains(r#""lipSync":true"#));
+        assert!(head.contains(r#""arms":true"#));
         assert!(head.contains(r#""origin":"http://127.0.0.1:17431""#));
     }
 }

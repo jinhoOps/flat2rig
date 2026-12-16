@@ -5,9 +5,11 @@
  * real face by accident cannot be undone. No `<video>` and no canvas with camera pixels belongs
  * here; the tracking state is text and a diagram of landmark dots (tests/cameraGuard.test.tsx).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as host from "../engineHost";
+import { setArms } from "../engine-live/store";
 import { closeTracker, onTracker, openTracker } from "./api";
+import { createArms } from "./arms";
 import { trackingText, type CastSettings, type TrackerReport } from "./logic";
 
 interface Phone {
@@ -45,14 +47,35 @@ export default function TrackingPanel({
   const [tracker, setTracker] = useState<TrackerReport>({ camera: "off" });
   const [devices, setDevices] = useState<{ cameras: string[]; mics: string[] }>({ cameras: [], mics: [] });
   const [phone, setPhone] = useState<Phone | null>(null);
+  const [arm, setArm] = useState<"" | "found" | "missing" | "error">("");
+  const arms = useRef(createArms());
+  const following = running && settings.tracking === "webcam" && settings.arms && tracker.camera === "on";
+  const followingRef = useRef(following);
+  followingRef.current = following;
+
+  useEffect(() => {
+    if (following) return;
+    arms.current = createArms();
+    setArm("");
+    setArms(null);
+  }, [following]);
 
   useEffect(() => {
     const listening = onTracker((next) => {
+      if (next.poseError) return setArm("error");
+      if (next.pose) {
+        if (!followingRef.current) return;
+        const { values, seen } = arms.current.step(next.pose, performance.now(), next.aspect);
+        setArm(seen ? "found" : "missing");
+        setArms(values);
+        return;
+      }
       setTracker(next);
       if (next.cameras?.length || next.mics?.length) setDevices({ cameras: next.cameras ?? [], mics: next.mics ?? [] });
     });
     return () => {
       void listening.then((off) => off());
+      setArms(null);
       // The camera goes off with the broadcast screen.
       void closeTracker().catch(() => {});
     };
@@ -88,7 +111,13 @@ export default function TrackingPanel({
         return;
       }
       setTracker({ camera: "starting" });
-      await openTracker({ camera: s.camera || null, mic: s.mic || null, lipSync: s.lipSync, character: character ?? null });
+      await openTracker({
+        camera: s.camera || null,
+        mic: s.mic || null,
+        lipSync: s.lipSync,
+        arms: s.arms,
+        character: character ?? null,
+      });
     } catch (e) {
       setTracker({ camera: "off" });
       onError(e);
@@ -149,10 +178,21 @@ export default function TrackingPanel({
           <div className="cast-track" aria-label="추적 상태">
             <p className={`cast-dot${tracker.face ? " is-on" : ""}`} role="status" data-camera={tracker.camera}>
               {running ? trackingText(tracker) : "엔진을 먼저 켜 주세요."}
+              {following && arm === "found" && " · 팔 찾음"}
+              {following && arm === "missing" && " · 팔 못 찾음"}
             </p>
             {tracker.camera === "on" && <Dots points={tracker.points ?? []} />}
           </div>
+          {following && arm === "error" && (
+            <p className="tiny cast-warn" role="alert">
+              팔 인식 모델을 불러오지 못했어요. 처음 한 번은 인터넷이 필요해요.
+            </p>
+          )}
           <p className="tiny muted">카메라 화면은 어디에도 띄우지 않아요.</p>
+          <label className="engine-consent">
+            <input type="checkbox" data-setting="arms" checked={settings.arms} onChange={(e) => choose({ arms: e.target.checked })} />
+            팔 따라하기
+          </label>
           <label className="engine-consent">
             <input type="checkbox" checked={settings.lipSync} onChange={(e) => choose({ lipSync: e.target.checked })} />
             마이크 립싱크
@@ -172,6 +212,11 @@ export default function TrackingPanel({
             <li>PC와 같은 Wi-Fi{phone?.pcIps.length ? ` (이 PC ${phone.pcIps[0]})` : ""}</li>
             <li>Windows 방화벽에서 Node.js 허용 (UDP)</li>
           </ol>
+          <label className="engine-consent">
+            <input type="checkbox" data-setting="arms" checked={false} disabled />
+            팔 따라하기
+          </label>
+          <p className="tiny muted">아이폰은 얼굴만 보내서 팔은 웹캠에서만 돼요.</p>
           <div className="engine-row">
             <input
               aria-label="iPhone IP 주소"
