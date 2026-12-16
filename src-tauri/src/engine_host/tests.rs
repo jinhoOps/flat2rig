@@ -605,8 +605,11 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
     assert!(manifest.contains(r#""version":2"#));
     assert!(!dir.join(".flat2rig-tmp").exists());
     write(&dir, "src/characters/upstream/pack.json", "{}");
+    let listed = host.list_packs(None).unwrap();
+    let written = listed[0].modified.expect("the manifest has a time");
+    assert!(written > 1_700_000_000_000, "milliseconds: {written}");
     assert_eq!(
-        host.list_packs(None).unwrap(),
+        listed,
         [PackSummary {
             id: "f2r-a".into(),
             name: None,
@@ -614,7 +617,8 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             has_rig: true,
             part_count: 1,
             smile: false,
-            blush: false
+            blush: false,
+            modified: Some(written),
         }]
     );
     write(

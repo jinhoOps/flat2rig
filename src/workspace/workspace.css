@@ -2011,25 +2011,81 @@
 .ws-app.is-focus .ws-body {
   grid-template-columns: minmax(0, 1fr);
 }
-.welcome-alt {
+.welcome .welcome-drop-zone {
+  width: min(100%, 880px);
+}
+.welcome .welcome-drop-zone > .brand-character {
+  max-width: 150px;
+}
+.welcome-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+.welcome-card {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
-  margin-top: 14px;
+  padding: 14px;
+  min-width: 0;
+  border: 1px solid var(--ws-line);
+  border-radius: 10px;
+  background: var(--ws-surface);
 }
-.welcome-alt > button {
-  min-height: 40px;
-  padding: 8px 14px;
+.welcome-card h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-primary);
 }
-.welcome .primary.large {
-  min-height: 52px;
-  min-width: 260px;
-  font-size: 16px;
+.welcome-card p {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
 }
-.welcome .welcome-experimental {
-  margin-top: 26px;
+.welcome-card button:not(.text-button) {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  justify-content: center;
 }
+.welcome-card .primary.large {
+  min-height: 48px;
+  font-size: 15px;
+}
+.welcome-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.welcome-steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.welcome-steps li > span,
+.welcome-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.welcome-exp-ming {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0;
+}
+.welcome-external {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ws-line);
+}
+
 
 /* ---------- document row + step navigation ---------- */
 .ws-doctabs {

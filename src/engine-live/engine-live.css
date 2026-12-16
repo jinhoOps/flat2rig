@@ -125,6 +125,66 @@ button.engine-link {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pack-meta {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+button.pack-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  height: auto;
+  padding: 1px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+button.pack-remove:hover:not(:disabled) {
+  color: var(--error);
+}
+.pack-builtin > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.engine-packs li {
+  flex-wrap: wrap;
+}
+.engine-packs .pack-confirm {
+  flex-basis: 100%;
+}
+.import-result {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  text-align: left;
+}
+.import-result p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ok);
+  overflow-wrap: anywhere;
+}
+.engine-updated {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ok-border);
+  background: var(--surface);
+  color: var(--ok);
+  font-size: 13px;
+}
 .engine-confirm {
   border: 1px solid var(--error);
   border-radius: 10px;

@@ -37,7 +37,9 @@ const PACK_PREFIX = "f2r-";
 const PACK_ID_MAX = 40;
 
 export function makePackId(name: string): string {
-  const normal = name.normalize("NFC");
+  // A project opened from a pack is already called `f2r-…`; the prefix is added only once.
+  const whole = name.normalize("NFC");
+  const normal = whole.replace(/^(?:\s*f2r-)+/i, "") || whole;
   const slug = normal
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
