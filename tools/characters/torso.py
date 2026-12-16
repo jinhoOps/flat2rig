@@ -11,8 +11,10 @@ Refuses unless the two body_inner pictures agree wherever the earlier one has an
 """
 
 import argparse
+import json
 
 import numpy as np
+from PIL import Image
 
 from sweater import Pack, composite, write
 
@@ -72,7 +74,21 @@ def main():
     rest = [composite([b, arm_r, arm_l, collar]) for b in (body, new)]
     d = np.abs(premultiplied(rest[0]) - premultiplied(rest[1])).max(-1)
     print(f"rest pixel check: max {d.max() * 255:.1f}/255, {int((d > 2 / 255).sum())} px differ by more than 2")
-    print("wrote", write(pack, a.out, a.to, {"body_inner": new}, 0, a.name))
+    out = write(pack, a.out, a.to, {"body_inner": new}, 0, a.name)
+    keep_box(pack, out, "body_inner", new)
+    print("wrote", out)
+
+
+def keep_box(pack, out, pid, layer):
+    """Keep the part's old bounds: the engine lays its meshes out from them, so a tighter crop would move the rest pose."""
+    b, s = pack.part(pid)["bounds"], pack.scale
+    w, h = Image.open(pack.dir / "parts" / f"{pid}.png").size
+    x, y = round(b["x"] * s), round(b["y"] * s)
+    crop = (layer[y : y + h, x : x + w].clip(0, 1) * 255 + 0.5).astype(np.uint8)
+    Image.fromarray(crop, "RGBA").save(out / "parts" / f"{pid}.png")
+    rig = json.loads((out / "rig.json").read_text(encoding="utf-8"))
+    next(p for p in rig["parts"] if p["id"] == pid)["bounds"] = b
+    (out / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
