@@ -146,13 +146,15 @@ export interface CastSettings {
   camera: string;
   mic: string;
   lipSync: boolean;
+  /** The character's arms follow the streamer's (webcam only). */
+  arms: boolean;
   iphoneIp: string;
   /** Draw the character on the broadcast screen. */
   showCharacter: boolean;
 }
 
 export const SETTINGS_KEY = "flat2rig.cast";
-const DEFAULTS: CastSettings = { tracking: "webcam", camera: "", mic: "", lipSync: false, iphoneIp: "", showCharacter: true };
+const DEFAULTS: CastSettings = { tracking: "webcam", camera: "", mic: "", lipSync: false, arms: false, iphoneIp: "", showCharacter: true };
 
 export function readSettings(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): CastSettings {
   try {
@@ -183,6 +185,10 @@ export interface TrackerReport {
   device?: string;
   cameras?: string[];
   mics?: string[];
+  /** Arm points (see arms.ts). A report with these carries nothing about the camera itself. */
+  pose?: [number, number, number][];
+  aspect?: number;
+  poseError?: boolean;
 }
 
 export function trackingText(report: TrackerReport): string {

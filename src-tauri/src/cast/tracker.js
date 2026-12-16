@@ -64,6 +64,7 @@
   let last = "";
   let frames = 0;
   let steps = 0;
+  let tracking = false;
   const context = window.CanvasRenderingContext2D?.prototype;
   if (context) {
     const { arc, clearRect } = context;
@@ -78,6 +79,7 @@
       if (this.canvas === overlay()) {
         finish();
         steps++;
+        tracking = true;
       }
       return clearRect.apply(this, args);
     };
@@ -144,5 +146,84 @@
     if (document.title !== title) document.title = title;
     setTimeout(tick, 500);
   };
-  window.addEventListener("DOMContentLoaded", () => setTimeout(tick, 500));
+  // 팔 따라하기: a body model on the same frames. Six points per step leave the window, nothing else.
+  // The model is downloaded once into this window's own profile and checked before every use.
+  const POSE_MODEL = {
+    url: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+    sha256: "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a",
+  };
+  const POSE_MS = 80;
+  const poseModel = async () => {
+    const cache = await caches.open("f2r-pose");
+    const kept = await cache.match(POSE_MODEL.url);
+    const response = kept ?? (await fetch(POSE_MODEL.url));
+    if (!response.ok) throw new Error(`model ${response.status}`);
+    const bytes = new Uint8Array(await response.clone().arrayBuffer());
+    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))];
+    if (hash.map((b) => b.toString(16).padStart(2, "0")).join("") !== POSE_MODEL.sha256) {
+      await cache.delete(POSE_MODEL.url);
+      throw new Error("model checksum");
+    }
+    if (!kept) await cache.put(POSE_MODEL.url, response);
+    return bytes;
+  };
+  // The engine's own copy of MediaPipe, as its dev server serves it. (A test puts its own here.)
+  const vision =
+    window.__F2R_VISION__ ?? (() => import(`${location.origin}/node_modules/@mediapipe/tasks-vision/vision_bundle.mjs`));
+  const createPose = async () => {
+    const { FilesetResolver, PoseLandmarker } = await vision();
+    const fileset = await FilesetResolver.forVisionTasks("./mediapipe/wasm");
+    const model = await poseModel();
+    const create = (delegate) =>
+      PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetBuffer: model.slice(), delegate },
+        runningMode: "VIDEO",
+        numPoses: 1,
+      });
+    try {
+      return await create("GPU");
+    } catch {
+      return await create("CPU");
+    }
+  };
+
+  let landmarker = null;
+  let seq = 0;
+  let videoTime = -1;
+  const thousandth = (v) => Math.round(v * 1000) / 1000 || 0;
+  const send = (report) => {
+    document.title = `f2r:${JSON.stringify({ ...report, seq: seq++ })}`;
+  };
+  const poseStep = () => {
+    const video = document.querySelector("video");
+    if (video?.srcObject?.active && video.readyState >= 2 && video.currentTime !== videoTime) {
+      videoTime = video.currentTime;
+      try {
+        const body = landmarker.detectForVideo(video, performance.now()).landmarks?.[0];
+        // Shoulders, elbows, wrists.
+        const pose = body
+          ? [11, 12, 13, 14, 15, 16].map((i) => [body[i].x, body[i].y, body[i].visibility ?? 0].map(thousandth))
+          : [];
+        send({ pose, aspect: thousandth(video.videoWidth / video.videoHeight || 4 / 3) });
+      } catch {
+        /* this frame only */
+      }
+    }
+    setTimeout(poseStep, POSE_MS);
+  };
+  // After the face tracker has taken a step: both load the same wasm runtime, one after the other.
+  const startPose = async () => {
+    if (!tracking) return void setTimeout(startPose, 300);
+    try {
+      landmarker = await createPose();
+      poseStep();
+    } catch {
+      send({ poseError: true });
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    setTimeout(tick, 500);
+    if (config.arms) void startPose();
+  });
 })();

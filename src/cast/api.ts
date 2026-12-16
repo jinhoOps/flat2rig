@@ -7,6 +7,7 @@ export interface TrackerOptions {
   camera: string | null;
   mic: string | null;
   lipSync: boolean;
+  arms: boolean;
   character: string | null;
 }
 
