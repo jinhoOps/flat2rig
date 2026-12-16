@@ -7,6 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauri } from "@tauri-apps/api/core";
 import { Brush, Radio } from "lucide-react";
 import { BrandMark } from "./brand/Brand";
+import StartGuideLink from "./app/panels/StartGuideLink";
 import { askUnsaved, closeDecision, closeNow, hasUnsaved, saveUnsaved } from "./app/closeGuard";
 import { readMode, rememberMode, requestMode, useRequestedMode, type AppMode } from "./app/mode";
 import { appIsLive, closeTracker, hideToTray, onTray, showMainWindow } from "./cast/api";
@@ -100,6 +101,7 @@ export default function Root() {
               <span>얼굴 따라 움직여 OBS로</span>
             </button>
           </div>
+          <StartGuideLink />
         </main>
       )}
       {leaving && unsaved && (

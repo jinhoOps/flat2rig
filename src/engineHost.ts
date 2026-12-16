@@ -128,7 +128,7 @@ export type GuideAnchor = (typeof GUIDE_ANCHORS)[number];
 
 /** Fixed pages only: the Node.js installer, the LangCore source, the running studio, or our setup page. */
 export function engineOpenLink(target: "nodejs" | "source" | "studio"): Promise<void>;
-export function engineOpenLink(target: "guide", anchor: GuideAnchor): Promise<void>;
+export function engineOpenLink(target: "guide", anchor?: GuideAnchor): Promise<void>;
 export function engineOpenLink(target: string, anchor?: GuideAnchor): Promise<void> {
   return call("engine_open_link", anchor ? { target, anchor } : { target });
 }

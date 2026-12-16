@@ -2108,3 +2108,11 @@ button.layer-group-header:hover:not(:disabled) {
 }
 
 .parts-note { margin: 4px 0; font-size: 12px; }
+
+.guide-link-btn + .guide-link-btn {
+  margin-left: 18px;
+}
+
+a.guide-link-btn {
+  text-decoration: none;
+}

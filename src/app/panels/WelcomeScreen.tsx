@@ -10,6 +10,7 @@ import { useEngine } from "../../engine-live/store";
 import ErrorNote from "../../engine-live/ErrorNote";
 import ImportResult from "../../engine-live/ImportResult";
 import RecentProjects from "./RecentProjects";
+import StartGuideLink from "./StartGuideLink";
 
 /** Start screen: three cards, one for each thing the user may already have. */
 export default function WelcomeScreen({ ws }: { ws: Workspace }) {
@@ -157,6 +158,7 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
           <CircleHelp size={14} />
           어떤 그림을 준비해야 하나요?
         </button>
+        <StartGuideLink />
       </div>
     </div>
   );
