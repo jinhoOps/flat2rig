@@ -43,6 +43,8 @@ export interface EnginePackSummary {
   smile: boolean;
   /** It has cheek colour of its own. */
   blush: boolean;
+  /** When the pack was put in (ms since the epoch). */
+  modified?: number | null;
 }
 
 /** JSON the engine's agent API answers with. */

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { folderKind, type FolderKind } from "../engine-live/folderKind";
 import { loadImage, pixels } from "../images";
 import { analyzeFace } from "../native";
 import { synthesizeShapeAssetsForProject } from "../rig/shapes";
@@ -42,6 +43,7 @@ export function useSheets(runner: TaskRunner, store: ProjectStore, view: Workspa
   const { task, notify, analysisJobSeq } = runner;
   const sheetsInput = useRef<HTMLInputElement>(null);
   const [sheetFindings, setSheetFindings] = useState<Finding[]>([]);
+  const [wrongFolder, setWrongFolder] = useState<FolderKind | null>(null);
 
   const openSheets = (files: File[], force = false) => {
     // The folder's own `sheets.json`, and the pictures beside it.
@@ -50,6 +52,11 @@ export function useSheets(runner: TaskRunner, store: ProjectStore, view: Workspa
       .sort((a, b) => a.webkitRelativePath.length - b.webkitRelativePath.length)[0];
     if (!own) {
       runner.setError("고른 폴더에 sheets.json이 없습니다. AI 에이전트가 만든 캐릭터 폴더를 골라 주세요.");
+      const kind = folderKind(files);
+      if (kind.packs.length || kind.psd.length) {
+        setWrongFolder(kind);
+        view.setModal("wrongFolder");
+      }
       return;
     }
     if (!force && doc.asksBeforeReplacing("sheets", own, () => openSheets(files, true))) return;
@@ -86,5 +93,5 @@ export function useSheets(runner: TaskRunner, store: ProjectStore, view: Workspa
     });
   };
 
-  return { sheetsInput, openSheets, sheetFindings };
+  return { sheetsInput, openSheets, sheetFindings, wrongFolder };
 }

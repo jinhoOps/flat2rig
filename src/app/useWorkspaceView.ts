@@ -80,6 +80,7 @@ export function useWorkspaceView() {
     | "engine"
     | "aiParts"
     | "sheetReport"
+    | "wrongFolder"
     | "parts"
     | null
   >(null);

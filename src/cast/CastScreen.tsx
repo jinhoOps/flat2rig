@@ -11,6 +11,7 @@ import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, wr
 import { explainError, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
+import { CharacterGroups, PackMeta, RemoveCharacter } from "../engine-live/characters";
 import ModeSwitch from "../app/ModeSwitch";
 import { requestMode } from "../app/mode";
 import { fireFace } from "./faces";
@@ -41,7 +42,7 @@ import "./cast.css";
 const POLL_MS = 1500;
 
 export default function CastScreen() {
-  const { status, packs, character, expression, smile, busy } = useEngine();
+  const { status, packs, character, expression, smile, busy, error: engineError } = useEngine();
   const [settings, setSettings] = useState(readSettings);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<EngineError | null>(null);
@@ -205,26 +206,33 @@ export default function CastScreen() {
           </button>
         )}
       </header>
-      {error && (
+      {(error ?? engineError) && (
         <div className="cast-error" role="alert">
-          <ErrorNote error={error} />
+          <ErrorNote error={(error ?? engineError)!} />
         </div>
       )}
 
       <div className="cast-body">
         <section className="cast-card cast-characters" aria-label="캐릭터">
-          {packs.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={p.id === current ? "active" : ""}
-              aria-pressed={p.id === current}
-              onClick={() => void castCharacter(p.id).catch(report)}
-            >
-              {avatars[p.id] ? <img src={avatars[p.id]} alt="" /> : <span className="cast-noavatar" />}
-              <span>{p.name ?? p.id}</span>
-            </button>
-          ))}
+          <CharacterGroups
+            packs={packs}
+            render={(p, ours) => (
+              <div key={p.id} className="cast-character">
+                <button
+                  type="button"
+                  className={`cast-pick${p.id === current ? " active" : ""}`}
+                  aria-pressed={p.id === current}
+                  title={p.id}
+                  onClick={() => void castCharacter(p.id).catch(report)}
+                >
+                  {avatars[p.id] ? <img src={avatars[p.id]} alt="" /> : <span className="cast-noavatar" />}
+                  <span>{p.name ?? p.id}</span>
+                </button>
+                <PackMeta pack={p} packs={packs} />
+                {ours && <RemoveCharacter pack={p} />}
+              </div>
+            )}
+          />
           {!packs.length && (
             <button type="button" onClick={() => requestMode("work")}>
               만들기에서 캐릭터 만들기

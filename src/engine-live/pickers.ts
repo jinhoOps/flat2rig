@@ -6,7 +6,7 @@ export async function pickFolder(title: string): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
-export async function pickPackFolder(): Promise<void> {
+export async function pickPackFolder(): Promise<string[] | null> {
   const folder = await pickFolder("캐릭터 팩 폴더 선택 (src·public이 들어 있는 폴더)");
-  if (folder) await importPackFolder(folder);
+  return folder ? importPackFolder(folder) : null;
 }

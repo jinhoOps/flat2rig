@@ -33,6 +33,8 @@ pub struct PackSummary {
     pub smile: bool,
     /// The rig has cheek colour of its own.
     pub blush: bool,
+    /// When `pack.json` was last written (ms since the Unix epoch): when the pack was put in.
+    pub modified: Option<u64>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -191,6 +193,12 @@ fn display_name(manifest: &Path) -> Option<String> {
         .map(|name| name.chars().take(60).collect())
 }
 
+fn modified_ms(path: &Path) -> Option<u64> {
+    let time = std::fs::metadata(path).ok()?.modified().ok()?;
+    let since = time.duration_since(std::time::UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_millis()).ok()
+}
+
 /// Reads one pack out of a folder in the engine layout. Only the allowed pack paths are read, and
 /// links are skipped.
 fn read_pack(folder: &Path, id: &str) -> Result<Vec<PackFile>, String> {
@@ -289,6 +297,7 @@ pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
                     .iter()
                     .any(|p| p.contains("blush") || p.contains("cheek")),
                 name: display_name(&manifest),
+                modified: modified_ms(&manifest),
                 has_manifest: manifest.is_file(),
                 has_rig: public.join("rig.json").is_file(),
                 part_count: std::fs::read_dir(public.join("parts"))

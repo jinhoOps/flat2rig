@@ -18,6 +18,7 @@ import {
   useEngine,
 } from "./store";
 import ErrorNote from "./ErrorNote";
+import { CharacterGroups, PackMeta, RemoveCharacter } from "./characters";
 import { pickPackFolder, pickFolder } from "./pickers";
 import "./engine-live.css";
 
@@ -220,29 +221,36 @@ export default function EngineModal({
                 </p>
               ) : (
                 <ul className="engine-packs">
-                  {packs.map((pack) => (
-                    <li key={pack.id}>
-                      <span title={pack.id}>{pack.name ?? pack.id}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onShowStage();
-                          void showCharacter(pack.id);
-                        }}
-                      >
-                        무대에서 보기
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          selectCharacter(pack.id);
-                          void openPetWindow();
-                        }}
-                      >
-                        펫으로
-                      </button>
-                    </li>
-                  ))}
+                  <CharacterGroups
+                    packs={packs}
+                    render={(pack, ours) => (
+                      <li key={pack.id}>
+                        <span title={pack.id}>
+                          {pack.name ?? pack.id}
+                          <PackMeta pack={pack} packs={packs} />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onShowStage();
+                            void showCharacter(pack.id);
+                          }}
+                        >
+                          무대에서 보기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            selectCharacter(pack.id);
+                            void openPetWindow();
+                          }}
+                        >
+                          펫으로
+                        </button>
+                        {ours && <RemoveCharacter pack={pack} />}
+                      </li>
+                    )}
+                  />
                 </ul>
               )}
             </div>

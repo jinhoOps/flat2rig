@@ -20,8 +20,12 @@
 .cast-card button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .cast-card .seg button { flex: 1; }
 .cast-characters { overflow-y: auto; }
-.cast-card.cast-characters > button { flex-direction: column; height: auto; padding: 8px; flex-shrink: 0; }
-.cast-characters > button.active { border-color: var(--accent); background: var(--accent-tint); }
+.cast-card.cast-characters > button, .cast-character { flex-shrink: 0; }
+.cast-character { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: center; }
+.cast-card button.cast-pick { flex-direction: column; height: auto; padding: 8px; overflow-wrap: anywhere; }
+.cast-card button.cast-pick.active { border-color: var(--accent); background: var(--accent-tint); }
+.cast-card button.pack-remove { align-self: center; }
+.cast-characters .pack-builtin .cast-character { margin-top: 8px; }
 .cast-characters img, .cast-noavatar { width: 96px; height: 96px; object-fit: contain; }
 .cast-stage { min-height: 0; }
 .cast-view-area { flex: 1; min-height: 0; display: flex; justify-content: center; }
