@@ -215,3 +215,10 @@ body {
     margin: 36px 0;
   }
 }
+
+/* The same link sits under the hero buttons, so a narrow header keeps one line. */
+@media (max-width: 520px) {
+  .landing-nav a[href="./start.html"] {
+    display: none;
+  }
+}

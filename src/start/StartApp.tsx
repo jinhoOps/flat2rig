@@ -28,7 +28,10 @@ export default function StartApp() {
         const top = document.getElementById(id)?.getBoundingClientRect().top;
         if (top !== undefined && top < window.innerHeight * 0.4) found = id;
       }
-      setCurrent(atEnd ? STEPS[STEPS.length - 1][0] : found);
+      // At the end of the page the last steps cannot reach the top; a link to one still counts.
+      const linked = window.location.hash.slice(1);
+      const linkedShown = STEPS.some(([id]) => id === linked) && (document.getElementById(linked)?.getBoundingClientRect().top ?? -1) >= 0;
+      setCurrent(atEnd ? (linkedShown ? linked : STEPS[STEPS.length - 1][0]) : found);
     };
     update();
     window.addEventListener("scroll", update, { passive: true });
@@ -158,13 +161,13 @@ export default function StartApp() {
             엔진(LangCore)은 AGPL 라이선스의 별도 프로그램이고, 내 캐릭터는 그대로 내 것이에요.
           </p>
           <ol className="start-list">
-            <li>「재생」 단계에서 「엔진 설정」을 누르세요.</li>
+            <li>위쪽 메뉴 「보기」 → 「라이브 엔진 (LangCore)…」</li>
             <li>「위 조건을 확인했고, 내려받는 데 동의합니다.」에 체크하세요.</li>
             <li>
               「설치」를 누르세요. 약 240MB를 받고 약 480MB를 쓰며, 몇 분 걸려요.
             </li>
           </ol>
-          <Shot src="start/engine.png" alt="flat2rig의 라이브 엔진 설치 창: 조건 안내, 동의 칸, 설치 버튼" />
+          <Shot src="start/engine.png" width={540} height={478} alt="flat2rig의 라이브 엔진 설치 창: 조건 안내, 동의 칸, 설치 버튼" />
         </Step>
 
         <Step id="character" title="첫 캐릭터" text="레이어 PSD나 파츠 시트를 여세요." current={current}>
@@ -173,7 +176,7 @@ export default function StartApp() {
             <li>눈 · 입 · 머리카락이 맞게 잡혔는지 확인</li>
             <li>「재생」 단계에서 「라이브로 움직이기」</li>
           </ol>
-          <Shot src="start/welcome.png" alt="flat2rig 첫 화면: 레이어 PSD 열기 버튼" />
+          <Shot src="start/welcome.png" width={1100} height={920} alt="flat2rig 첫 화면: 레이어 PSD 열기 버튼" />
         </Step>
 
         {/* TODO(cast): add screenshot after the cast branch merges */}
@@ -300,8 +303,8 @@ function Mock({
   );
 }
 
-function Shot({ src, alt }: { src: string; alt: string }) {
-  return <img className="start-shot" src={asset(src)} alt={alt} loading="lazy" />;
+function Shot({ src, alt, width, height }: { src: string; alt: string; width: number; height: number }) {
+  return <img className="start-shot" src={asset(src)} alt={alt} width={width} height={height} loading="lazy" />;
 }
 
 function Faq({ q, children }: { q: string; children: ReactNode }) {
