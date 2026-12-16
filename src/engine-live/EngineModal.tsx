@@ -212,12 +212,12 @@ export default function EngineModal({
               <div className="engine-section-head">
                 <strong>내 캐릭터</strong>
                 <button type="button" disabled={working} onClick={() => void pickPackFolder()}>
-                  팩 폴더 가져오기
+                  캐릭터 폴더 열기
                 </button>
               </div>
               {packs.length === 0 ? (
                 <p className="muted tiny">
-                  아직 없어요. 재생 단계에서 “라이브로 움직이기”를 누르거나 팩 폴더를 가져오세요.
+                  아직 없어요. 재생 단계에서 “라이브로 움직이기”를 누르거나 받은 캐릭터 폴더를 여세요.
                 </p>
               ) : (
                 <ul className="engine-packs">

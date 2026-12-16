@@ -19,6 +19,7 @@ const host = vi.hoisted(() => ({
   engineStatus: vi.fn(),
   engineListPacks: vi.fn(),
   engineImportPacks: vi.fn(),
+  engineCharacterSources: vi.fn(),
   engineInstallPack: vi.fn(),
   engineRemovePack: vi.fn(),
   engineStart: vi.fn(),
@@ -37,6 +38,8 @@ vi.mock("../src/native", () => ({
 }));
 vi.mock("../src/app/mode", async (original) => ({ ...(await original()), requestMode: vi.fn() }));
 vi.mock("../src/brand/Character", () => ({ default: () => null }));
+const clipboard = vi.hoisted(() => ({ readClipboardPath: vi.fn(async (path: string) => new File(["x"], path.split("/").at(-1)!)) }));
+vi.mock("../src/clipboard", () => clipboard);
 const dialog = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 vi.mock("../src/cast/api", () => ({ onTracker: async () => () => {}, openTracker: async () => {}, closeTracker: async () => {}, onTray: async () => () => {} }));
@@ -76,6 +79,7 @@ beforeEach(() => {
   store.resetEngineStore();
   installed = [pack("f2r-test-a", "테스트 A", 1_800_000_000_000), pack("f2r-test-b", "테스트 B")];
   host.engineStatus.mockImplementation(async () => status);
+  host.engineCharacterSources.mockResolvedValue({ flat2rig: null, psd: null });
   host.engineListPacks.mockImplementation(async () => installed);
   host.engineRemovePack.mockImplementation(async (id: string) => {
     installed = installed.filter((p) => p.id !== id);
@@ -129,7 +133,7 @@ describe("start screen cards", () => {
     expect(cards.map((c) => c.querySelector("h2")!.textContent)).toEqual([
       "레이어 PSD가 있어요",
       "그림부터 시작해요",
-      "완성된 캐릭터 팩이 있어요",
+      "완성된 캐릭터가 있어요",
     ]);
     const actions = (card: Element) => [...card.querySelectorAll("[data-action]")].map((b) => b.getAttribute("data-action"));
     expect(actions(cards[0])).toEqual(["open-psd", "open-project"]);
@@ -154,6 +158,30 @@ describe("start screen cards", () => {
     expect(page.textContent).toContain("방송하기에서 고르세요");
     await click(q('[data-action="go-cast"]'));
     expect(requestMode).toHaveBeenCalledWith("cast");
+  });
+
+  it("offers to edit what came with the folder, the project before the PSD", async () => {
+    dialog.open.mockResolvedValue("C:/final-v1");
+    host.engineImportPacks.mockResolvedValue(["f2r-test-c"]);
+    host.engineCharacterSources.mockResolvedValue({ flat2rig: "C:/final-v1/c.flat2rig", psd: "C:/final-v1/psd/c.psd" });
+    const ws = workspace({ openIncomingFile: vi.fn(), setError: vi.fn() });
+    await show(<WelcomeScreen ws={ws} />);
+    expect(q('[data-action="import-pack"]').textContent).toBe("캐릭터 폴더 열기");
+    await click(q('[data-action="import-pack"]'));
+    expect(dialog.open).toHaveBeenCalledWith(expect.objectContaining({ title: "캐릭터 폴더 선택 (받은 결과 폴더를 그대로 고르세요)" }));
+    await click(q('[data-action="edit-character"]'));
+    await vi.waitFor(() => expect(ws.openIncomingFile).toHaveBeenCalled());
+    expect(clipboard.readClipboardPath).toHaveBeenCalledWith("C:/final-v1/c.flat2rig");
+
+    host.engineCharacterSources.mockResolvedValue({ flat2rig: null, psd: "C:/final-v1/c.psd" });
+    await click(q('[data-action="import-pack"]'));
+    await click(q('[data-action="edit-character"]'));
+    expect(clipboard.readClipboardPath).toHaveBeenLastCalledWith("C:/final-v1/c.psd");
+
+    host.engineCharacterSources.mockResolvedValue({ flat2rig: null, psd: null });
+    await click(q('[data-action="import-pack"]'));
+    expect(page.querySelector('[data-action="go-cast"]')).not.toBeNull();
+    expect(page.querySelector('[data-action="edit-character"]')).toBeNull();
   });
 
   it("shows why an import failed, with the way to the engine setup", async () => {

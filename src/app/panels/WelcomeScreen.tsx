@@ -4,7 +4,8 @@ import { ChevronRight, CircleHelp, FolderOpen, ImagePlus, Layers, PackageOpen, S
 import type { Workspace } from "../useWorkspace";
 import { ENGINE_DESKTOP_ONLY } from "../../engineHost";
 import { desktop } from "../../native";
-import { pickPackFolder } from "../../engine-live/pickers";
+import { pickPackFolder, type OpenedCharacter } from "../../engine-live/pickers";
+import { readClipboardPath } from "../../clipboard";
 import { useEngine } from "../../engine-live/store";
 import ErrorNote from "../../engine-live/ErrorNote";
 import ImportResult from "../../engine-live/ImportResult";
@@ -14,13 +15,20 @@ import RecentProjects from "./RecentProjects";
 export default function WelcomeScreen({ ws }: { ws: Workspace }) {
   const { busy, psdInput, projectInput, runSeeThroughDecompose, runMingDecompose, input, openSample, openSpriteGuide } = ws;
   const engine = useEngine();
-  const [imported, setImported] = useState<string[] | null>(null);
+  const [imported, setImported] = useState<OpenedCharacter | null>(null);
   // Only the errors of an import started here.
   const [tried, setTried] = useState(false);
   const importPack = async () => {
     setTried(true);
     setImported(null);
     setImported(await pickPackFolder());
+  };
+  const edit = async (path: string) => {
+    try {
+      ws.openIncomingFile(await readClipboardPath(path));
+    } catch (e) {
+      ws.setError(e instanceof Error ? e.message : String(e));
+    }
   };
   return (
     <div className="welcome" role="region" aria-label="일러스트 드롭 영역">
@@ -118,15 +126,15 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
           </section>
 
           <section className="welcome-card" aria-labelledby="welcome-pack">
-            <h2 id="welcome-pack">완성된 캐릭터 팩이 있어요</h2>
-            <p>src · public이 들어 있는 팩 폴더를 방송에 바로 쓸 때</p>
+            <h2 id="welcome-pack">완성된 캐릭터가 있어요</h2>
+            <p>flat2rig로 만든 캐릭터 결과 폴더를 받았을 때</p>
             <button
               data-action="import-pack"
               disabled={!!busy || !!engine.busy || !desktop}
               onClick={() => void importPack()}
             >
               <PackageOpen size={14} />
-              {engine.busy === "import" ? "가져오는 중…" : "팩 폴더 가져오기"}
+              {engine.busy === "import" ? "가져오는 중…" : "캐릭터 폴더 열기"}
             </button>
             {!desktop && <p className="welcome-note">{ENGINE_DESKTOP_ONLY}</p>}
             {tried && engine.error && (
@@ -137,7 +145,12 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
                 </button>
               </>
             )}
-            {imported && <ImportResult ids={imported} />}
+            {imported && (
+              <ImportResult
+                ids={imported.ids}
+                onEdit={imported.source ? () => void edit(imported.source!) : undefined}
+              />
+            )}
           </section>
         </div>
         <button className="text-button guide-link-btn" disabled={!!busy} onClick={openSpriteGuide}>
