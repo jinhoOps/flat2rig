@@ -21,6 +21,7 @@ const host = vi.hoisted(() => ({
   engineImportPacks: vi.fn(),
   engineInstallPack: vi.fn(),
   engineRemovePack: vi.fn(),
+  engineRestoreChloe: vi.fn(),
   engineStart: vi.fn(),
   engineAgentStatus: vi.fn(async () => ({ clients: [] })),
   engineAgentState: vi.fn(async (_body: Record<string, unknown>) => ({})),
@@ -255,6 +256,34 @@ describe("our characters", () => {
     await store.removeCharacter("f2r-test-a");
     expect(store.getEngineState().character).toBeUndefined();
     expect(localStorage.getItem(store.CHARACTER_KEY)).toBeNull();
+  });
+});
+
+describe("Chloe, the app's own character", () => {
+  const chloe = () => pack("f2r-chloe", "클로이");
+
+  it("is chosen first when nothing is, and labelled as the default character", async () => {
+    installed = [pack("hiyori"), pack("f2r-test-a", "테스트 A"), chloe()];
+    const { default: CastScreen } = await import("../src/cast/CastScreen");
+    await show(<CastScreen />);
+    expect(store.getEngineState().character).toBe("f2r-chloe");
+    const names = [...document.querySelectorAll(".cast-pick > span:last-child")].map((n) => n.textContent);
+    expect(names).toEqual(["테스트 A", "클로이 (기본 캐릭터)", "hiyori"]);
+    expect(document.body.textContent).not.toContain("클로이 다시 넣기");
+  });
+
+  it("can be added back from the default characters after being deleted", async () => {
+    host.engineRestoreChloe.mockImplementation(async () => {
+      installed = [...installed, chloe()];
+      return status;
+    });
+    await show(<EngineModal onShowStage={() => {}} />);
+    const add = [...document.querySelectorAll<HTMLButtonElement>("details.pack-builtin button")].find(
+      (b) => b.textContent === "클로이 다시 넣기",
+    )!;
+    await act(async () => add.click());
+    expect(host.engineRestoreChloe).toHaveBeenCalled();
+    expect(store.getEngineState().character).toBe("f2r-chloe");
   });
 });
 

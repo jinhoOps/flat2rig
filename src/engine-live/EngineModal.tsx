@@ -18,7 +18,7 @@ import {
   useEngine,
 } from "./store";
 import ErrorNote from "./ErrorNote";
-import { CharacterGroups, PackMeta, RemoveCharacter } from "./characters";
+import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "./characters";
 import { pickPackFolder, pickFolder } from "./pickers";
 import "./engine-live.css";
 
@@ -215,6 +215,7 @@ export default function EngineModal({
                   팩 폴더 가져오기
                 </button>
               </div>
+              {packs.length === 0 && <RestoreChloe />}
               {packs.length === 0 ? (
                 <p className="muted tiny">
                   아직 없어요. 재생 단계에서 “라이브로 움직이기”를 누르거나 팩 폴더를 가져오세요.
@@ -226,7 +227,7 @@ export default function EngineModal({
                     render={(pack, ours) => (
                       <li key={pack.id}>
                         <span title={pack.id}>
-                          {pack.name ?? pack.id}
+                          {packName(pack)}
                           <PackMeta pack={pack} packs={packs} />
                         </span>
                         <button

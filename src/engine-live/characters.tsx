@@ -2,15 +2,32 @@
 import { useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import type { EnginePackSummary } from "../engineHost";
-import { removeCharacter, useEngine } from "./store";
+import { removeCharacter, restoreChloe, useEngine } from "./store";
+import { CHLOE_ID, CHLOE_LABEL } from "./logic";
 import "./engine-live.css";
 
 /** Ours (`f2r-`, which the user put in and may delete) apart from the engine's own. */
 export function splitPacks(packs: EnginePackSummary[]) {
   return {
-    mine: packs.filter((p) => p.id.startsWith("f2r-")),
+    // The character the app carries comes after the ones the user made.
+    mine: packs
+      .filter((p) => p.id.startsWith("f2r-"))
+      .sort((a, b) => Number(a.id === CHLOE_ID) - Number(b.id === CHLOE_ID)),
     builtin: packs.filter((p) => !p.id.startsWith("f2r-")),
   };
+}
+
+export const packName = (pack: EnginePackSummary) => (pack.id === CHLOE_ID ? CHLOE_LABEL : (pack.name ?? pack.id));
+
+/** Offered while the engine has no Chloe (the user deleted her). */
+export function RestoreChloe() {
+  const { busy, packs } = useEngine();
+  if (packs.some((p) => p.id === CHLOE_ID)) return null;
+  return (
+    <button type="button" className="pack-restore" disabled={!!busy} onClick={() => void restoreChloe()}>
+      클로이 다시 넣기
+    </button>
+  );
 }
 
 /** "12월 17일 14:05": enough to tell two versions of the same day apart. */
@@ -41,9 +58,10 @@ export function CharacterGroups({
   return (
     <>
       {mine.map((p) => render(p, true))}
-      {builtin.length > 0 && (
+      {(builtin.length > 0 || !mine.some((p) => p.id === CHLOE_ID)) && (
         <details className="pack-builtin">
-          <summary>기본 캐릭터 {builtin.length}</summary>
+          <summary>기본 캐릭터{builtin.length > 0 && ` ${builtin.length}`}</summary>
+          <RestoreChloe />
           {builtin.map((p) => render(p, false))}
         </details>
       )}
@@ -55,7 +73,7 @@ export function CharacterGroups({
 export function RemoveCharacter({ pack }: { pack: EnginePackSummary }) {
   const { busy } = useEngine();
   const [asking, setAsking] = useState(false);
-  const name = pack.name ?? pack.id;
+  const name = packName(pack);
   if (!asking)
     return (
       <button type="button" className="pack-remove" aria-label={`${name} 삭제`} disabled={!!busy} onClick={() => setAsking(true)}>

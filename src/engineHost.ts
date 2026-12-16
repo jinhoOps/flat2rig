@@ -103,6 +103,11 @@ export function engineRemovePack(packId: string, installDir?: string): Promise<E
   return call("engine_remove_pack", { packId, installDir: installDir ?? null });
 }
 
+/** Adds Chloe again after the user deleted her. */
+export function engineRestoreChloe(installDir?: string): Promise<EngineStatus> {
+  return call("engine_restore_chloe", { installDir: installDir ?? null });
+}
+
 export function engineListPacks(installDir?: string): Promise<EnginePackSummary[]> {
   return call("engine_list_packs", { installDir: installDir ?? null });
 }

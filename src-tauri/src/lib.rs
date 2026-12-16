@@ -1061,6 +1061,7 @@ pub fn run() {
             engine_host::engine_install_pack,
             engine_host::engine_remove_pack,
             engine_host::engine_list_packs,
+            engine_host::engine_restore_chloe,
             engine_host::engine_agent_status,
             engine_host::engine_agent_state,
             engine_host::engine_agent_perform,

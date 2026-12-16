@@ -8,10 +8,10 @@ import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
 import { castCharacter, engineDir, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
-import { explainError, statusClientIds, type EngineError } from "../engine-live/logic";
+import { CHLOE_ID, explainError, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
-import { CharacterGroups, PackMeta, RemoveCharacter } from "../engine-live/characters";
+import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "../engine-live/characters";
 import ModeSwitch from "../app/ModeSwitch";
 import { requestMode } from "../app/mode";
 import { fireFace } from "./faces";
@@ -58,7 +58,10 @@ export default function CastScreen() {
   const [setup, setSetup] = useState(false);
   const [inTray, setInTray] = useState(false);
   const running = status?.state === "running" && !!status.baseUrl;
-  const current = packs.some((p) => p.id === character) ? character : packs[0]?.id;
+  // With nothing chosen yet, the app's own character comes before any other.
+  const current = packs.some((p) => p.id === character)
+    ? character
+    : (packs.find((p) => p.id === CHLOE_ID) ?? packs[0])?.id;
 
   const save = (patch: Partial<CastSettings>) =>
     setSettings((old) => {
@@ -226,13 +229,14 @@ export default function CastScreen() {
                   onClick={() => void castCharacter(p.id).catch(report)}
                 >
                   {avatars[p.id] ? <img src={avatars[p.id]} alt="" /> : <span className="cast-noavatar" />}
-                  <span>{p.name ?? p.id}</span>
+                  <span>{packName(p)}</span>
                 </button>
                 <PackMeta pack={p} packs={packs} />
                 {ours && <RemoveCharacter pack={p} />}
               </div>
             )}
           />
+          {!packs.length && installed && <RestoreChloe />}
           {!packs.length && (
             <button type="button" onClick={() => requestMode("work")}>
               만들기에서 캐릭터 만들기
