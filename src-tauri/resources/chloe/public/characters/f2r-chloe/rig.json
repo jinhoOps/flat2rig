@@ -276,9 +276,9 @@
       "src": "./characters/f2r-chloe/parts/eye_L_sclera.png",
       "bounds": {
         "x": 289.54,
-        "y": 201.86,
+        "y": 205.4,
         "w": 75.3,
-        "h": 124.09
+        "h": 120.55
       },
       "visible": true,
       "opacity": 1
@@ -340,9 +340,30 @@
       "src": "./characters/f2r-chloe/parts/eye_L_lashes_upper.png",
       "bounds": {
         "x": 291.31,
-        "y": 225.9,
+        "y": 229.79,
         "w": 72.12,
-        "h": 55.86
+        "h": 51.97
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_iris_crease",
+      "name": "쌍꺼풀 L",
+      "group": "face",
+      "zIndex": 11,
+      "pivot": [
+        322.49,
+        269.29
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/f2r-chloe/parts/eye_L_iris_crease.png",
+      "bounds": {
+        "x": 293.07,
+        "y": 225.9,
+        "w": 22.63,
+        "h": 9.9
       },
       "visible": true,
       "opacity": 1
@@ -351,7 +372,7 @@
       "id": "eye_L_closed",
       "name": "웃는 눈 L",
       "group": "face",
-      "zIndex": 11,
+      "zIndex": 12,
       "pivot": [
         322.49,
         269.29
@@ -372,7 +393,7 @@
       "id": "eye_R_sclera",
       "name": "눈 윤곽 R",
       "group": "face",
-      "zIndex": 12,
+      "zIndex": 13,
       "pivot": [
         207.6,
         274.46
@@ -382,9 +403,9 @@
       "src": "./characters/f2r-chloe/parts/eye_R_sclera.png",
       "bounds": {
         "x": 161.56,
-        "y": 208.23,
+        "y": 212.12,
         "w": 66.82,
-        "h": 117.72
+        "h": 113.84
       },
       "visible": true,
       "opacity": 1
@@ -393,7 +414,7 @@
       "id": "eye_R_sclera_iris",
       "name": "홍채 가림 R",
       "group": "face",
-      "zIndex": 13,
+      "zIndex": 14,
       "pivot": [
         207.6,
         274.46
@@ -414,7 +435,7 @@
       "id": "eye_R_iris",
       "name": "홍채 R",
       "group": "face",
-      "zIndex": 14,
+      "zIndex": 15,
       "pivot": [
         207.6,
         274.46
@@ -436,7 +457,7 @@
       "id": "eye_R_lashes_upper",
       "name": "속눈썹 R",
       "group": "face",
-      "zIndex": 15,
+      "zIndex": 16,
       "pivot": [
         207.6,
         274.46
@@ -446,9 +467,30 @@
       "src": "./characters/f2r-chloe/parts/eye_R_lashes_upper.png",
       "bounds": {
         "x": 163.68,
-        "y": 231.21,
+        "y": 235.8,
         "w": 63.64,
-        "h": 55.86
+        "h": 51.26
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_iris_crease",
+      "name": "쌍꺼풀 R",
+      "group": "face",
+      "zIndex": 17,
+      "pivot": [
+        207.6,
+        274.46
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/f2r-chloe/parts/eye_R_iris_crease.png",
+      "bounds": {
+        "x": 202.22,
+        "y": 231.21,
+        "w": 21.92,
+        "h": 8.48
       },
       "visible": true,
       "opacity": 1
@@ -457,7 +499,7 @@
       "id": "eye_R_closed",
       "name": "웃는 눈 R",
       "group": "face",
-      "zIndex": 16,
+      "zIndex": 18,
       "pivot": [
         207.6,
         274.46
@@ -478,7 +520,7 @@
       "id": "face_detail",
       "name": "턱선",
       "group": "face",
-      "zIndex": 17,
+      "zIndex": 19,
       "pivot": [
         268.69,
         344.34
@@ -499,7 +541,7 @@
       "id": "mouth_closed",
       "name": "다문 입",
       "group": "face",
-      "zIndex": 18,
+      "zIndex": 20,
       "pivot": [
         264.49,
         336.15
@@ -520,7 +562,7 @@
       "id": "mouth_cavity",
       "name": "벌린 입 안",
       "group": "face",
-      "zIndex": 19,
+      "zIndex": 21,
       "pivot": [
         264.49,
         336.15
@@ -541,7 +583,7 @@
       "id": "mouth_lip_open",
       "name": "벌린 입술",
       "group": "face",
-      "zIndex": 20,
+      "zIndex": 22,
       "pivot": [
         264.49,
         336.15
@@ -562,7 +604,7 @@
       "id": "mouth_pout",
       "name": "오므린 입",
       "group": "face",
-      "zIndex": 21,
+      "zIndex": 23,
       "pivot": [
         264.49,
         336.15
@@ -571,52 +613,10 @@
       "meshRows": 6,
       "src": "./characters/f2r-chloe/parts/mouth_pout.png",
       "bounds": {
-        "x": 246.41,
+        "x": 244.29,
         "y": 316.76,
-        "w": 36.06,
-        "h": 33.94
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "brow_L",
-      "name": "눈썹 L",
-      "group": "face",
-      "zIndex": 22,
-      "pivot": [
-        314.11,
-        197.27
-      ],
-      "meshCols": 8,
-      "meshRows": 2,
-      "src": "./characters/f2r-chloe/parts/brow_L.png",
-      "bounds": {
-        "x": 290.6,
-        "y": 190.2,
-        "w": 47.02,
-        "h": 14.14
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "brow_R",
-      "name": "눈썹 R",
-      "group": "face",
-      "zIndex": 23,
-      "pivot": [
-        183.84,
-        202.04
-      ],
-      "meshCols": 8,
-      "meshRows": 2,
-      "src": "./characters/f2r-chloe/parts/brow_R.png",
-      "bounds": {
-        "x": 154.85,
-        "y": 191.61,
-        "w": 57.98,
-        "h": 20.86
+        "w": 40.3,
+        "h": 37.12
       },
       "visible": true,
       "opacity": 1

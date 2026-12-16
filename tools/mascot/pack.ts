@@ -50,8 +50,6 @@ const FACE = read(
   [440, 620], [560, 500], [720, 470], [900, 500], [1000, 640], [990, 860], [960, 926], [860, 982], [700, 1004],
   [560, 984], [474, 924], [446, 860],
 );
-const BROW_R = read([416, 530], [564, 528], [566, 548], [440, 580], [416, 574]);
-const BROW_L = read([784, 516], [850, 510], [904, 536], [900, 552], [784, 548]);
 
 const trace = (path: InstanceType<typeof Path2D>, poly: ArrayLike<number>, closed = true) => {
   for (let i = 0; i < poly.length; i += 2) i ? path.lineTo(poly[i], poly[i + 1]) : path.moveTo(poly[i], poly[i + 1]);
@@ -143,7 +141,7 @@ const linesIn = (points: Pt[]) => (c: SKRSContext2D) => {
 /** Everything that is neither body, chin nor brow: the hair, and the outline around it. */
 function hairLines(c: SKRSContext2D) {
   lineArt(c);
-  cut(c, "remove", [...REGIONS, region(UNDER_HAIR), region(BROW_L), region(BROW_R)]);
+  cut(c, "remove", [...REGIONS, region(UNDER_HAIR)]);
   c.save();
   c.globalCompositeOperation = "destination-out";
   chinBand(12)(c);
@@ -203,7 +201,7 @@ function yAt(line: Poly, x: number): number {
 
 const LID_GAP = 8;
 /** How far the lid guide rises above the lash in its middle: what bends the shut eye into a curve. */
-const LID_RISE = 35;
+const LID_RISE = 30;
 const EYE_BOTTOM = 440;
 
 /**
@@ -269,7 +267,15 @@ function eyeSpecs(): Spec[] {
         id: `eye_${side}_lashes_upper`,
         name: `속눈썹 ${side}`,
         group: "face",
-        draw: (c) => solid(c, [brush(eye.open, LASH_OPEN), brush(eye.flick, [6, 4, 0.5]), brush(eye.crease, [0.5, 2.6, 0.5])]),
+        draw: (c) => solid(c, [brush(eye.open, LASH_OPEN), brush(eye.flick, [6, 4, 0.5])]),
+      },
+      // Apart from the lash, which it would smudge when shut. Named as iris so the engine fades it
+      // out with the closing eye, as the browser character does.
+      {
+        id: `eye_${side}_iris_crease`,
+        name: `쌍꺼풀 ${side}`,
+        group: "face",
+        draw: (c) => solid(c, [brush(eye.crease, [0.5, 2.6, 0.5])]),
       },
       // The engine shows this for a smiling eye; a blink bends the lash above instead.
       { id: `eye_${side}_closed`, name: `웃는 눈 ${side}`, group: "face", draw: (c) => solid(c, [brush(eye.smile, LASH_SHUT)]) },
@@ -282,7 +288,7 @@ function eyeSpecs(): Spec[] {
 /** The open mouth is drawn taller than at rest: the engine shows it scaled from 0.24 upwards. */
 const OPEN_DRAWN = 1.55;
 /** The rounded mouth is drawn a little wide: the engine narrows it. */
-const POUT_WIDTH = 0.62;
+const POUT_WIDTH = 0.7;
 
 const fillMouth = (poly: Poly) => (c: SKRSContext2D) => {
   c.fillStyle = PAPER;
@@ -392,9 +398,7 @@ function specs(): Spec[] {
     { id: "mouth_closed", name: "다문 입", group: "face", draw: both(mouthShape(1, 1, 0)) },
     { id: "mouth_cavity", name: "벌린 입 안", group: "face", draw: fillMouth(mouthShape(OPEN_DRAWN, 1, 0)) },
     { id: "mouth_lip_open", name: "벌린 입술", group: "face", draw: lineMouth(mouthShape(OPEN_DRAWN, 1, 0)) },
-    { id: "mouth_pout", name: "오므린 입", group: "face", draw: both(mouthShape(0.86, POUT_WIDTH, 1)) },
-    { id: "brow_L", name: "눈썹 L", group: "face", draw: linesIn(BROW_L) },
-    { id: "brow_R", name: "눈썹 R", group: "face", draw: linesIn(BROW_R) },
+    { id: "mouth_pout", name: "오므린 입", group: "face", draw: both(mouthShape(0.95, POUT_WIDTH, 1)) },
     {
       id: "hair_bangs",
       name: "앞머리",

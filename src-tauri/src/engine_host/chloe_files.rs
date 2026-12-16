@@ -16,20 +16,18 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/body_back.png"),
     ),
     (
-        "public/characters/f2r-chloe/parts/brow_L.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/brow_L.png"),
-    ),
-    (
-        "public/characters/f2r-chloe/parts/brow_R.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/brow_R.png"),
-    ),
-    (
         "public/characters/f2r-chloe/parts/eye_L_closed.png",
         include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/eye_L_closed.png"),
     ),
     (
         "public/characters/f2r-chloe/parts/eye_L_iris.png",
         include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/eye_L_iris.png"),
+    ),
+    (
+        "public/characters/f2r-chloe/parts/eye_L_iris_crease.png",
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/eye_L_iris_crease.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/eye_L_lashes_upper.png",
@@ -54,6 +52,12 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
     (
         "public/characters/f2r-chloe/parts/eye_R_iris.png",
         include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/eye_R_iris.png"),
+    ),
+    (
+        "public/characters/f2r-chloe/parts/eye_R_iris_crease.png",
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/eye_R_iris_crease.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/eye_R_lashes_upper.png",
