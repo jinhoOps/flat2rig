@@ -1,0 +1,202 @@
+/** Pure logic of the broadcast screen: faces and their hotkeys, the OBS address, saved choices. */
+import type { FrameData, Framing } from "../engine-live/framing";
+
+export const FACES = [
+  { id: "smile", label: "눈웃음" },
+  { id: "laugh", label: "크게 웃기" },
+  { id: "happy", label: "입 벌려 웃기" },
+  { id: "focused", label: "집중" },
+  { id: "amused", label: "즐거움" },
+  { id: "sleepy", label: "졸림" },
+  { id: "shy", label: "수줍음" },
+  { id: "surprised", label: "놀람" },
+  { id: "smug", label: "우쭐" },
+  { id: "clear", label: "표정 지우기" },
+] as const;
+export type FaceId = (typeof FACES)[number]["id"];
+
+// ---- Hotkeys ----
+
+/** Accelerators in the global-shortcut plugin's spelling; "" means no key. */
+export type Hotkeys = Record<FaceId, string>;
+export const HOTKEY_KEY = "flat2rig.castHotkeys";
+
+export function defaultHotkeys(): Hotkeys {
+  const keys = Object.fromEntries(FACES.map((f, i) => [f.id, i < 7 ? `Control+Digit${i + 1}` : ""])) as Hotkeys;
+  keys.clear = "Control+Digit0";
+  return keys;
+}
+
+export function readHotkeys(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): Hotkeys {
+  const keys = defaultHotkeys();
+  try {
+    const saved = JSON.parse(storage?.getItem(HOTKEY_KEY) ?? "{}") as Record<string, unknown>;
+    for (const { id } of FACES) if (typeof saved[id] === "string") keys[id] = saved[id] as string;
+  } catch {
+    /* the defaults */
+  }
+  return keys;
+}
+
+export function writeHotkeys(keys: Hotkeys, storage: Pick<Storage, "setItem"> | undefined = globalThis.localStorage) {
+  try {
+    storage?.setItem(HOTKEY_KEY, JSON.stringify(keys));
+  } catch {
+    /* kept for this run only */
+  }
+}
+
+/** One key has one face: whoever had it loses it. */
+export function assignHotkey(keys: Hotkeys, id: FaceId, accelerator: string): Hotkeys {
+  const next = { ...keys };
+  if (accelerator) for (const f of FACES) if (next[f.id] === accelerator) next[f.id] = "";
+  next[id] = accelerator;
+  return next;
+}
+
+interface KeyPress {
+  code: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+}
+
+const TYPING =
+  /^(Key[A-Z]|Digit\d|Numpad\w+|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Slash|Backslash|Backquote|Insert|Delete|Home|End|PageUp|PageDown|Arrow\w+|Space)$/;
+
+/**
+ * The accelerator of a key press, or null while only modifiers are down and for keys that would be
+ * taken away from typing: a letter or digit needs Ctrl, Alt or the Windows key.
+ */
+export function acceleratorFromKey(e: KeyPress): string | null {
+  const functionKey = /^F([1-9]|1\d|2[0-4])$/.test(e.code);
+  if (!functionKey && !(TYPING.test(e.code) && (e.ctrlKey || e.altKey || e.metaKey))) return null;
+  return [e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super", e.code]
+    .filter(Boolean)
+    .join("+");
+}
+
+export const hotkeyText = (accelerator: string) =>
+  accelerator
+    ? accelerator.replace("Control", "Ctrl").replace("Super", "Win").replace("Digit", "").replace("Key", "").replace("Numpad", "Num ")
+    : "없음";
+
+// ---- OBS ----
+
+export const OBS_SIZES: Record<Framing, { width: number; height: number }> = {
+  full: { width: 720, height: 1080 },
+  upper: { width: 960, height: 1080 },
+  face: { width: 720, height: 720 },
+};
+
+export interface ObsView {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
+
+const FILL = 0.95;
+
+/**
+ * The engine's `zoom`/`panX`/`panY` that show one framing in a source of this shape. Its page fits
+ * the rig canvas into the view, scales by `zoom`, then moves by `pan` in clip space (±1, +y up).
+ */
+export function obsView(data: FrameData, framing: Framing, size: { width: number; height: number }): ObsView {
+  const box = data[framing];
+  const model = data.width / data.height;
+  const view = size.width / size.height;
+  const sx = view > model ? model / view : 1;
+  const sy = view > model ? 1 : view / model;
+  const boxW = (box.x1 - box.x0) / data.width;
+  const boxH = (box.y1 - box.y0) / data.height;
+  const zoom = FILL * Math.min(1 / (boxW * sx), 1 / (boxH * sy));
+  const panX = -((box.x0 + box.x1) / data.width - 1) * sx * zoom;
+  let panY = ((box.y0 + box.y1) / data.height - 1) * sy * zoom;
+  // Art cut off by its canvas sits on the bottom edge instead of floating with a straight cut.
+  if (framing === "full" && data.cut && boxH * sy * zoom < 1) panY = -1 + ((box.y1 / data.height) * 2 - 1) * sy * zoom;
+  const round = (v: number) => Math.round(v * 1000) / 1000 || 0;
+  return { zoom: round(zoom), panX: round(panX), panY: round(panY) };
+}
+
+/**
+ * The transparent Browser Source. A given view is locked, so nothing else can move it. It never
+ * asks for a webcam (no `source=webcam`): only tracking values reach it.
+ */
+export function obsUrl(baseUrl: string, characterId: string | undefined, view: ObsView | null): string {
+  const params = new URLSearchParams({ obs: "1" });
+  if (characterId) params.set("char", characterId);
+  if (view) {
+    params.set("lockView", "1");
+    params.set("zoom", view.zoom.toFixed(3));
+    params.set("panX", view.panX.toFixed(3));
+    params.set("panY", view.panY.toFixed(3));
+  }
+  return `${baseUrl}/?${params}`;
+}
+
+/** The engine's first choice of port; another one changes the address OBS has to open. */
+export const ENGINE_PORT = 17431;
+
+// ---- Saved choices ----
+
+export interface CastSettings {
+  tracking: "webcam" | "iphone";
+  /** Device labels; "" is the system default. */
+  camera: string;
+  mic: string;
+  lipSync: boolean;
+  iphoneIp: string;
+  /** Draw the character on the broadcast screen. */
+  showCharacter: boolean;
+}
+
+export const SETTINGS_KEY = "flat2rig.cast";
+const DEFAULTS: CastSettings = { tracking: "webcam", camera: "", mic: "", lipSync: false, iphoneIp: "", showCharacter: true };
+
+export function readSettings(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): CastSettings {
+  try {
+    const saved = JSON.parse(storage?.getItem(SETTINGS_KEY) ?? "{}") as Partial<CastSettings>;
+    return { ...DEFAULTS, ...saved };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+export function writeSettings(settings: CastSettings, storage: Pick<Storage, "setItem"> | undefined = globalThis.localStorage) {
+  try {
+    storage?.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    /* kept for this run only */
+  }
+}
+
+/** What the camera window reports: numbers and names only, never a picture. */
+export interface TrackerReport {
+  camera: "off" | "starting" | "on" | "error";
+  error?: string;
+  face?: boolean;
+  fps?: number;
+  /** Landmark positions, 0..1 of the camera frame, for the dot diagram. */
+  points?: [number, number][];
+  mic?: boolean;
+  device?: string;
+  cameras?: string[];
+  mics?: string[];
+}
+
+export function trackingText(report: TrackerReport): string {
+  if (report.camera === "off") return "꺼짐";
+  if (report.camera === "starting") return "카메라 여는 중…";
+  if (report.camera === "error") return cameraErrorText(report.error);
+  if (report.face === undefined) return "카메라 선택됨";
+  return report.face ? `얼굴 찾음 · ${report.fps ?? 0}fps` : "얼굴 못 찾음";
+}
+
+export function cameraErrorText(error: string | undefined): string {
+  if (error === "NotFoundError" || error === "OverconstrainedError") return "카메라를 찾지 못했어요.";
+  if (error === "NotReadableError" || error === "AbortError") return "다른 프로그램이 카메라를 쓰고 있어요.";
+  if (error === "NotAllowedError" || error === "SecurityError")
+    return "카메라 권한이 막혀 있어요. Windows 설정 → 개인 정보 → 카메라를 확인하세요.";
+  return `카메라를 켜지 못했어요. ${error ?? ""}`;
+}

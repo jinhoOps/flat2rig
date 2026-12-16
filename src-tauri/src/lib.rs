@@ -1,4 +1,5 @@
 pub mod analysis;
+mod cast;
 pub mod core;
 pub mod engine_host;
 pub mod inference;
@@ -6,6 +7,7 @@ pub mod ming;
 pub mod pet;
 pub mod rig;
 pub mod seethrough;
+mod tray;
 pub mod updater;
 use analysis::{
     detector::{detect_faces, FaceCandidate, DEFAULT_FACE_SCORE_THRESHOLD},
@@ -997,7 +999,11 @@ async fn read_pasted_path(path: String) -> Result<PastedPathFile, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .on_window_event(pet::close_with_main)
+        .on_permission_request(cast::refuse_capture)
+        .on_window_event(|window, event| {
+            pet::close_with_main(window, event);
+            cast::on_window_event(window, event);
+        })
         .setup(|app| {
             let app_data_dir = app.path().app_local_data_dir().ok();
             let analysis_state = AnalysisState::new(app_data_dir).map_err(std::io::Error::other)?;
@@ -1011,9 +1017,13 @@ pub fn run() {
             }
             Ok(())
         })
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::show_main(app)
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(engine_host::plugin())
         .invoke_handler(tauri::generate_handler![
             generate_parts,
@@ -1056,7 +1066,14 @@ pub fn run() {
             engine_host::engine_agent_perform,
             engine_host::engine_agent_interrupt,
             engine_host::engine_import_packs,
-            engine_host::engine_open_link
+            engine_host::engine_open_link,
+            engine_host::engine_bridge,
+            engine_host::engine_pack_preview,
+            cast::open_tracker_window,
+            cast::close_tracker_window,
+            tray::app_is_live,
+            tray::hide_to_tray,
+            tray::show_main_window
         ])
         .run(tauri::generate_context!())
         .expect("failed to run flat2rig");

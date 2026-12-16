@@ -11,7 +11,7 @@ mod relay;
 #[cfg(test)]
 mod tests;
 
-pub use pack::{PackFile, PackSummary};
+pub use pack::{PackFile, PackPreview, PackSummary};
 pub use process::ToolInfo;
 
 use serde::{Deserialize, Serialize};
@@ -261,6 +261,11 @@ pub struct EngineHost {
 }
 
 impl EngineHost {
+    /// Address of the engine once it answers.
+    pub(crate) fn ready_base_url(&self) -> Option<String> {
+        self.link("studio").ok()
+    }
+
     pub fn new(app_data: PathBuf) -> Self {
         Self {
             app_data,
@@ -569,6 +574,41 @@ pub async fn engine_agent_perform(app: tauri::AppHandle, body: Value) -> Result<
 pub async fn engine_agent_interrupt(app: tauri::AppHandle, body: Value) -> Result<Value, String> {
     blocking(app, move |_, host| {
         host.agent(relay::Endpoint::Interrupt, Some(&body))
+    })
+    .await
+}
+
+/// The engine's webcam/OBS/iPhone bridges, for the broadcast screen.
+#[tauri::command]
+pub async fn engine_bridge(
+    app: tauri::AppHandle,
+    target: String,
+    body: Option<Value>,
+) -> Result<Value, String> {
+    let endpoint = match target.as_str() {
+        "obs-status" => relay::Endpoint::ObsStatus,
+        "iphone-status" => relay::Endpoint::IphoneStatus,
+        "iphone-connect" => relay::Endpoint::IphoneConnect,
+        "iphone-disconnect" => relay::Endpoint::IphoneDisconnect,
+        _ => return Err("알 수 없는 요청입니다.".into()),
+    };
+    let body = match endpoint {
+        relay::Endpoint::IphoneConnect => Some(body.ok_or("iPhone 주소가 없습니다.")?),
+        relay::Endpoint::IphoneDisconnect => Some(Value::Object(Default::default())),
+        _ => None,
+    };
+    blocking(app, move |_, host| host.agent(endpoint, body.as_ref())).await
+}
+
+/// Avatar and rig of an installed pack, readable while the engine is off.
+#[tauri::command]
+pub async fn engine_pack_preview(
+    app: tauri::AppHandle,
+    pack_id: String,
+    install_dir: Option<String>,
+) -> Result<PackPreview, String> {
+    blocking(app, move |_, host| {
+        host.pack_preview(&pack_id, install_dir.as_deref())
     })
     .await
 }

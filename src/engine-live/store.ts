@@ -457,6 +457,26 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
   }
 }
 
+// ---- Broadcast ----
+
+/** The broadcast screen's character change: there is no stage in this window to drive. */
+export async function castCharacter(id: string) {
+  selectCharacter(id);
+  dropFace();
+  set({ smile: null, expression: "default", sliders: {}, mode: "auto" });
+  if (state.status?.state !== "running") return;
+  await host.engineAgentState({ characterId: id });
+  await host.engineAgentState({ expression: "default", params: null });
+}
+
+/** Sends the character and face to a page that has just connected. */
+export async function syncCast() {
+  if (state.character) await host.engineAgentState({ characterId: state.character });
+  const params = current();
+  lastSent = JSON.stringify(params);
+  await host.engineAgentState({ expression: state.expression, params });
+}
+
 // ---- Controls ----
 
 const sendParams = latestOnly((params: Record<string, number> | null) =>
