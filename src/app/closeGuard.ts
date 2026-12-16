@@ -23,18 +23,25 @@ export const closeNow = () => getCurrentWindow().destroy();
 interface Unsaved {
   dirty: () => boolean;
   ask: () => void;
+  save?: () => Promise<boolean>;
 }
 let editor: Unsaved | null = null;
 
 export const hasUnsaved = () => !!editor?.dirty();
 export const askUnsaved = () => editor?.ask();
+/** Saves without asking where the app can (the library); false when it cannot or failed. */
+export const saveUnsaved = async () => (await editor?.save?.()) ?? false;
 
 /** The editor's word on its unsaved work, while it is mounted. */
-export function useCloseGuard(dirty: boolean, ask: () => void) {
-  const latest = useRef({ dirty, ask });
-  latest.current = { dirty, ask };
+export function useCloseGuard(dirty: boolean, ask: () => void, save?: () => Promise<boolean>) {
+  const latest = useRef({ dirty, ask, save });
+  latest.current = { dirty, ask, save };
   useEffect(() => {
-    const mine: Unsaved = { dirty: () => latest.current.dirty, ask: () => latest.current.ask() };
+    const mine: Unsaved = {
+      dirty: () => latest.current.dirty,
+      ask: () => latest.current.ask(),
+      save: async () => (await latest.current.save?.()) ?? false,
+    };
     editor = mine;
     return () => {
       if (editor === mine) editor = null;

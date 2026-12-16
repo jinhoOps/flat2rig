@@ -1,0 +1,102 @@
+.recent {
+  width: 100%;
+  margin: 4px 0 18px;
+  text-align: left;
+}
+.recent-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.recent-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+}
+.recent button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.recent-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 2px 2px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  max-height: 330px;
+  overflow-y: auto;
+}
+.recent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.recent button.recent-open {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  color: var(--ink-primary);
+}
+.recent-thumb {
+  display: flex;
+  justify-content: center;
+  height: 96px;
+  border-radius: 6px;
+  background: var(--surface-sunken);
+}
+.recent-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.recent-open strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-open small {
+  color: var(--ink-muted);
+}
+.recent-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.recent-actions input {
+  flex: 1;
+  min-width: 0;
+}
+.recent-confirm p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.recent button.recent-danger {
+  color: var(--danger);
+}
+.save-status {
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.save-status.is-unsaved {
+  color: var(--ink-secondary);
+}

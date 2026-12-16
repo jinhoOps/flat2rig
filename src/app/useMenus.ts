@@ -12,6 +12,7 @@ import type { Document } from "./useDocument";
 import type { Exports } from "./useExports";
 import type { SeeThrough } from "./useSeeThrough";
 import type { Ming } from "./useMing";
+import type { Library } from "./useLibrary";
 
 /** Menu bar, canvas caption and view toggles. */
 export function useMenus(
@@ -25,6 +26,7 @@ export function useMenus(
   exports: Exports,
   seeThrough: SeeThrough,
   ming: Ming,
+  library: Library,
 ) {
   const { isBusy } = runner;
   const { project, total, historyCount, undo, redo } = store;
@@ -57,8 +59,8 @@ export function useMenus(
   const { openUpdates } = appUpdate;
   const { openModels } = models;
   const { addEmptyPart, addDynamicLayer } = partList;
-  const { openInput, input, openSample } = doc;
-  const { save, exportArtPsdForEdit, reimportPsdInput, exportCurrentFramePng, csv, csvInput } = exports;
+  const { openInput, input, openSample, openFromLibrary } = doc;
+  const { save, exportProjectFile, exportArtPsdForEdit, reimportPsdInput, exportCurrentFramePng, csv, csvInput } = exports;
   const { runSeeThroughDecompose, openSeeThroughSettings } = seeThrough;
   const { runMingDecompose, openMingSettings } = ming;
   const captionMode = !project
@@ -133,8 +135,20 @@ export function useMenus(
           onSelect: () => void runMingDecompose(),
         },
         { label: "Ming(ComfyUI) 설정…", disabled: isBusy, onSelect: openMingSettings },
+        ...(library.entries.length
+          ? ([
+              "separator",
+              ...library.entries.slice(0, 5).map((entry) => ({
+                label: `최근 프로젝트 · ${entry.name}`,
+                checked: entry.id === library.openId,
+                disabled: isBusy,
+                onSelect: () => openFromLibrary(entry),
+              })),
+            ] as const)
+          : []),
         "separator",
         { label: "저장", shortcut: "Ctrl+S", disabled: !project || isBusy, onSelect: save },
+        { label: ".flat2rig 파일로 내보내기…", disabled: !project || isBusy, onSelect: exportProjectFile },
         {
           label: "내보내기…",
           shortcut: "Ctrl+E",

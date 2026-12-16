@@ -3,6 +3,7 @@ mod cast;
 pub mod core;
 pub mod engine_host;
 pub mod inference;
+mod library;
 pub mod ming;
 pub mod pet;
 pub mod rig;
@@ -1033,6 +1034,12 @@ pub fn run() {
             compute_exposure_map,
             fill_part_occlusion,
             save_artifact,
+            library::library_list,
+            library::library_save,
+            library::library_load,
+            library::library_delete,
+            library::library_rename,
+            library::library_reveal,
             read_pasted_path,
             get_model_status,
             set_model_path,

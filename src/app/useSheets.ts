@@ -59,7 +59,7 @@ export function useSheets(runner: TaskRunner, store: ProjectStore, view: Workspa
       }
       return;
     }
-    if (!force && doc.asksBeforeReplacing("sheets", own, () => openSheets(files, true))) return;
+    if (!force && doc.asksBeforeReplacing(own.name, () => openSheets(files, true))) return;
     doc.clearPendingDrop();
     const jobId = ++analysisJobSeq.current;
     void task("파츠 시트 자르는 중", async (signal, report) => {
@@ -85,7 +85,7 @@ export function useSheets(runner: TaskRunner, store: ProjectStore, view: Workspa
       let project = buildProject(spec.name, face, cut.layers, width, height);
       if (cut.turn < TURN.full) project.engineExport = { headTurn: "soft" };
       project = synthesizeShapeAssetsForProject(project, restComposite(cut.layers, width, height).data, true);
-      doc.showProject(project);
+      doc.showProject(project, "sheets");
       store.setDirty(true);
       setSheetFindings(cut.findings);
       view.setModal("sheetReport");

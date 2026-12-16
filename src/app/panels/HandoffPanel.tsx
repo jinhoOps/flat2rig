@@ -51,7 +51,7 @@ export default function HandoffPanel({ ws }: { ws: Workspace }) {
           {csv ? "Cubism CSV 샘플 연결됨" : "Cubism CSV 샘플 연결"}
         </button>
         <p className="muted tiny">
-          활성 대체 눈·입 모양 및 표정·물리 설정은 .flat2rig에 저장됩니다. 기본 PSD에는 기준 파츠만 포함되며
+          활성 대체 눈·입 모양 및 표정·물리 설정은 프로젝트에 저장됩니다. 기본 PSD에는 기준 파츠만 포함되며
           메쉬·키폼은 Cubism에서 적용합니다.
         </p>
       </section>

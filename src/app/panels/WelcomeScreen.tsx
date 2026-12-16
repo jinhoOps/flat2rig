@@ -8,6 +8,7 @@ import { pickPackFolder } from "../../engine-live/pickers";
 import { useEngine } from "../../engine-live/store";
 import ErrorNote from "../../engine-live/ErrorNote";
 import ImportResult from "../../engine-live/ImportResult";
+import RecentProjects from "./RecentProjects";
 
 /** Start screen: three cards, one for each thing the user may already have. */
 export default function WelcomeScreen({ ws }: { ws: Workspace }) {
@@ -31,6 +32,7 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
           <br />
           PSD와 그림은 여기에 끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.
         </p>
+        {ws.library?.available && <RecentProjects ws={ws} />}
         <div className="welcome-cards">
           <section className="welcome-card" aria-labelledby="welcome-psd">
             <h2 id="welcome-psd">레이어 PSD가 있어요</h2>
@@ -44,10 +46,13 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
               <Layers size={18} />
               레이어 PSD 열기
             </button>
-            <button data-action="open-project" disabled={!!busy} onClick={() => projectInput.current?.click()}>
-              <FolderOpen size={14} />
-              저장한 프로젝트 열기
-            </button>
+            {/* The desktop app lists them above, and imports files from there. */}
+            {!ws.library?.available && (
+              <button data-action="open-project" disabled={!!busy} onClick={() => projectInput.current?.click()}>
+                <FolderOpen size={14} />
+                저장한 프로젝트 열기
+              </button>
+            )}
           </section>
 
           <section className="welcome-card" aria-labelledby="welcome-art">

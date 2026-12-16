@@ -23,12 +23,13 @@ import type { Prompts } from "./usePrompts";
 import { applyAnalysisResponse } from "./landmarks";
 import { faceFromLayers } from "../layerLandmarks";
 import type { AutoSeparation } from "./autoSeparation/useAutoSeparation";
+import type { Library } from "./useLibrary";
+import { type LibraryMeta, type LibrarySource, loadFromLibrary } from "../library/api";
 
+/** What waits while the open work is saved, and how to open it afterwards. */
 interface PendingDrop {
-  kind: "image" | "project" | "psd" | "sheets";
-  file: File;
-  /** How to open what this hook does not load itself (a sheet folder; `file` is its `sheets.json`). */
-  resume?: () => void;
+  name: string;
+  open: () => void;
 }
 
 /** Opening projects, layered PSDs and illustrations. */
@@ -39,6 +40,7 @@ export function useDocument(
   rig: RigMeshes,
   prompts: Prompts,
   autoSeparation: AutoSeparation,
+  library: Library,
 ) {
   const { setDoneNotice, task, notify, analysisJobSeq, celebrate, setError } = runner;
   const { replaceProject, setDirty, update, projectRef, dirty, project } = store;
@@ -54,25 +56,46 @@ export function useDocument(
   const psdInput = useRef<HTMLInputElement>(null);
   const openInput = useRef<HTMLInputElement>(null);
   const partInput = useRef<HTMLInputElement>(null);
+  /** A save before switching projects is on its way. */
+  const switching = useRef(false);
   /** Shows another project with everything that belonged to the previous one cleared. */
-  const reset = (p: Project) => {
-    replaceProject(p);
+  const reset = (p: Project, from: { source: LibrarySource | string; id?: string }) => {
+    replaceProject(p, from);
     resetView(p);
     resetRig(p);
     resetPrompts();
     loadSettings(p);
     setDoneNotice(null);
   };
-  /** Holds the file back behind the save dialog while there is work that it would replace. */
-  const asksBeforeReplacing = (kind: PendingDrop["kind"], file: File, resume?: () => void) => {
+  /**
+   * True when `open` has to wait: the desktop app first saves the open work into the library and
+   * asks only when that fails; the web build asks whether to download it.
+   */
+  const asksBeforeReplacing = (name: string, open: () => void) => {
     const cur = projectRef.current;
-    if (!cur || !(dirty || cur.parts.length > 0)) return false;
-    setPendingDrop({ kind, file, resume });
-    setModal("replaceWorkspace");
+    if (!cur) return false;
+    const ask = () => {
+      setPendingDrop({ name, open });
+      setModal("replaceWorkspace");
+    };
+    if (library.available) {
+      if (!store.dirtyRef.current) return false;
+      if (!switching.current) {
+        switching.current = true;
+        void library.flush().then((saved) => {
+          switching.current = false;
+          if (saved) open();
+          else ask();
+        });
+      }
+      return true;
+    }
+    if (!(dirty || cur.parts.length > 0)) return false;
+    ask();
     return true;
   };
   const openProjectFile = (file?: File, force = false) => {
-    if (!file || (!force && asksBeforeReplacing("project", file))) return;
+    if (!file || (!force && asksBeforeReplacing(file.name, () => openProjectFile(file, true)))) return;
     setPendingDrop(null);
     void task("프로젝트 불러오는 중", async (signal) => {
       const loaded = loadProject(new Uint8Array(await file.arrayBuffer()));
@@ -82,19 +105,38 @@ export function useDocument(
         loaded.parts.length > 0
           ? synthesizeShapeAssetsForProject(loaded, pixels(img, loaded.width, loaded.height), false)
           : loaded;
-      reset(prepared);
+      reset(prepared, { source: "file" });
+      // A file from disk is copied into the library; the file itself is left alone.
+      if (library.available) setDirty(true);
       notify("프로젝트를 불러왔습니다.");
     });
   };
-  const openImage = (file?: File, force = false) => {
-    if (!file || (!force && asksBeforeReplacing("image", file))) return;
+  const openFromLibrary = (meta: LibraryMeta, force = false) => {
+    if (project && library.openId === meta.id) return;
+    if (!force && asksBeforeReplacing(meta.name, () => openFromLibrary(meta, true))) return;
+    setPendingDrop(null);
+    void task("프로젝트 불러오는 중", async (signal) => {
+      const loaded = { ...loadProject(await loadFromLibrary(meta.id)), name: meta.name };
+      const img = await loadImage(loaded.source);
+      signal.throwIfAborted();
+      const prepared =
+        loaded.parts.length > 0
+          ? synthesizeShapeAssetsForProject(loaded, pixels(img, loaded.width, loaded.height), false)
+          : loaded;
+      reset(prepared, { id: meta.id, source: meta.source });
+      library.noteSaved(meta.id, meta.updatedAt);
+    });
+  };
+  const openImage = (file?: File, force = false, source: LibrarySource = "image") => {
+    if (!file || (!force && asksBeforeReplacing(file.name, () => openImage(file, true, source)))) return;
     setPendingDrop(null);
     const jobId = ++analysisJobSeq.current;
     void task("이미지 준비 · 얼굴 검출 중", async (signal, report) => {
       report(0, 2, "이미지 준비");
       const p = await readImage(file);
       signal.throwIfAborted();
-      reset(p);
+      reset(p, { source });
+      setDirty(true);
       const data = pixels(await loadImage(p.source), p.width, p.height);
       report(1, 2, "얼굴 검출");
       const res = await analyzeFace(data, p.width, p.height, null, jobId, signal);
@@ -107,7 +149,7 @@ export function useDocument(
     });
   };
   const openPsd = (file?: File, force = false) => {
-    if (!file || (!force && asksBeforeReplacing("psd", file))) return;
+    if (!file || (!force && asksBeforeReplacing(file.name, () => openPsd(file, true)))) return;
     setPendingDrop(null);
     void task("레이어 PSD 읽는 중", async (signal, report) => {
       if (file.size > MAX_PSD_BYTES) throw new Error("PSD 최대 크기는 300MB입니다.");
@@ -137,7 +179,10 @@ export function useDocument(
       let build = buildPsdParts(session);
       signal.throwIfAborted();
       let next = projectFromLayerBuild(session, build);
-      reset(next);
+      // Whatever is still unsaved in the project this one replaces.
+      if (library.available) await library.flush();
+      reset(next, { source: "psd" });
+      setDirty(true);
       report(1, steps, "얼굴 검출 (합성 이미지)");
       const res = await analyzeFace(build.composite, build.width, build.height, null, jobId, signal);
       signal.throwIfAborted();
@@ -202,13 +247,12 @@ export function useDocument(
     setPendingDrop(null);
     setModal(null);
     if (!drop) return;
-    if (drop.kind === "sheets") drop.resume?.();
-    else ({ project: openProjectFile, psd: openPsd, image: openImage })[drop.kind](drop.file, true);
+    drop.open();
   };
   /** Start screen or PSD mapping: one task fills the window, so the editing panels stay away. */
   const focusMode = !project || !!psdSession;
   const openSample = () => {
-    void demoFile().then(openImage);
+    void demoFile().then((file) => openImage(file, false, "sample"));
   };
   return {
     pendingDrop,
@@ -221,13 +265,14 @@ export function useDocument(
     openInput,
     partInput,
     openProjectFile,
+    openFromLibrary,
     openImage,
     openPsd,
     generateFromPsd,
     asksBeforeReplacing,
     clearPendingDrop: () => setPendingDrop(null),
     /** Shows a project built elsewhere in place of the open one. */
-    showProject: reset,
+    showProject: (p: Project, source: LibrarySource) => reset(p, { source }),
     openIncomingFile,
     openPendingDrop,
     focusMode,
