@@ -9,6 +9,7 @@ locks and rear hair are whole layers drawn by the local image model and register
 
 import copy
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 
 import char_layers
+import hairsheet
 import lib
 import recut
 
@@ -226,20 +228,21 @@ def build(cfg, original, fg, fused, crops, shape):
     across = np.abs(xx - split)
     # Its end drops smoothly from the temples into the fringe, so no straight edge is left.
     bangs[..., 3] *= recut.jagged(xx, yy, eye_y - gap * 0.2 + np.clip(gap * cfg["fringe"] * 1.3 - across, 0, None) * 2.5, gap * 0.3)
-    # The head art ends in a torn tip past the hood on the viewer's left: it becomes one pointed strand instead.
-    tip = cfg["leftStrand"]
-    shade = np.median(bangs[..., :3][(bangs[..., 3] > 0.95) & (bangs[..., :3] @ LUMA < 0.4) & (yy < eye_y - gap * 0.3)], axis=0)
-    bangs[..., 3] *= 1 - lib.poly_mask(shape, tip["cut"])
-    strand = lib.layer(np.ones(shape + (3,), np.float32) * shade, lib.poly_mask(shape, tip["shape"]))
-    bangs = lib.over(bangs, strand).astype(np.float32)
-    edge = lib.stroke_mask(shape, lib.spline(tip["edge"]), [5, 9, 8, 3])
-    bangs[..., :3] = bangs[..., :3] * (1 - edge[..., None]) + np.array(cfg["outline"], np.float32) / 255 * 0.7 * edge[..., None]
-    bangs[..., 3] = np.maximum(bangs[..., 3], edge)
-    bangs[..., 3] *= ~((outer < 34) & (yy < eye_y) & ndimage.binary_dilation(hood_mask, iterations=26))
-    # Where the hood's side arches away from the hair you look into it: lining, not background. It is part of
-    # the front piece so that it turns with the hood.
-    lining = np.ones(shape + (3,), np.float32) * (fur * np.array([0.9, 0.87, 0.93], np.float32)).astype(np.float32)
-    bangs = lib.over(bangs, lib.layer(lining, lib.poly_mask(shape, cfg["hoodLining"], smooth=False))).astype(np.float32)
+    if not cfg.get("hairSheets"):
+        # The head art ends in a torn tip past the hood on the viewer's left: it becomes one pointed strand instead.
+        tip = cfg["leftStrand"]
+        shade = np.median(bangs[..., :3][(bangs[..., 3] > 0.95) & (bangs[..., :3] @ LUMA < 0.4) & (yy < eye_y - gap * 0.3)], axis=0)
+        bangs[..., 3] *= 1 - lib.poly_mask(shape, tip["cut"])
+        strand = lib.layer(np.ones(shape + (3,), np.float32) * shade, lib.poly_mask(shape, tip["shape"]))
+        bangs = lib.over(bangs, strand).astype(np.float32)
+        edge = lib.stroke_mask(shape, lib.spline(tip["edge"]), [5, 9, 8, 3])
+        bangs[..., :3] = bangs[..., :3] * (1 - edge[..., None]) + np.array(cfg["outline"], np.float32) / 255 * 0.7 * edge[..., None]
+        bangs[..., 3] = np.maximum(bangs[..., 3], edge)
+        bangs[..., 3] *= ~((outer < 34) & (yy < eye_y) & ndimage.binary_dilation(hood_mask, iterations=26))
+        # Where the hood's side arches away from the hair you look into it: lining, not background. It is part of
+        # the front piece so that it turns with the hood.
+        lining = np.ones(shape + (3,), np.float32) * (fur * np.array([0.9, 0.87, 0.93], np.float32)).astype(np.float32)
+        bangs = lib.over(bangs, lib.layer(lining, lib.poly_mask(shape, cfg["hoodLining"], smooth=False))).astype(np.float32)
     parts["hair_bangs"] = islands(bangs, 2500)
     for name in ("ear_R", "ear_L"):
         parts[name] = islands(parts[name], 800)
@@ -335,15 +338,41 @@ def build(cfg, original, fg, fused, crops, shape):
     parts["collar_front"] = islands(collar, 2000)
 
     # Front and side locks, whole from the temple to the tip, under the fringe, the glasses and the lashes.
-    front = tint(drawn["front"], hair_ref, 0.2, 0.5)
+    # The owner's hair is wider than the figure once the head is levelled: its layers get `wide` columns on both sides.
+    sheet_hair = cfg.get("hairSheets")
+    P = sheet_hair["wide"] if sheet_hair else 0
+    wsize = (W + 2 * P, H)
+    t_w = t + [P, 0]
+    pad_w = lambda a: np.pad(a, ((0, 0), (P, P)) + ((0, 0),) * (a.ndim - 2), mode="edge")
+    yyw = pad_w(yy)
+    xxw = np.arange(-P, W + P, dtype=np.float32)[None, :] + 0 * yyw
+    acrossw = np.abs(xxw - split)
+    frame = sheet_hair.get("frame") if sheet_hair else None
+    whole = sheet_hair.get("whole") if sheet_hair else None
+    if sheet_hair:  # the owner's sheet as it is: no redrawing, no recolouring
+        if frame:  # a full-frame sheet in front-ref's framing: placed by scaling alone, no rotation
+            front = hairsheet.frame_layer(lib.load(frame["front"]), frame, wsize, P)
+            bangs_w = front.copy()
+        elif whole:  # the owner's whole picture: its hair is cut out, nothing is drawn
+            solid = lambda *names: np.logical_or.reduce([parts[n][..., 3] > 0.3 for n in names])
+            front = hairsheet.whole_hair(whole, warp, wsize, P, solid("brow_R", "brow_L", "eye_R_sclera", "eye_L_sclera", "eye_R_iris", "eye_L_iris", "glasses"),
+                                         parts["face_base"][..., 3] > 0.5)
+            bangs_w = front.copy()
+        else:
+            front = hairsheet.sheet_hair(hcfg["_src"], sheet_hair, warp, M, t_w, wsize)
+    else:
+        front = tint(drawn["front"], hair_ref, 0.2, 0.5)
     # The lock's inner edge slants in under the fringe towards the temple, so a turn shows no straight cut.
-    inner = gap * (0.72 - 0.24 * np.clip((eye_y - yy) / (gap * 0.7), 0, 1))
-    fringe = (across < inner) & (yy < eye_y + gap * 0.1 - (across / gap) ** 2 * gap * 0.2)
+    inner = gap * (0.72 - 0.24 * np.clip((eye_y - yyw) / (gap * 0.7), 0, 1))
+    fringe = (acrossw < inner) & (yyw < eye_y + gap * 0.1 - (acrossw / gap) ** 2 * gap * 0.2)
     front[..., 3] *= ~fringe
     crown = ndimage.binary_fill_holes(ndimage.binary_closing(hood_mask | (parts["hair_bangs"][..., 3] > 0.5), iterations=12))
-    front[..., 3] *= ~((yy < eye_y - gap * 0.85) & ~ndimage.binary_erosion(crown, iterations=cfg["crownInset"]))
-    front[..., 3] *= yy > eye_y - gap * 1.1
-    for side, half in (("R", xx < split), ("L", xx >= split)):
+    front[..., 3] *= ~((yyw < eye_y - gap * 0.85) & ~pad_w(ndimage.binary_erosion(crown, iterations=cfg["crownInset"])))
+    front[..., 3] *= yyw > eye_y - gap * 1.1
+    if frame or whole:  # the fringe too comes from the new sheet (the head art's fringe is the tilted one): cut where v5's fringe ended
+        fringe_a = bangs_w[..., 3] * recut.jagged(xxw, yyw, eye_y - gap * 0.2 + np.clip(gap * cfg["fringe"] * 1.3 - acrossw, 0, None) * 2.5, gap * 0.3)
+        parts["hair_bangs"] = islands(np.concatenate([bangs_w[..., :3], fringe_a[..., None]], -1), 2500)
+    for side, half in (("R", xxw < split), ("L", xxw >= split)):
         piece = front.copy()
         piece[..., 3] *= half
         parts[f"hair_side_{side}"] = islands(piece, 1500)
@@ -351,26 +380,41 @@ def build(cfg, original, fg, fused, crops, shape):
             a = parts[f"hair_side_{side}"][..., 3]
             parts[f"hair_side_{side}"][..., 3] = np.clip((ndimage.gaussian_filter(a, cfg["lockEdge"]) - 0.5) * 2 + 0.5, 0, 1)
 
-    # Rear hair: drawn as seen from behind, mirrored onto the front.
+    # Rear hair: the owner's back sheet; drawn as seen from behind in the old way, mirrored onto the front.
     mid = cfg["back"]
-    back = tint(drawn["rear"], hair_ref, 0.2, 0.5)
-    mirrored = np.array([[-1.0, 0.0], [0.0, 1.0]])
-    shift = np.array([to_canvas([mid["frontCentre"], 0])[0] + (mid["centre"] - mid["box"][0]) * scale,
-                      (mid["box"][1] - origin[1]) * scale + mid["dy"] * scale])
-    rear = warp(back, mirrored, shift, size)
-    # Above the eyes it stays inside the hood and the fringe, so no dome shows when the head turns.
-    over_head = ndimage.binary_closing(np.pad(crown, 200), iterations=60)
-    over_head = ndimage.binary_erosion(ndimage.binary_fill_holes(over_head)[200:-200, 200:-200], iterations=cfg["massInset"])
-    rear[..., 3] *= (yy > eye_y - gap * 0.5) | over_head
-    split_y = to_canvas([0, mid["split"]])[1]
+    if sheet_hair:
+        if whole:  # nothing of the rear hair is visible at rest: only the hidden mass behind head, neck and body
+            hide = pad_w((parts["face_base"][..., 3] > 0.5) | (parts["body_inner"][..., 3] > 0.5) | (parts["jacket_torso"][..., 3] > 0.5))
+            rear, fill = hairsheet.hidden_fill(bangs_w, pad_w(hood_mask) > 0, hide, sheet_hair, debug=bool(os.environ.get("F2R_FILL_DEBUG")),
+                                              face=pad_w(parts["face_base"][..., 3] > 0.5), split=split + P)
+            split_y = sheet_hair["split"]
+        elif frame:
+            placed = hairsheet.frame_layer(lib.load(frame["back"]), frame, wsize, P)
+            hood_w = pad_w(hood_mask.astype(np.uint8)) > 0
+            rear, fill = hairsheet.rear_hair(None, sheet_hair, warp, M, t_w, wsize, debug=bool(os.environ.get("F2R_FILL_DEBUG")), placed=placed, hood=hood_w)
+            split_y = sheet_hair["split"]
+        else:
+            rear, fill = hairsheet.rear_hair(hcfg["_src"], sheet_hair, warp, M, t_w, wsize, debug=bool(os.environ.get("F2R_FILL_DEBUG")))
+            split_y = to_canvas([0, sheet_hair["split"]])[1]
+    else:
+        back = tint(drawn["rear"], hair_ref, 0.2, 0.5)
+        mirrored = np.array([[-1.0, 0.0], [0.0, 1.0]])
+        shift = np.array([to_canvas([mid["frontCentre"], 0])[0] + (mid["centre"] - mid["box"][0]) * scale,
+                          (mid["box"][1] - origin[1]) * scale + mid["dy"] * scale])
+        rear = warp(back, mirrored, shift, size)
+        # Above the eyes it stays inside the hood and the fringe, so no dome shows when the head turns.
+        over_head = ndimage.binary_closing(np.pad(crown, 200), iterations=60)
+        over_head = ndimage.binary_erosion(ndimage.binary_fill_holes(over_head)[200:-200, 200:-200], iterations=cfg["massInset"])
+        rear[..., 3] *= (yy > eye_y - gap * 0.5) | over_head
+        split_y = to_canvas([0, mid["split"]])[1]
     low = rear.copy()
-    low[..., 3] *= 1 - recut.jagged(xx, yy, split_y - 150, 90)
-    rear[..., 3] *= recut.jagged(xx, yy, split_y + 40, 90)
+    low[..., 3] *= 1 - recut.jagged(xxw, yyw, split_y - 150, 90)
+    rear[..., 3] *= recut.jagged(xxw, yyw, split_y + 40, 90)
     parts["back_hair"], parts["back_hair_low"] = islands(rear, 2500), islands(low, 2500)
 
     # The engine moves an accessory more slowly than hair; a hood worn over the hair has to travel with it.
     if cfg.get("hoodInBangs"):
-        parts["hair_bangs"] = lib.over(hood, parts["hair_bangs"])
+        parts["hair_bangs"] = lib.over(pad_w(hood) if (frame or whole) else hood, parts["hair_bangs"])
         del parts["headdress_main"]
     else:
         parts["headdress_main"] = hood

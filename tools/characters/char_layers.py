@@ -298,6 +298,8 @@ def build(cfg, original, fg, fused, crops, shape):
     hood_b = hood_mask(back, cfg["hoodTop"])
     parts["headdress_back"] = cut(back, hood_b)
     rear = cut(back, ~hood_b, 0.5)
+    # What the owner's sheets hold of the hair itself, for builders that take it whole (char_full, hairSheets).
+    cfg["_src"] = {"front": front, "hair": hair, "rear": rear.copy(), "hood_f": hood_f, "hood_b": hood_b}
     tone = np.median(rear[..., :3][(rear[..., 3] > 0.9) & (yy > cfg["chin"]) & (np.abs(xx - split) < gap * 0.5)], axis=0)
     rear = recut.plain_crown(rear, hair, tone, eye_y, shape)
     # Above the eyes the rear hair fills the hood and never stands beside it.

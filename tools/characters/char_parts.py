@@ -1,0 +1,343 @@
+"""Assemble 리땡 v7 from the owner's part set: aligned transparent layers on one 1752x2336 canvas.
+
+Every visible pixel is the owner's. The computer cuts (the generator's sparkle in the corner, the hood painted into the
+rear hair, the neck below the collar), splits (left/right, brows/lashes), and fills or moves only what is needed by
+motion: the eye white behind the iris, and the shut eye of a smile (the art's own upper lash moved down onto the eye,
+as src/engine-pack/smileEye.ts does).
+
+    python char_parts.py <part folder> <out.png> [config]     the layers composited, the "drawing" build.py checks against
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+from scipy.spatial import ConvexHull
+
+import lib
+import recut
+
+LUMA = np.array([0.299, 0.587, 0.114], np.float32)
+MARK = (slice(2184, 2248), slice(1600, 1664))  # the sparkle every layer carries
+HEIGHT = 2336  # rows the layers are read at: a taller figure (cfg "height") adds empty rows below the parts canvas
+
+
+def read(src, name):
+    """One layer without the watermark and without the nearly invisible strays the generator leaves."""
+    path = next(Path(src).glob(f"{name}.*"))
+    a = np.asarray(Image.open(path).convert("RGBA"), np.float32) / 255
+    a = a.copy()
+    label, _ = ndimage.label(a[..., 3] > 8 / 255)
+    inside = np.unique(label[MARK])
+    for i in inside[inside > 0]:
+        ys, xs = np.nonzero(label == i)
+        # only a speck that lies wholly in the corner box is the mark; anything reaching out of it is art
+        if ys.min() >= MARK[0].start and ys.max() < MARK[0].stop and xs.min() >= MARK[1].start and xs.max() < MARK[1].stop:
+            a[..., 3][label == i] = 0
+    a[..., 3] *= a[..., 3] > 8 / 255
+    return np.pad(a, ((0, HEIGHT - a.shape[0]), (0, 0), (0, 0))).astype(np.float32)
+
+
+def loose(src, name):
+    """A piece delivered off the parts canvas, without the faint sparkle in its bottom right corner."""
+    a = np.asarray(Image.open(next(Path(src).glob(f"{name}.*"))).convert("RGBA"), np.float32) / 255
+    a = a.copy()
+    a[..., 3] *= a[..., 3] > 8 / 255
+    label, _ = ndimage.label(a[..., 3] > 0)
+    for i, sl in enumerate(ndimage.find_objects(label), 1):
+        corner = sl[0].start > a.shape[0] - 320 and sl[1].start > a.shape[1] - 320
+        if corner and a[..., 3][sl][label[sl] == i].max() < 0.5:
+            a[..., 3][label == i] = 0
+    return a.astype(np.float32)
+
+
+def place(layer, scale, offset, shape, angle=0.0):
+    """canvas = scale * source + offset, on premultiplied colour: no warp. `angle` turns the source about its middle
+    first (degrees, counter-clockwise on screen), to lean a level piece with the face."""
+    im = Image.fromarray((layer * 255 + 0.5).astype(np.uint8), "RGBA").convert("RGBa")
+    if angle:
+        im = im.rotate(angle, resample=Image.BICUBIC)
+    data = (1 / scale, 0, -offset[0] / scale, 0, 1 / scale, -offset[1] / scale)
+    out = im.transform((shape[1], shape[0]), Image.AFFINE, data, Image.BICUBIC).convert("RGBA")
+    return np.asarray(out, np.float32) / 255
+
+
+def smile_eyes(src, parts, centres, mid, shape, cfg):
+    """The owner's shut smiling eyes, each set on its own eye: centred across on the open upper lash, the arch centred on
+    the iris. One scale for both; returns where each went."""
+    art = loose(src, cfg["smile"]["file"])
+    half = art.shape[1] // 2
+    k, placed = cfg["smile"]["scale"], {}
+    for s, columns in (("R", slice(0, half)), ("L", slice(half, None))):
+        piece = art.copy()
+        keep = np.zeros(art.shape[1], np.float32)
+        keep[columns] = 1
+        piece[..., 3] *= keep[None, :]
+        label, n = ndimage.label(piece[..., 3] > 0.5)
+        big = max(range(1, n + 1), key=lambda i: (label == i).sum())
+        ys, xs = np.nonzero(label == big)
+        _, lx = np.nonzero(parts[f"eye_{s}_lashes_upper"][..., 3] > 0.5)
+        at = ((lx.min() + lx.max()) / 2, centres[s][1])
+        offset = (at[0] - k * (xs.min() + xs.max()) / 2, at[1] - k * (ys.min() + ys.max()) / 2)
+        parts[f"eye_{s}_closed"] = place(piece, k, offset, shape)
+        placed[s] = [round(float(v), 1) for v in offset]
+    return placed
+
+
+def only(layer, mask):
+    out = layer.copy()
+    out[..., 3] *= mask
+    return out.astype(np.float32)
+
+
+def without_hood(rear, cfg):
+    """The rear hair picture has the hood painted on it; the hood is its own layer (and moves differently)."""
+    pale = (rear[..., 3] > 0.5) & (rear[..., :3] @ LUMA > cfg["hoodLum"])
+    pale = ndimage.binary_opening(pale, iterations=3)
+    label, n = ndimage.label(pale)
+    sizes = ndimage.sum_labels(pale, label, np.arange(1, n + 1))
+    hood = np.isin(label, 1 + np.nonzero(sizes > 3000)[0])
+    hood = ndimage.binary_fill_holes(ndimage.binary_closing(hood, iterations=12))
+    hood = ndimage.binary_dilation(hood, iterations=cfg["hoodRim"])
+    return only(rear, ~hood)
+
+
+def inside_hood(back, front, cfg):
+    """The back of the hood, drawn in from the hood's outer edge: it has the front hood's own rim, which shows as a second
+    outline as soon as a turn moves the two apart."""
+    sil = ndimage.binary_closing(np.pad((back[..., 3] > 0.5) | (front[..., 3] > 0.5), 100), iterations=40)
+    sil = ndimage.binary_fill_holes(sil)[100:-100, 100:-100]
+    inner = ndimage.binary_erosion(sil, iterations=cfg["hoodBackInset"])
+    return only(back, ndimage.gaussian_filter(inner.astype(np.float32), 4))
+
+
+def glasses_from(src, hair_names, cfg):
+    """The frames as they sit on the canvas: what the glasses composite shows that the hair layers alone do not."""
+    both = read(src, cfg["glassesSheet"])
+    hair = lib.empty(both.shape[:2])
+    for name in hair_names:  # the composite was made with the first bangs and hood, so those are compared with
+        hair = lib.over(read(cfg["glassesBangs"] if name.startswith(("bangs", "hood")) else src, name), hair)
+    pm = lambda l: np.concatenate([l[..., :3] * l[..., 3:], l[..., 3:]], -1)
+    d = np.abs(pm(both) - pm(hair)).max(-1)
+    x0, y0, x1, y1 = cfg["glassesBox"]
+    box = np.zeros(d.shape, bool)
+    box[y0:y1, x0:x1] = True
+    core = box & (d > 0.12)
+    label, n = ndimage.label(core, structure=np.ones((3, 3)))
+    sizes = ndimage.sum_labels(core, label, np.arange(1, n + 1))
+    core = np.isin(label, 1 + np.nonzero(sizes > 250)[0])
+    zone = ndimage.binary_dilation(core, iterations=2) & box
+    return only(both, zone * lib.smoothstep(0.02, 0.14, d))
+
+
+def eye_white(white, iris, side, cfg):
+    """The delivered white is a rim round the iris. What the iris hides is filled with the rim's own white, so the iris
+    can look about inside it. The eye's outline is the hull of the rim and the iris."""
+    ring = (white[..., 3] > 0.5) & side
+    ball = (iris[..., 3] > 0.5) & side
+    ys, xs = np.nonzero(ring | ball)
+    pts = np.stack([xs, ys], 1).astype(np.float64)
+    hull = pts[ConvexHull(pts).vertices]
+    inside = lib.poly_mask(ring.shape, hull.tolist(), smooth=False)
+    bright = ring & (white[..., :3] @ LUMA > 0.93)
+    colour = np.median(white[..., :3][bright], axis=0)
+    fill = lib.layer(np.ones(white.shape[:2] + (3,), np.float32) * colour, inside.astype(np.float32))
+    return lib.over(only(white, side), fill).astype(np.float32)
+
+
+def lash_on_lid(lash, opening, eye_l, eye_r, lid=0.55, keep_above=0.65, keep_below=0.4, reach=0.3):
+    """src/engine-pack/smileEye.ts in numpy: the art's lash moved down to where a smiling eye sits, thinned a little."""
+    span = np.hypot(eye_l[0] - eye_r[0], eye_l[1] - eye_r[1])
+    ax, ay = (eye_l[0] - eye_r[0]) / span, (eye_l[1] - eye_r[1]) / span
+    h, w = lash.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w] + 0.5
+    u, v = xx * ax + yy * ay, yy * ax - xx * ay
+    solid = opening[..., 3] > 0.5
+    cu, cv = np.round(u[solid]).astype(int), v[solid]
+    first, last = cu.min(), cu.max()
+    wide = last - first + 1
+    lo, hi = np.full(wide, np.inf), np.full(wide, -np.inf)
+    np.minimum.at(lo, cu - first, cv)
+    np.maximum.at(hi, cu - first, cv)
+    have = np.isfinite(lo)
+    top, bottom = lo[have].min(), hi[have].max()
+    lid_v = top + lid * (bottom - top)
+    s = max(1, int(round(wide * 0.05)))
+    total = np.convolve(np.where(have, lo, 0), np.ones(2 * s + 1), "same")
+    count = np.convolve(have.astype(float), np.ones(2 * s + 1), "same")
+    tops = np.where(count > 0, total / np.maximum(count, 1), top)
+
+    def column(uu):
+        inside = np.clip(uu, first, last)
+        frm = tops[np.round(inside).astype(int) - first]
+        r = np.maximum(0, 1 - np.abs(uu - inside) / (reach * wide))
+        return frm, frm + (lid_v - frm) * r, 1 - (1 - keep_above) * r, 1 - (1 - keep_below) * r
+
+    pm = np.concatenate([lash[..., :3] * lash[..., 3:], lash[..., 3:]], -1)
+    out = np.zeros((h, w, 4), np.float32)
+    ys, xs = np.nonzero(lash[..., 3] > 0.02)
+    y0, y1 = max(ys.min() - 4, 0), min(ys.max() + int(bottom - top), h)
+    x0, x1 = max(xs.min() - 4, 0), min(xs.max() + 4, w)
+    uu, vv = u[y0:y1, x0:x1], v[y0:y1, x0:x1]
+    frm, to, above, below = column(uu)
+    acc = np.zeros(uu.shape + (4,), np.float32)
+    for off in (-1 / 3, 0, 1 / 3):  # a few samples down each pixel, so thinned strands do not break into dots
+        down = vv + off - to
+        source = frm + down / np.where(down < 0, above, below)
+        px, py = uu * ax - source * ay, uu * ay + source * ax
+        for c in range(4):
+            acc[..., c] += ndimage.map_coordinates(pm[..., c], [py - 0.5, px - 0.5], order=1, mode="constant")
+    acc /= 3
+    a = acc[..., 3:]
+    out[y0:y1, x0:x1] = np.concatenate([acc[..., :3] / np.maximum(a, 1e-4), a], -1).clip(0, 1)
+    return out
+
+
+def split_lashes(layer, eye_y, mid):
+    """The one layer of brows, fold lines and lashes, sorted by piece: where it lies and what colour it is."""
+    label, n = ndimage.label(layer[..., 3] > 0.05, structure=np.ones((3, 3)))
+    kinds = {}
+    for i, sl in enumerate(ndimage.find_objects(label), 1):
+        m = label[sl] == i
+        area = int(m.sum())
+        ys, xs = np.nonzero(m)
+        cy, cx = ys.mean() + sl[0].start, xs.mean() + sl[1].start
+        side = "R" if cx < mid else "L"
+        red = layer[sl][..., 0][m].mean()
+        if cy > eye_y:
+            kind = "lashes_lower"
+        elif area > 3000:
+            kind = "lashes_upper"
+        elif red > 0.5:
+            kind = "crease"
+        else:
+            kind = "brow"
+        key = (side, kind)
+        kinds.setdefault(key, np.zeros(label.shape, bool))[sl] |= m
+    return {k: only(layer, m) for k, m in kinds.items()}
+
+
+def build(cfg, original, fg, fused, crops, shape):
+    global HEIGHT
+    src = Path(crops["source"])
+    height, width = HEIGHT, _ = shape
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    parts = {}
+
+    iris = read(src, "eye")
+    label, _ = ndimage.label(iris[..., 3] > 0.5)
+    boxes = sorted((s for s in ndimage.find_objects(label) if s[1].stop - s[1].start > 50), key=lambda s: s[1].start)
+    centres = {side: [(s[1].start + s[1].stop) / 2, (s[0].start + s[0].stop) / 2] for side, s in zip("RL", boxes)}
+    mid = (centres["R"][0] + centres["L"][0]) / 2
+    eye_y = (centres["R"][1] + centres["L"][1]) / 2
+    gap = centres["L"][0] - centres["R"][0]
+    sides = {"R": xx < mid, "L": xx >= mid}
+    cfg["eyes"] = {s: {"iris": {"c": centres[s]}} for s in "RL"}
+
+    white, spark = read(src, "eye_white"), read(src, "eye_sparkle")
+    lines = split_lashes(read(src, "eyebrows_L_R"), eye_y, mid)
+    for s in "RL":
+        parts[f"eye_{s}_sclera"] = eye_white(white, iris, sides[s], cfg)
+        parts[f"eye_{s}_iris"] = only(iris, sides[s])
+        parts[f"eye_{s}_highlight_main"] = only(spark, sides[s])
+        for kind in ("crease", "lashes_lower", "lashes_upper"):
+            parts[f"eye_{s}_{kind}"] = lines[s, kind]
+        parts[f"brow_{s}"] = lines[s, "brow"]
+        parts[f"eye_{s}_closed"] = lash_on_lid(lines[s, "lashes_upper"], parts[f"eye_{s}_sclera"], centres["L"], centres["R"],
+                                               lid=cfg["lid"])
+
+    if "smile" in cfg:
+        print("smile eyes: scale", cfg["smile"]["scale"], "offset", smile_eyes(src, parts, centres, mid, shape, cfg))
+
+    face = read(src, "head_base")
+    parts["face_base"] = face
+    widths = (face[..., 3] > 0.5).sum(1)
+    low = np.nonzero((widths < widths.max() * cfg["chinWidth"]) & (np.arange(height) > eye_y))[0]
+    chin = float(low[0])
+    ears = read(src, "ears_L_R")
+    for s in "RL":
+        parts[f"ear_{s}"] = only(ears, sides[s])
+
+    # The mouth: the resting line, the open inside, and the teeth and tongue cut from their drawings.
+    parts["mouth_closed"] = read(src, "mouth_default")
+    cavity = read(src, "mouth_interior")
+    parts["mouth_cavity"] = cavity
+    teeth = read(src, "mouth_teeth")
+    ys, _ = np.nonzero(teeth[..., 3] > 0.5)
+    white_tooth = ndimage.binary_dilation((teeth[..., :3] @ LUMA > 0.85) & (yy < (ys.min() + ys.max()) / 2), iterations=2)
+    parts["mouth_teeth"] = only(teeth, white_tooth)
+    tongue = read(src, "mouth_tongue")
+    ys, _ = np.nonzero(tongue[..., 3] > 0.5)
+    parts["mouth_tongue"] = only(tongue, lib.smoothstep(-6, 6, yy - (ys.min() + (ys.max() - ys.min()) * cfg["tongueFrom"])))
+    ys, xs = np.nonzero(cavity[..., 3] > 0.5)
+    cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
+
+    # The character's right lock (viewer's left) has its own, newer drawing; the left one is the right half of the pair.
+    parts["hair_side_R"] = read(src, "bangs_side_R")
+    parts["hair_side_L"] = only(read(src, "bangs_side_L_R"), sides["L"])
+    hood = lib.empty(shape)
+    for name in ("hood_front", "ribbon_bow", "hair_clip"):
+        hood = lib.over(read(src, name), hood)
+    bangs = read(src, "bangs_center")
+    parts["hair_bangs"] = lib.over(hood, bangs).astype(np.float32)  # the hood travels with the hair under it
+    if "glassesFile" in cfg:  # the owner's own glasses, lenses as see-through as delivered
+        g = cfg["glassesFile"]
+        parts["glasses"] = place(loose(src, g["file"]), g["scale"], g["offset"], shape, g.get("angle", 0.0))
+    else:
+        parts["glasses"] = glasses_from(src, ["bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow", "hair_clip"], cfg)
+    parts["headdress_back"] = inside_hood(read(src, "back_hood_ears"), read(src, "hood_front"), cfg)
+
+    rear = lib.over(read(src, "rear_hair_strands"), without_hood(read(src, "rear_hair"), cfg)).astype(np.float32)
+    split_y = cfg["rearSplit"]
+    parts["back_hair"] = only(rear, recut.jagged(xx, yy, split_y + 40, 90))
+    parts["back_hair_low"] = only(rear, 1 - recut.jagged(xx, yy, split_y - 150, 90))
+
+    body = read(src, "hoodie_body")
+    collar_y = np.nonzero(body[:, int(mid), 3] > 0.5)[0].min()
+    parts["jacket_torso"] = body
+    if "lower" in cfg:  # skirt and legs under the hoodie's hem, one layer with it so a sway cannot part them
+        low = cfg["lower"]
+        parts["jacket_torso"] = lib.over(body, place(loose(src, low["file"]), low["scale"], low["offset"], shape)).astype(np.float32)
+    parts["body_inner"] = only(read(src, "neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
+    arms = lib.over(read(src, "hoodie_arms"), read(src, "arms_toward")).astype(np.float32)
+    for s in "RL":
+        parts[f"arm_{s}"] = only(arms, sides[s])
+
+    root = [mid, eye_y - gap * 1.1]
+    cfg["chin"] = chin
+    cfg["headPivot"] = [mid, chin - (chin - eye_y) * 0.25]
+    cfg["neckPivot"] = [mid, chin + (chin - eye_y) * 0.25]
+    shoulder = {}
+    for s in "RL":
+        ys, xs = np.nonzero(parts[f"arm_{s}"][..., 3] > 0.5)
+        outer = xs.min() if s == "R" else xs.max()
+        shoulder[s] = [float((outer + mid) / 2), float(ys.min() + (ys.max() - ys.min()) * 0.25)]
+    cfg["pivots"] = {"hair_bangs": root, "hair_side_R": [mid - gap * 0.6, root[1]], "hair_side_L": [mid + gap * 0.6, root[1]],
+                     "back_hair": [mid, eye_y], "face_base": cfg["headPivot"], "glasses": [mid, eye_y],
+                     "headdress_back": cfg["headPivot"], "body_inner": cfg["neckPivot"], "arm_R": shoulder["R"], "arm_L": shoulder["L"]}
+    return parts
+
+
+def drawing(src, out, cfg=None):
+    """What the set looks like at rest, in the order it is meant to be stacked."""
+    order = ["back_hood_ears", "rear_hair_strands", "neck", "hoodie_body", "head_base", "ears_L_R", "eye_white", "eye",
+             "eye_sparkle", "eyebrows_L_R", "mouth_default", "bangs_side_R", "bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow",
+             "hair_clip", "arms_toward", "hoodie_arms"]
+    global HEIGHT
+    cfg = cfg or {}
+    HEIGHT = cfg.get("height", HEIGHT)
+    img = lib.empty((HEIGHT, 1752))
+    if "lower" in cfg:
+        low = cfg["lower"]
+        img = place(loose(src, low["file"]), low["scale"], low["offset"], (HEIGHT, 1752))
+    for name in order:
+        img = lib.over(read(src, name), img)
+    lib.save(out, img)
+
+
+if __name__ == "__main__":
+    import build
+
+    drawing(sys.argv[1], sys.argv[2], build.load_config(Path(sys.argv[3])) if len(sys.argv) > 3 else None)

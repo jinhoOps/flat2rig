@@ -1,0 +1,17 @@
+{
+ "extends": "rritteang-v6.json",
+ "id": "f2r-rritteang-frametest",
+ "hairSheets": {
+  "wide": 100,
+  "holeArea": 50000,
+  "inset": 150,
+  "split": 1800,
+  "frame": {
+   "front": "C:/Users/kjh/orca/flat2rig/artifacts/orchestration/engine/c1/work/kitsynth/hair_front.png",
+   "back": "C:/Users/kjh/orca/flat2rig/artifacts/orchestration/engine/c1/work/kitsynth/hair_back.png",
+   "bg": "#00FF00",
+   "canvas": [2570, 3855],
+   "offset": [370, 0]
+  }
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "extends": "rritteang-v7.json",
+ "id": "f2r-rritteang-v8",
+ "height": 3900,
+ "hoodBackInset": 110,
+ "smile": {"file": "eyes_smile", "scale": 0.57},
+ "lower": {"file": "lower_body", "scale": 1.3, "offset": [-637, 1619]},
+ "glassesFile": {"file": "glasses", "angle": 2.9, "scale": 0.484, "offset": [381.5, 695.6]}
+}
