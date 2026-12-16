@@ -21,7 +21,9 @@ if (!fs.existsSync(appHtml) || !fs.existsSync(landingHtml)) {
 
 fs.renameSync(appHtml, studioHtml);
 fs.renameSync(landingHtml, appHtml);
-fs.copyFileSync(appHtml, path.join(outDir, "404.html"));
+// GitHub serves 404.html at whatever path was asked for, so its relative links need a base.
+const notFound = fs.readFileSync(appHtml, "utf8").replace("<head>", '<head>\n    <base href="/flat2rig/" />');
+fs.writeFileSync(path.join(outDir, "404.html"), notFound);
 fs.writeFileSync(path.join(outDir, ".nojekyll"), "");
 
-console.log("GitHub Pages bundle ready at dist-pages/ (index.html = landing, studio.html = web studio, brand.html = brand)");
+console.log("GitHub Pages bundle ready at dist-pages/ (index.html = landing, studio.html = web studio, start.html = setup guide, brand.html = brand)");

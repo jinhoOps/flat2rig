@@ -13,12 +13,12 @@ export default defineConfig({
   },
   // Old copies of the suite live under artifacts/; only the tracked tests count.
   test: { include: ["tests/**/*.test.{ts,tsx}"] },
-  optimizeDeps: { entries: ["index.html", "brand.html", "landing.html"] },
+  optimizeDeps: { entries: ["index.html", "brand.html", "landing.html", "start.html"] },
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 900,
     rollupOptions: {
-      input: { main: "index.html", brand: "brand.html", landing: "landing.html" },
+      input: { main: "index.html", brand: "brand.html", landing: "landing.html", start: "start.html" },
     },
   },
 });

@@ -3,9 +3,8 @@ import { Download, Github, Grid3X3 } from "lucide-react";
 import { BrandMark, BrandWordmark } from "../brand/Brand";
 import Character from "../brand/Character";
 import type { Expression } from "../brand/characterRig";
+import { GITHUB_URL, RELEASES_URL } from "./download";
 
-const GITHUB_URL = "https://github.com/jinhoOps/flat2rig";
-const RELEASES_URL = `${GITHUB_URL}/releases`;
 // The Pages build renames the editor to studio.html; the dev server keeps it at index.html.
 const STUDIO_URL =
   typeof window !== "undefined" && window.location.pathname.endsWith("landing.html")
@@ -36,10 +35,15 @@ export default function LandingApp() {
           <BrandMark />
           <BrandWordmark />
         </a>
-        <a className="landing-link" href={GITHUB_URL}>
-          <Github size={17} aria-hidden="true" />
-          GitHub
-        </a>
+        <nav className="landing-nav">
+          <a className="landing-link" href="./start.html">
+            처음이라면 시작하기
+          </a>
+          <a className="landing-link" href={GITHUB_URL}>
+            <Github size={17} aria-hidden="true" />
+            GitHub
+          </a>
+        </nav>
       </header>
 
       <main>
@@ -60,6 +64,9 @@ export default function LandingApp() {
                 Windows 앱
               </a>
             </div>
+            <a className="landing-start" href="./start.html">
+              처음이라면 시작하기 →
+            </a>
           </div>
 
           <div className="landing-demo">

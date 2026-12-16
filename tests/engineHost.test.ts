@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as engine from "../src/engineHost";
 
@@ -51,6 +52,19 @@ describe("engine host wrappers", () => {
       ["engine_agent_perform", { body }],
       ["engine_agent_interrupt", { body: {} }],
     ]);
+  });
+
+  it("opens the setup page only at the listed sections", async () => {
+    expect(engine.GUIDE_ANCHORS).toEqual(["node", "engine", "broadcast", "faq"]);
+    for (const anchor of engine.GUIDE_ANCHORS) await engine.engineOpenLink("guide", anchor);
+    expect(tauri.invoke.mock.calls).toEqual(
+      engine.GUIDE_ANCHORS.map((anchor) => ["engine_open_link", { target: "guide", anchor }]),
+    );
+  });
+
+  it("has a section on the setup page for every anchor the app opens", () => {
+    const page = readFileSync("src/start/StartApp.tsx", "utf8");
+    for (const anchor of engine.GUIDE_ANCHORS) expect(page).toContain(`<Step id="${anchor}"`);
   });
 
   it("refuses outside the desktop app", async () => {

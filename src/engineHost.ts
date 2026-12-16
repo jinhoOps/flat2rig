@@ -110,9 +110,15 @@ export function engineImportPacks(folder: string, installDir?: string): Promise<
   return call("engine_import_packs", { folder, installDir: installDir ?? null });
 }
 
-/** Fixed pages only: nodejs.org, the LangCore source, or the running studio. */
-export function engineOpenLink(target: "nodejs" | "source" | "studio"): Promise<void> {
-  return call("engine_open_link", { target });
+/** Sections of the setup page that the app may open; the Rust side has the same list. */
+export const GUIDE_ANCHORS = ["node", "engine", "broadcast", "faq"] as const;
+export type GuideAnchor = (typeof GUIDE_ANCHORS)[number];
+
+/** Fixed pages only: the Node.js installer, the LangCore source, the running studio, or our setup page. */
+export function engineOpenLink(target: "nodejs" | "source" | "studio"): Promise<void>;
+export function engineOpenLink(target: "guide", anchor: GuideAnchor): Promise<void>;
+export function engineOpenLink(target: string, anchor?: GuideAnchor): Promise<void> {
+  return call("engine_open_link", anchor ? { target, anchor } : { target });
 }
 
 export function engineAgentStatus(): Promise<EngineAgentReply> {
