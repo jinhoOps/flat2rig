@@ -158,14 +158,14 @@
     },
     {
       "lower": "eyeR_iris",
-      "maxRelativeDisplacementPx": 15.175607530126435,
+      "maxRelativeDisplacementPx": 15.045845139588868,
       "points": [
         [
           400.0,
           378.5
         ]
       ],
-      "uncoupledMaxRelativeDisplacementPx": 15.175607530126435,
+      "uncoupledMaxRelativeDisplacementPx": 15.045845139588868,
       "uncoupledWorstPose": "seal:winkR/gaze:++",
       "upper": "eyeR_lower",
       "worstPose": "seal:winkR/gaze:++"

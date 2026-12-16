@@ -1687,6 +1687,9 @@ export const EYE_LOWER_CLOSED_SCALE = 0.4;
 export const EYE_INTERIOR_TUCK_ED = 0.01;
 export const EYE_FOLD_ONSET_CLOSE = 0.05;
 export const EYE_LASH_KEEP_ED = 0.03;
+
+/** How much of the eye-smile parameter bends the eye: the smile arches it gently (Rust `EYE_SMILE_BEND`). */
+export const EYE_SMILE_BEND = 0.4;
 /** Extreme-pose flip threshold as a fraction of the rest area (Rust `EXTREME_FLIP_COLLAPSE_RATIO`). */
 export const EXTREME_FLIP_COLLAPSE_RATIO = 0.05;
 
@@ -1972,7 +1975,7 @@ function deformEye(
   const eye = lm[`eye${side}`];
   const [eyeU, eyeV] = toHeadLocal(hf, eye.x, eye.y);
   const open = params[`eye${side}`];
-  const smile = params[`eye${side}Smile`];
+  const smile = params[`eye${side}Smile`] * EYE_SMILE_BEND;
   const shape = isLeft ? shapeDeform?.eyeL : shapeDeform?.eyeR;
   const isIris = id.endsWith("_iris") || isEyeIrisLayer(id);
   let pu = pu0;

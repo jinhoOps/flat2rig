@@ -40,6 +40,10 @@ pub const EYE_LID_RAMP_ED: f64 = 0.12;
 /// Lash band (eye distances above the lash line) that keeps its thickness when the lid closes.
 pub const EYE_LASH_KEEP_ED: f64 = 0.03;
 
+/// How much of the eye-smile parameter bends the eye: the smile arches it gently (mirrored in
+/// `src/engine.ts` as `EYE_SMILE_BEND`).
+pub const EYE_SMILE_BEND: f64 = 0.4;
+
 /// Eye motion (max of closure, |gaze|, eye smile, expression shape deltas) at which white/iris texels
 /// outside the aperture are fully folded onto the lid edge; the fold ramps in linearly from zero, so
 /// the field is the identity at the rest pose.
@@ -351,6 +355,8 @@ pub(super) fn deform_eye(
             pu, pv, id, eye_u, eye_v, dist, is_left, open, smile, pose, shape,
         );
     }
+    // The sealed rig bends only part of the way; the legacy path above keeps its old shape.
+    let smile = smile * EYE_SMILE_BEND;
     let (mut pu, mut pv) = (pu, pv);
     let (off_x, off_y, width) =
         shape.map_or((0.0, 0.0, 1.0), |s| (s.offset_x, s.offset_y, s.width));
