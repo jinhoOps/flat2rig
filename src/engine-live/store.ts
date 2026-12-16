@@ -68,11 +68,13 @@ export interface LiveState {
   stageKey: number;
   /** What the current project's pack was built from; null when showing a stored character. */
   builtFrom: unknown[] | null;
+  /** The last build overwrote a character that was already there. */
+  replaced: boolean;
 }
 
 export interface EngineState {
   status: host.EngineStatus | null;
-  busy: "status" | "install" | "stop" | "uninstall" | "import" | null;
+  busy: "status" | "install" | "stop" | "uninstall" | "import" | "remove" | null;
   install: InstallJob | null;
   error: EngineError | null;
   notice: string | null;
@@ -97,6 +99,7 @@ const LIVE_OFF: LiveState = {
   baseUrl: null,
   stageKey: 0,
   builtFrom: null,
+  replaced: false,
 };
 
 const initial = (): EngineState => ({
@@ -251,10 +254,33 @@ export async function uninstallEngine() {
   }
 }
 
-export async function importPackFolder(folder: string) {
+/** Resolves to the imported ids, or null when nothing was imported. */
+export function importPackFolder(folder: string): Promise<string[] | null> {
+  return importing(() => host.engineImportPacks(folder, engineDir()));
+}
+
+/** A pack found among files the page already holds (a folder opened as part sheets). */
+export interface PackFiles {
+  id: string;
+  files: { path: string; file: Blob }[];
+}
+
+export function importPackFiles(packs: PackFiles[]): Promise<string[] | null> {
+  return importing(async () => {
+    for (const pack of packs) {
+      const files = await Promise.all(
+        pack.files.map(async ({ path, file }) => ({ path, base64: base64(new Uint8Array(await file.arrayBuffer())) })),
+      );
+      await host.engineInstallPack(pack.id, files, engineDir());
+    }
+    return packs.map((p) => p.id);
+  });
+}
+
+async function importing(install: () => Promise<string[]>): Promise<string[] | null> {
   set({ busy: "import", error: null, notice: null });
   try {
-    const ids = await host.engineImportPacks(folder, engineDir());
+    const ids = await install();
     // The imported art replaces a character of the same name, and with it what framing knew.
     ids.forEach(forgetFrameData);
     await refreshStatus();
@@ -262,6 +288,36 @@ export async function importPackFolder(folder: string) {
     bumpEpoch();
     if (state.live.phase !== "off") await showCharacter(ids[0]);
     else selectCharacter(ids[0]);
+    return ids;
+  } catch (error) {
+    set({ error: explainError(error) });
+    return null;
+  } finally {
+    set({ busy: null });
+  }
+}
+
+/**
+ * Deletes one of our packs from the engine folder; the PSD and the project are untouched. When it
+ * was the chosen character, the first one left takes its place.
+ */
+export async function removeCharacter(id: string) {
+  set({ busy: "remove", error: null, notice: null });
+  try {
+    const chosen = state.character === id;
+    await host.engineRemovePack(id, engineDir());
+    forgetFrameData(id);
+    await refreshStatus();
+    // The engine was restarted, so the other window reloads its stage.
+    bumpEpoch();
+    if (!chosen) return;
+    const next = state.packs.find((p) => p.id !== id)?.id;
+    if (!next) {
+      write(CHARACTER_KEY, undefined);
+      set({ character: undefined });
+      if (state.live.phase !== "off") closeStage();
+    } else if (state.live.phase !== "off") await showCharacter(next);
+    else await castCharacter(next);
   } catch (error) {
     set({ error: explainError(error) });
   } finally {
@@ -389,7 +445,7 @@ export async function goLive(project: Project): Promise<GoLiveResult> {
   const mine = ++run;
   const sources = packSources(project);
   set({ error: null, notice: null });
-  setLive({ phase: "working", step: "check", error: null, issues: [], builtFrom: null });
+  setLive({ phase: "working", step: "check", error: null, issues: [], builtFrom: null, replaced: false });
   try {
     const stopped = await ensureReady(mine);
     if (stopped) return stopped;
@@ -407,6 +463,7 @@ export async function goLive(project: Project): Promise<GoLiveResult> {
       return "failed";
     }
     setLive({ step: "write", baseUrl: null });
+    const before = await host.engineListPacks(engineDir()).catch(() => []);
     await host.engineInstallPack(
       pack.packId,
       pack.files.map((f) => ({ path: f.path, base64: base64(f.bytes) })),
@@ -416,7 +473,7 @@ export async function goLive(project: Project): Promise<GoLiveResult> {
     const rig = pack.files.find((f) => f.path.endsWith("/rig.json"));
     if (rig) saveFrameData(pack.packId, new TextDecoder().decode(rig.bytes));
     selectCharacter(pack.packId);
-    setLive({ step: "start", builtFrom: sources });
+    setLive({ step: "start", builtFrom: sources, replaced: before.some((p) => p.id === pack.packId) });
     await openStage(mine);
     return mine === run ? "live" : "stale";
   } catch (error) {
@@ -435,7 +492,7 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
       await host.engineAgentState({ expression: "default", params: null });
       dropFace();
       set({ expression: "default", smile: null, sliders: {} });
-      setLive({ builtFrom: null, issues: [] });
+      setLive({ builtFrom: null, issues: [], replaced: false });
       return "live";
     } catch (error) {
       fail(error);
@@ -443,7 +500,7 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
     }
   }
   const mine = ++run;
-  setLive({ phase: "working", step: "check", error: null, issues: [], builtFrom: null });
+  setLive({ phase: "working", step: "check", error: null, issues: [], builtFrom: null, replaced: false });
   try {
     const stopped = await ensureReady(mine);
     if (stopped) return stopped;

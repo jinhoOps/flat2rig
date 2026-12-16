@@ -1,0 +1,280 @@
+// @vitest-environment jsdom
+/** The three start cards, the wrong-folder way out, and managing our own characters. */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EnginePackSummary } from "../src/engineHost";
+import type { Workspace } from "../src/app/useWorkspace";
+import { makePackId } from "../src/engine-pack/ids";
+import { folderKind } from "../src/engine-live/folderKind";
+import { packDate, splitPacks } from "../src/engine-live/characters";
+import * as store from "../src/engine-live/store";
+import { requestMode } from "../src/app/mode";
+import WelcomeScreen from "../src/app/panels/WelcomeScreen";
+import WrongFolderModal from "../src/app/modals/WrongFolderModal";
+import EngineModal from "../src/engine-live/EngineModal";
+
+const host = vi.hoisted(() => ({
+  packs: [] as unknown[],
+  engineStatus: vi.fn(),
+  engineListPacks: vi.fn(),
+  engineImportPacks: vi.fn(),
+  engineInstallPack: vi.fn(),
+  engineRemovePack: vi.fn(),
+  engineStart: vi.fn(),
+  engineAgentStatus: vi.fn(async () => ({ clients: [] })),
+  engineAgentState: vi.fn(async (_body: Record<string, unknown>) => ({})),
+  engineBridge: vi.fn(async () => ({})),
+  enginePackPreview: vi.fn(async () => ({ avatar: null, rig: null })),
+}));
+vi.mock("../src/engineHost", () => ({ ...host, ENGINE_DESKTOP_ONLY: "desktop only" }));
+vi.mock("../src/native", () => ({
+  desktop: true,
+  base64: () => "AA==",
+  listenTaskProgress: () => () => {},
+  closePetWindow: async () => ({ open: false }),
+  openPetWindow: async () => ({ open: true }),
+}));
+vi.mock("../src/app/mode", async (original) => ({ ...(await original()), requestMode: vi.fn() }));
+vi.mock("../src/brand/Character", () => ({ default: () => null }));
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
+vi.mock("../src/cast/api", () => ({ onTracker: async () => () => {}, openTracker: async () => {}, closeTracker: async () => {}, onTray: async () => () => {} }));
+vi.mock("../src/cast/hotkeys", () => ({ holdHotkeys: async () => [], releaseHotkeys: async () => {} }));
+const enginePack = vi.hoisted(() => ({ buildEnginePack: vi.fn() }));
+vi.mock("../src/engine-pack", () => enginePack);
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const pack = (id: string, name: string | null = null, modified = 0): EnginePackSummary => ({
+  id,
+  name,
+  modified,
+  hasManifest: true,
+  hasRig: true,
+  partCount: 1,
+  smile: false,
+  blush: false,
+});
+const status = {
+  state: "installed",
+  installDir: "C:/engine",
+  installedCommit: null,
+  managed: true,
+  node: { found: true, version: "24", supported: true },
+  npm: { found: true, version: "11", supported: true },
+  baseUrl: null,
+  port: null,
+};
+let installed: EnginePackSummary[] = [];
+let root: Root | null = null;
+let page: HTMLDivElement;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  store.resetEngineStore();
+  installed = [pack("f2r-test-a", "테스트 A", 1_800_000_000_000), pack("f2r-test-b", "테스트 B")];
+  host.engineStatus.mockImplementation(async () => status);
+  host.engineListPacks.mockImplementation(async () => installed);
+  host.engineRemovePack.mockImplementation(async (id: string) => {
+    installed = installed.filter((p) => p.id !== id);
+    return status;
+  });
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+async function show(node: React.ReactNode) {
+  page = document.body.appendChild(document.createElement("div"));
+  root = createRoot(page);
+  await act(async () => root!.render(node));
+}
+const q = <T extends Element = HTMLButtonElement>(selector: string) => page.querySelector<T>(selector)!;
+const click = async (el: Element) => act(async () => void (el as HTMLElement).click());
+const byText = (text: string, scope: ParentNode = page) =>
+  [...scope.querySelectorAll("button")].find((b) => b.textContent?.trim() === text)!;
+
+/** A file as a folder input hands it out. */
+function inFolder(path: string, content = "{}"): File {
+  const file = new File([content], path.split("/").at(-1)!);
+  Object.defineProperty(file, "webkitRelativePath", { value: `picked/${path}` });
+  return file;
+}
+const packFiles = (id: string, base = "") => [
+  inFolder(`${base}src/characters/${id}/pack.json`),
+  inFolder(`${base}public/characters/${id}/rig.json`),
+  inFolder(`${base}public/characters/${id}/parts/face_base.png`, "png"),
+  inFolder(`${base}public/characters/${id}/notes.txt`),
+];
+
+const workspace = (patch: Record<string, unknown> = {}) =>
+  ({
+    busy: "",
+    psdInput: { current: { click: vi.fn() } },
+    projectInput: { current: null },
+    sheetsInput: { current: null },
+    input: { current: null },
+    setModal: vi.fn(),
+    ...patch,
+  }) as unknown as Workspace;
+
+describe("start screen cards", () => {
+  it("groups the buttons by what the user has", async () => {
+    await show(<WelcomeScreen ws={workspace()} />);
+    const cards = [...page.querySelectorAll(".welcome-card")];
+    expect(cards.map((c) => c.querySelector("h2")!.textContent)).toEqual([
+      "레이어 PSD가 있어요",
+      "그림부터 시작해요",
+      "완성된 캐릭터 팩이 있어요",
+    ]);
+    const actions = (card: Element) => [...card.querySelectorAll("[data-action]")].map((b) => b.getAttribute("data-action"));
+    expect(actions(cards[0])).toEqual(["open-psd", "open-project"]);
+    expect(actions(cards[1])).toEqual(["ai-parts", "open-sheets", "open-seethrough", "open-ming"]);
+    expect(actions(cards[2])).toEqual(["import-pack"]);
+    expect([...cards[1].querySelectorAll(".welcome-steps li > span")].map((s) => s.textContent)).toEqual(["1단계", "2단계"]);
+    // Ming is experimental: folded away, and says what it needs.
+    const folded = cards[1].querySelector("details")!;
+    expect(folded.open).toBe(false);
+    expect(folded.querySelector('[data-action="open-ming"]')).not.toBeNull();
+    expect(folded.textContent).toContain("ComfyUI와 Ming 모델 필요");
+    expect(folded.querySelector('[data-action="open-seethrough"]')).toBeNull();
+    expect(page.textContent).toContain("어떤 그림을 준비해야 하나요?");
+  });
+
+  it("imports a pack folder and leads to the broadcast screen", async () => {
+    dialog.open.mockResolvedValue("C:/packs");
+    host.engineImportPacks.mockResolvedValue(["f2r-test-c"]);
+    await show(<WelcomeScreen ws={workspace()} />);
+    await click(q('[data-action="import-pack"]'));
+    expect(host.engineImportPacks).toHaveBeenCalledWith("C:/packs", undefined);
+    expect(page.textContent).toContain("방송하기에서 고르세요");
+    await click(q('[data-action="go-cast"]'));
+    expect(requestMode).toHaveBeenCalledWith("cast");
+  });
+
+  it("shows why an import failed, with the way to the engine setup", async () => {
+    dialog.open.mockResolvedValue("C:/packs");
+    host.engineImportPacks.mockRejectedValue("엔진이 설치되어 있지 않습니다: C:/engine");
+    const ws = workspace();
+    await show(<WelcomeScreen ws={ws} />);
+    await click(q('[data-action="import-pack"]'));
+    expect(page.textContent).toContain("엔진이 설치되어 있지 않습니다");
+    expect(page.querySelector('[data-action="go-cast"]')).toBeNull();
+    await click(q('[data-action="engine-setup"]'));
+    expect(ws.setModal).toHaveBeenCalledWith("engine");
+  });
+});
+
+describe("a folder opened as sheets that is something else", () => {
+  it("finds a pack at the top or in pack/, and PSD files", () => {
+    for (const base of ["", "pack/"]) {
+      const kind = folderKind(packFiles("f2r-test-a", base));
+      expect(kind.packs.map((p) => p.id)).toEqual(["f2r-test-a"]);
+      expect(kind.packs[0].files.map((f) => f.path)).toEqual([
+        "src/characters/f2r-test-a/pack.json",
+        "public/characters/f2r-test-a/rig.json",
+        "public/characters/f2r-test-a/parts/face_base.png",
+      ]);
+    }
+    // Half a pack, and a pack two folders down, are not offered.
+    expect(folderKind([inFolder("src/characters/f2r-x/pack.json")]).packs).toEqual([]);
+    expect(folderKind(packFiles("f2r-x", "a/b/")).packs).toEqual([]);
+    expect(folderKind([inFolder("art/Hero.PSD")]).psd.map((f) => f.name)).toEqual(["Hero.PSD"]);
+  });
+
+  it("imports the pack from the files it already holds", async () => {
+    host.engineInstallPack.mockResolvedValue(status);
+    await show(<WrongFolderModal ws={workspace({ wrongFolder: folderKind(packFiles("f2r-test-c", "pack/")) })} />);
+    expect(page.textContent).not.toContain("PSD 파일이 있어요");
+    await click(q('[data-action="import-found-pack"]'));
+    await vi.waitFor(() => expect(page.textContent).toContain("방송하기에서 고르세요"));
+    const [id, files] = host.engineInstallPack.mock.calls[0];
+    expect(id).toBe("f2r-test-c");
+    expect(files).toHaveLength(3);
+    expect(store.getEngineState().character).toBe("f2r-test-c");
+  });
+
+  it("sends PSD files to the PSD opener", async () => {
+    const ws = workspace({ wrongFolder: folderKind([inFolder("hero.psd")]) });
+    await show(<WrongFolderModal ws={ws} />);
+    expect(page.textContent).toContain("레이어 PSD 열기로 여세요");
+    expect(page.querySelector('[data-action="import-found-pack"]')).toBeNull();
+    await click(q('[data-action="wrong-folder-psd"]'));
+    expect(ws.psdInput.current!.click).toHaveBeenCalled();
+    expect(ws.setModal).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("our characters", () => {
+  it("splits ours from the engine's and dates them", () => {
+    const { mine, builtin } = splitPacks([pack("hiyori"), pack("f2r-test-a")]);
+    expect(mine.map((p) => p.id)).toEqual(["f2r-test-a"]);
+    expect(builtin.map((p) => p.id)).toEqual(["hiyori"]);
+    expect(packDate(new Date(new Date().getFullYear(), 2, 4, 5, 6).getTime())).toBe("3월 4일 05:06");
+    expect(packDate(null)).toBe("");
+  });
+
+  it("folds the engine's characters and gives them no delete button", async () => {
+    installed = [pack("hiyori", "Hiyori"), ...installed];
+    await show(<EngineModal onShowStage={() => {}} />);
+    const folded = q<HTMLDetailsElement>("details.pack-builtin");
+    expect(folded.open).toBe(false);
+    expect(folded.textContent).toContain("Hiyori");
+    expect(folded.querySelector(".pack-remove")).toBeNull();
+    const rows = [...page.querySelectorAll(".engine-packs > li")];
+    expect(rows.map((li) => !!li.querySelector(".pack-remove"))).toEqual([true, true]);
+    expect(rows[0].textContent).toContain("2027년");
+  });
+
+  it("asks before deleting, then hands the broadcast to the first one left", async () => {
+    store.selectCharacter("f2r-test-a");
+    const { default: CastScreen } = await import("../src/cast/CastScreen");
+    await show(<CastScreen />);
+    await click(q('[aria-label="테스트 A 삭제"]'));
+    expect(page.textContent).toContain("엔진에서만 지워요. PSD와 프로젝트 파일은 그대로예요");
+    await click(byText("그만두기", q(".pack-confirm")));
+    expect(host.engineRemovePack).not.toHaveBeenCalled();
+
+    await click(q('[aria-label="테스트 A 삭제"]'));
+    await click(byText("삭제", q(".pack-confirm")));
+    expect(host.engineRemovePack).toHaveBeenCalledWith("f2r-test-a", undefined);
+    await vi.waitFor(() => expect(store.getEngineState().character).toBe("f2r-test-b"));
+    expect(page.textContent).not.toContain("테스트 A");
+    expect(q(".cast-pick.active").textContent).toContain("테스트 B");
+  });
+
+  it("keeps the choice when another is deleted, and clears it with the last one", async () => {
+    await store.refreshStatus();
+    store.selectCharacter("f2r-test-a");
+    await store.removeCharacter("f2r-test-b");
+    expect(store.getEngineState().character).toBe("f2r-test-a");
+    await store.removeCharacter("f2r-test-a");
+    expect(store.getEngineState().character).toBeUndefined();
+    expect(localStorage.getItem(store.CHARACTER_KEY)).toBeNull();
+  });
+});
+
+describe("pack ids", () => {
+  it("never doubles the prefix", () => {
+    expect(makePackId("f2r-rin-v9")).toBe("f2r-rin-v9");
+    expect(makePackId("F2R-f2r-rin")).toBe("f2r-rin");
+    expect(makePackId("rin")).toBe("f2r-rin");
+    expect(makePackId("f2r-린")).toBe(makePackId("린"));
+  });
+
+  it("says so when building overwrites a character", async () => {
+    host.engineStart.mockResolvedValue({ ...status, state: "running", baseUrl: "http://127.0.0.1:17431" });
+    host.engineInstallPack.mockResolvedValue(status);
+    const project = { name: "test-a", parts: [], landmarks: {}, width: 1, height: 1 } as never;
+    enginePack.buildEnginePack.mockResolvedValue({ packId: "f2r-test-a", files: [{ path: "x", bytes: new Uint8Array() }], issues: [] });
+    await store.goLive(project);
+    expect(store.getEngineState().live.replaced).toBe(true);
+    enginePack.buildEnginePack.mockResolvedValue({ packId: "f2r-new", files: [{ path: "x", bytes: new Uint8Array() }], issues: [] });
+    await store.goLive(project);
+    expect(store.getEngineState().live.replaced).toBe(false);
+  });
+});
