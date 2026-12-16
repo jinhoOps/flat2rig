@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import HelpModal from "./HelpModal";
 import AiPartsModal from "./AiPartsModal";
 import SheetReportModal from "./SheetReportModal";
+import WrongFolderModal from "./WrongFolderModal";
 import PartsModal from "./PartsModal";
 import ArtReimportModal from "./ArtReimportModal";
 import SeeThroughSettingsModal from "./SeeThroughSettingsModal";
@@ -45,7 +46,9 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
         role="dialog"
         aria-modal="true"
         aria-label={
-          modal === "aiParts"
+          modal === "wrongFolder"
+            ? "파츠 시트 폴더가 아니에요"
+            : modal === "aiParts"
             ? "AI로 파츠 그림 만들기"
             : modal === "sheetReport"
               ? "파츠 시트 결과"
@@ -86,7 +89,9 @@ export default function ModalHost({ ws }: { ws: Workspace }) {
         >
           <X size={19} />
         </button>
-        {modal === "aiParts" ? (
+        {modal === "wrongFolder" ? (
+          <WrongFolderModal ws={ws} />
+        ) : modal === "aiParts" ? (
           <AiPartsModal ws={ws} />
         ) : modal === "sheetReport" ? (
           <SheetReportModal ws={ws} />

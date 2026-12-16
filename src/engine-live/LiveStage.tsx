@@ -99,6 +99,11 @@ export default function LiveStage({
               ))}
             </div>
           )}
+          {live.phase === "live" && live.replaced && (
+            <div className="engine-updated" role="status">
+              같은 이름의 캐릭터를 새로 고쳤어요.
+            </div>
+          )}
           {resting && away === "pet" && (
             <div className="engine-cover" role="status">
               <p>데스크톱 펫에서 움직이는 중이에요. 펫 창을 닫으면 여기에 다시 보여요.</p>
