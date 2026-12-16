@@ -113,6 +113,51 @@ def inside_hood(back, front, cfg):
     return only(back, ndimage.gaussian_filter(inner.astype(np.float32), 4))
 
 
+def open_mouth(src, parts, cfg):
+    """The owner's open-mouth outline (the lip line, the upper teeth peeking over it) on top, and under it an opening
+    that ends at the outline, with the interior and tongue drawings fitted to the opening's box. No separate teeth."""
+    spec = cfg["openMouth"]
+    line = read(src, spec["file"])
+    a, lum = line[..., 3], line[..., :3] @ LUMA
+    # The faint see-through fill inside the outline only marks the opening: the cavity takes its place.
+    fill = (a < 120 / 255) & (lum > 100 / 255) & (lum < 195 / 255)
+    parts["mouth_lip_open"] = only(line, ~fill)
+    dark = (a > 0.5) & (lum < 110 / 255)
+    cover = np.zeros(a.shape, np.float32)
+    for x in np.nonzero(dark.any(0))[0]:  # from the middle of the upper line down to the outline's own lower edge
+        top = bottom = int(np.argmax(dark[:, x]))
+        while dark[bottom + 1, x]:
+            bottom += 1
+        mid = (top + bottom + 1) // 2
+        end = int(np.nonzero(a[:, x] > 8 / 255)[0].max())
+        cover[mid : end + 1, x] = 1
+        rim = slice(max(mid, end - 3), end + 1)  # soft only at the outline's outer edge, as soft as that is
+        cover[rim, x] = np.clip(a[rim, x] / (60 / 255), 0, 1)
+    ys, xs = np.nonzero(cover)
+    to = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
+
+    inside = read(src, "mouth_interior")
+    core = ndimage.binary_erosion(inside[..., 3] > 0.9, iterations=spec["rim"])  # without the drawing's own rim line
+    iys, ixs = np.nonzero(core)
+    box = (int(ixs.min()), int(iys.min()), int(ixs.max()) + 1, int(iys.max()) + 1)
+
+    def fitted(layer):
+        im = Image.fromarray((layer * 255 + 0.5).astype(np.uint8), "RGBA").convert("RGBa")
+        im = im.resize((int(to[2] - to[0]), int(to[3] - to[1])), Image.LANCZOS, box=box).convert("RGBA")
+        out = np.zeros_like(layer)
+        out[to[1] : to[3], to[0] : to[2]] = np.asarray(im, np.float32) / 255
+        return out
+
+    colour = lib.layer(lib.nearest_fill(inside[..., :3], core), np.ones(a.shape, np.float32))
+    colour = fitted(colour.astype(np.float32))
+    parts["mouth_cavity"] = lib.layer(colour[..., :3], cover).astype(np.float32)
+    tongue = read(src, "mouth_tongue")
+    ys, _ = np.nonzero(tongue[..., 3] > 0.5)
+    low = lib.smoothstep(-6, 6, np.arange(a.shape[0])[:, None] - (ys.min() + (ys.max() - ys.min()) * cfg["tongueFrom"]))
+    # The engine drops the tongue as the mouth opens: raised by tongueLift px so that it stays in the opening.
+    parts["mouth_tongue"] = np.roll(fitted(only(tongue, low)), -spec["tongueLift"], axis=0)
+
+
 def glasses_from(src, hair_names, cfg):
     """The frames as they sit on the canvas: what the glasses composite shows that the hair layers alone do not."""
     both = read(src, cfg["glassesSheet"])
@@ -219,6 +264,18 @@ def split_lashes(layer, eye_y, mid):
     return {k: only(layer, m) for k, m in kinds.items()}
 
 
+def interior_mouth(src, parts, cfg, yy):
+    """The interior drawing whole as the open mouth, with the teeth and tongue cut from their drawings."""
+    parts["mouth_cavity"] = read(src, "mouth_interior")
+    teeth = read(src, "mouth_teeth")
+    ys, _ = np.nonzero(teeth[..., 3] > 0.5)
+    white_tooth = ndimage.binary_dilation((teeth[..., :3] @ LUMA > 0.85) & (yy < (ys.min() + ys.max()) / 2), iterations=2)
+    parts["mouth_teeth"] = only(teeth, white_tooth)
+    tongue = read(src, "mouth_tongue")
+    ys, _ = np.nonzero(tongue[..., 3] > 0.5)
+    parts["mouth_tongue"] = only(tongue, lib.smoothstep(-6, 6, yy - (ys.min() + (ys.max() - ys.min()) * cfg["tongueFrom"])))
+
+
 def build(cfg, original, fg, fused, crops, shape):
     global HEIGHT
     src = Path(crops["source"])
@@ -262,16 +319,11 @@ def build(cfg, original, fg, fused, crops, shape):
 
     # The mouth: the resting line, the open inside, and the teeth and tongue cut from their drawings.
     parts["mouth_closed"] = read(src, "mouth_default")
-    cavity = read(src, "mouth_interior")
-    parts["mouth_cavity"] = cavity
-    teeth = read(src, "mouth_teeth")
-    ys, _ = np.nonzero(teeth[..., 3] > 0.5)
-    white_tooth = ndimage.binary_dilation((teeth[..., :3] @ LUMA > 0.85) & (yy < (ys.min() + ys.max()) / 2), iterations=2)
-    parts["mouth_teeth"] = only(teeth, white_tooth)
-    tongue = read(src, "mouth_tongue")
-    ys, _ = np.nonzero(tongue[..., 3] > 0.5)
-    parts["mouth_tongue"] = only(tongue, lib.smoothstep(-6, 6, yy - (ys.min() + (ys.max() - ys.min()) * cfg["tongueFrom"])))
-    ys, xs = np.nonzero(cavity[..., 3] > 0.5)
+    if "openMouth" in cfg:
+        open_mouth(src, parts, cfg)
+    else:
+        interior_mouth(src, parts, cfg, yy)
+    ys, xs = np.nonzero(parts["mouth_cavity"][..., 3] > 0.5)
     cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
 
     # The character's right lock (viewer's left) has its own, newer drawing; the left one is the right half of the pair.
@@ -287,7 +339,8 @@ def build(cfg, original, fg, fused, crops, shape):
         parts["glasses"] = place(loose(src, g["file"]), g["scale"], g["offset"], shape, g.get("angle", 0.0))
     else:
         parts["glasses"] = glasses_from(src, ["bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow", "hair_clip"], cfg)
-    parts["headdress_back"] = inside_hood(read(src, "back_hood_ears"), read(src, "hood_front"), cfg)
+    back = read(src, "back_hood_ears")  # hoodBackInset 0: as drawn, with its ears, outline and side flaps
+    parts["headdress_back"] = inside_hood(back, read(src, "hood_front"), cfg) if cfg["hoodBackInset"] else back
 
     rear = lib.over(read(src, "rear_hair_strands"), without_hood(read(src, "rear_hair"), cfg)).astype(np.float32)
     split_y = cfg["rearSplit"]

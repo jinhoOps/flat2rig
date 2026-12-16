@@ -163,13 +163,19 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     def shift(p):
         return [round((p[0] + ox) * k, 2), round((p[1] + oy) * k, 2)]
 
+    # The engine deforms an open-mouth layer about its own bounds: layers that must stay on each other share them.
+    extent = {}
+    for group in cfg.get("sameBounds", []):
+        ys, xs = np.nonzero(np.max([parts[n][..., 3] for n in group], axis=0) > 1.5 / 255)
+        extent.update({n: (ys, xs) for n in group})
+
     rig_parts = []
     z = 0
     for name in draw_order(cfg):
         if name not in parts:
             continue
         l = parts[name]
-        ys, xs = np.nonzero(l[..., 3] > 1.5 / 255)
+        ys, xs = extent[name] if name in extent else np.nonzero(l[..., 3] > 1.5 / 255)
         if not len(xs):
             continue
         x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, canvas[0])
