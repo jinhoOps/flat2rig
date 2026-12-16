@@ -57,6 +57,15 @@ def without_hood(rear, cfg):
     return only(rear, ~hood)
 
 
+def inside_hood(back, front, cfg):
+    """The back of the hood, drawn in from the hood's outer edge: it has the front hood's own rim, which shows as a second
+    outline as soon as a turn moves the two apart."""
+    sil = ndimage.binary_closing(np.pad((back[..., 3] > 0.5) | (front[..., 3] > 0.5), 100), iterations=40)
+    sil = ndimage.binary_fill_holes(sil)[100:-100, 100:-100]
+    inner = ndimage.binary_erosion(sil, iterations=cfg["hoodBackInset"])
+    return only(back, ndimage.gaussian_filter(inner.astype(np.float32), 4))
+
+
 def glasses_from(src, hair_names, cfg):
     """The frames as they sit on the canvas: what the glasses composite shows that the hair layers alone do not."""
     both = read(src, cfg["glassesSheet"])
@@ -223,7 +232,7 @@ def build(cfg, original, fg, fused, crops, shape):
     bangs = read(src, "bangs_center")
     parts["hair_bangs"] = lib.over(hood, bangs).astype(np.float32)  # the hood travels with the hair under it
     parts["glasses"] = glasses_from(src, ["bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow", "hair_clip"], cfg)
-    parts["headdress_back"] = read(src, "back_hood_ears")
+    parts["headdress_back"] = inside_hood(read(src, "back_hood_ears"), read(src, "hood_front"), cfg)
 
     rear = lib.over(read(src, "rear_hair_strands"), without_hood(read(src, "rear_hair"), cfg)).astype(np.float32)
     split_y = cfg["rearSplit"]
