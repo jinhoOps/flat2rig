@@ -13,11 +13,11 @@ type Warp = (x: number, y: number, out: Pt) => void;
 /** Visible part of the logo's 1024 x 1024 space. `.brand-character` has the same aspect ratio. */
 export const VIEW = { x: 127, y: 0, w: 770, h: 980 };
 
-const INK = "#17151b";
-const PAPER = "#ffffff";
+export const INK = "#17151b";
+export const PAPER = "#ffffff";
 const MESH = "#2456d6";
 /** Width of the logo's inner lines. */
-const LINE = 3.6;
+export const LINE = 3.6;
 
 /* ---------- geometry ---------- */
 
@@ -28,7 +28,7 @@ const ramp = (from: number, to: number, v: number) => {
 };
 
 /** Flatten absolute M / L / C path data, finely enough to bend without visible corners. */
-function flatten(d: string): Poly[] {
+export function flatten(d: string): Poly[] {
   return d
     .split(/(?=M)/)
     .filter((s) => s.trim())
@@ -70,7 +70,7 @@ function flatten(d: string): Poly[] {
 }
 
 /** Catmull-Rom through the points. */
-function smooth(pts: Pt[], closed = false): Poly {
+export function smooth(pts: Pt[], closed = false): Poly {
   const out: number[] = [];
   const n = pts.length;
   const at = (i: number) => (closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
@@ -94,7 +94,7 @@ function smooth(pts: Pt[], closed = false): Poly {
 }
 
 /** Outline of a stroke whose width follows `widths`, given at the same points as the centre line. */
-function brush(pts: Pt[], widths: number[]): Poly {
+export function brush(pts: Pt[], widths: number[]): Poly {
   const center = smooth(pts);
   const n = center.length / 2;
   const out = new Float32Array(n * 4);
@@ -118,13 +118,13 @@ function brush(pts: Pt[], widths: number[]): Poly {
 
 /* ---------- artwork ---------- */
 
-const BODY = flatten(SILHOUETTE);
-const ART = flatten(LINES);
+export const BODY = flatten(SILHOUETTE);
+export const ART = flatten(LINES);
 
 /** The hand corrections of the logo's #retouch group: the hair parting and one bang. */
-const PARTING = smooth([[485.6, 210], [495, 192], [511, 179], [536, 185], [557.5, 204]]);
-const BANG_SPOT = flatten("M409 273.8 L413 268 L424 268 L428 273 L424 279 L413 280 Z")[0];
-const BANG = smooth([[407.6, 283.4], [418.5, 273.2], [427.6, 261.8]]);
+export const PARTING = smooth([[485.6, 210], [495, 192], [511, 179], [536, 185], [557.5, 204]]);
+export const BANG_SPOT = flatten("M409 273.8 L413 268 L424 268 L428 273 L424 279 L413 280 Z")[0];
+export const BANG = smooth([[407.6, 283.4], [418.5, 273.2], [427.6, 261.8]]);
 
 interface Eye {
   /** Covers the drawn lashes; the animated ones go on top. */
@@ -139,7 +139,7 @@ interface Eye {
 }
 
 /** Lash points run from the nose side outwards. */
-const EYES: Eye[] = [
+export const EYES: Eye[] = [
   {
     patch: flatten(
       "M348 337 L368 326 L398 317.5 L420 324 L437 340 L439 352 L436 412 L385 414 L368 401 L361 391 L355 375 L349.5 358 Z",
@@ -165,8 +165,22 @@ const EYES: Eye[] = [
     smile: [[533, 380], [546, 365], [564, 358], [582, 361], [596, 370], [603, 379], [607, 386]],
   },
 ];
-const LASH_OPEN = [2, 8, 10, 11, 12, 10, 1.5];
-const LASH_SHUT = [2.5, 5, 6.5, 7, 6.5, 5, 1.5];
+export const LASH_OPEN = [2, 8, 10, 11, 12, 10, 1.5];
+export const LASH_SHUT = [2.5, 5, 6.5, 7, 6.5, 5, 1.5];
+
+/** The mouth outline: closed to open with `open`, narrowed by `width`, rounded towards an O by `r`. */
+export function mouthShape(open: number, width: number, r: number): Poly {
+  const at = (x: number, y: number): Pt => {
+    const a = Math.atan2(y - 0.5, x);
+    const mx = x + (Math.cos(a) - x) * r;
+    const my = y + (0.5 + Math.sin(a) * 0.5 - y) * r;
+    return [485 + mx * 34 * width, 432 + my * 46 * open - x * 1.5];
+  };
+  return smooth(
+    [at(-1, 0.14), at(-0.6, 0.03), at(0, 0), at(0.6, 0.02), at(1, 0.1), at(0.88, 0.5), at(0.5, 0.88), at(0, 1), at(-0.52, 0.86), at(-0.88, 0.5)],
+    true,
+  );
+}
 
 /* ---------- pose ---------- */
 
@@ -179,7 +193,7 @@ interface Face {
   mouthRound: number;
 }
 
-const FACES: Record<Expression, Face> = {
+export const FACES: Record<Expression, Face> = {
   neutral: { openL: 1, openR: 1, smileEye: 0, mouthOpen: 1, mouthWidth: 1, mouthRound: 0 },
   smile: { openL: 0, openR: 0, smileEye: 1, mouthOpen: 1.12, mouthWidth: 1.12, mouthRound: 0 },
   wink: { openL: 1, openR: 0, smileEye: 1, mouthOpen: 1, mouthWidth: 1.06, mouthRound: 0 },
@@ -418,16 +432,7 @@ export class CharacterRig {
     });
 
     const { mouthOpen, mouthWidth, mouthRound: r } = this.face;
-    const at = (x: number, y: number): Pt => {
-      const a = Math.atan2(y - 0.5, x);
-      const mx = x + (Math.cos(a) - x) * r;
-      const my = y + (0.5 + Math.sin(a) * 0.5 - y) * r;
-      return [485 + mx * 34 * mouthWidth, 432 + my * 46 * mouthOpen - x * 1.5];
-    };
-    const mouth = smooth(
-      [at(-1, 0.14), at(-0.6, 0.03), at(0, 0), at(0.6, 0.02), at(1, 0.1), at(0.88, 0.5), at(0.5, 0.88), at(0, 1), at(-0.52, 0.86), at(-0.88, 0.5)],
-      true,
-    );
+    const mouth = mouthShape(mouthOpen, mouthWidth, r);
     trace([mouth]);
     ctx.fillStyle = PAPER;
     ctx.fill();

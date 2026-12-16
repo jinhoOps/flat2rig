@@ -1,3 +1,4 @@
 # Shebang scripts must keep LF on Windows checkouts (a CR after the shebang breaks vitest/node).
 skills/**/*.mjs text eol=lf
 tools/**/*.mjs text eol=lf
+src-tauri/resources/chloe/** -text

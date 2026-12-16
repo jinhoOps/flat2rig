@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "f2r-chloe",
+  "order": 900,
+  "accent": "#2456D6",
+  "assetBase": "./characters/f2r-chloe",
+  "rig": "rig.json",
+  "avatar": {
+    "candidates": [
+      "avatar.png"
+    ],
+    "badgeStyle": "portrait"
+  },
+  "render": {
+    "bangsShadow": {
+      "alpha": 0,
+      "offsetY": 7
+    },
+    "lashBend": true,
+    "mouthLine": true
+  },
+  "license": "MIT (flat2rig)",
+  "i18n": {
+    "zh-CN": {
+      "name": "Chloe",
+      "studioTitle": "Chloe 工作室",
+      "tagline": "由 flat2rig 制作的角色",
+      "featureHint": "移动头部、眨眼、张嘴",
+      "keywords": "flat2rig, 自制角色"
+    },
+    "en": {
+      "name": "Chloe",
+      "studioTitle": "Chloe Studio",
+      "tagline": "Character made with flat2rig",
+      "featureHint": "Turn the head, blink and talk",
+      "keywords": "flat2rig, custom character"
+    },
+    "ko": {
+      "name": "클로이",
+      "studioTitle": "클로이 스튜디오",
+      "tagline": "flat2rig 로고 캐릭터",
+      "featureHint": "고개·눈·입이 움직입니다",
+      "keywords": "flat2rig, 내 캐릭터"
+    }
+  },
+  "flat2rigVersion": 1
+}
