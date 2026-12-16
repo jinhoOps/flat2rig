@@ -109,6 +109,12 @@ export default function EngineModal({
       <h2>라이브 엔진</h2>
       <p>LangCore Live2D Studio를 이 PC에 설치하면 내 캐릭터를 실제로 움직일 수 있어요.</p>
       {error && <ErrorNote error={error} />}
+      {error && (view === "install" || view === "broken") && (
+        <button type="button" className="engine-link" onClick={() => void engineOpenLink("guide", "faq")}>
+          도움말
+          <ExternalLink size={12} />
+        </button>
+      )}
       {notice && (
         <p className="engine-notice" role="status">
           {notice}
@@ -121,8 +127,12 @@ export default function EngineModal({
           <>
             <p className="engine-state is-warn">{nodeProblem(status)}</p>
             <div className="engine-row">
-              <button type="button" className="primary" onClick={() => void engineOpenLink("nodejs")}>
-                nodejs.org 열기
+              <button type="button" className="primary" onClick={() => void engineOpenLink("guide", "node")}>
+                설치 방법 보기
+                <ExternalLink size={13} />
+              </button>
+              <button type="button" onClick={() => void engineOpenLink("nodejs")}>
+                Node.js 24 받기
                 <ExternalLink size={13} />
               </button>
               <button type="button" disabled={working} onClick={() => void refreshStatus()}>

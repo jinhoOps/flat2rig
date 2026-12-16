@@ -533,8 +533,15 @@ pub async fn engine_import_packs(
 
 /// Opens one of a few fixed pages in the default browser.
 #[tauri::command]
-pub async fn engine_open_link(app: tauri::AppHandle, target: String) -> Result<(), String> {
-    blocking(app, move |_, host| host.open_link(&target)).await
+pub async fn engine_open_link(
+    app: tauri::AppHandle,
+    target: String,
+    anchor: Option<String>,
+) -> Result<(), String> {
+    blocking(app, move |_, host| {
+        host.open_link(&target, anchor.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]

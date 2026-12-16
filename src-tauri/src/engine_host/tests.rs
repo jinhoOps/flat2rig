@@ -793,11 +793,23 @@ fn real_engine() {
 #[test]
 fn only_fixed_links_can_be_opened() {
     let host = EngineHost::new(PathBuf::new());
-    assert_eq!(host.link("source").unwrap(), SOURCE_URL);
+    assert_eq!(host.link("source", None).unwrap(), SOURCE_URL);
     assert!(host
-        .link("nodejs")
+        .link("nodejs", None)
         .unwrap()
-        .starts_with("https://nodejs.org/"));
-    assert!(host.link("studio").is_err(), "nothing is running");
-    assert!(host.link("https://example.com").is_err());
+        .starts_with("https://nodejs.org/dist/"));
+    assert!(host.link("studio", None).is_err(), "nothing is running");
+    assert!(host.link("https://example.com", None).is_err());
+
+    let guide = "https://jinhoops.github.io/flat2rig/start.html";
+    assert_eq!(host.link("guide", None).unwrap(), guide);
+    for anchor in ["node", "engine", "broadcast", "faq"] {
+        assert_eq!(
+            host.link("guide", Some(anchor)).unwrap(),
+            format!("{guide}#{anchor}")
+        );
+    }
+    for bad in ["", "download", "node&x", "../x", "https://example.com"] {
+        assert!(host.link("guide", Some(bad)).is_err(), "{bad}");
+    }
 }

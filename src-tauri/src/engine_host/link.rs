@@ -4,10 +4,25 @@ use super::process::{base_url, hidden_command};
 use super::{EngineHost, SOURCE_URL};
 use std::path::Path;
 
+/// nodejs.org's download page offers the newest LTS (26), which the engine does not support, so
+/// this is the 24 installer itself. Keep in step with `src/start/links.ts`.
+const NODE_URL: &str = if cfg!(windows) {
+    "https://nodejs.org/dist/v24.24.0/node-v24.24.0-x64.msi"
+} else {
+    "https://nodejs.org/dist/latest-v24.x/"
+};
+const GUIDE_URL: &str = "https://jinhoops.github.io/flat2rig/start.html";
+const GUIDE_ANCHORS: [&str; 4] = ["node", "engine", "broadcast", "faq"];
+
 impl EngineHost {
-    pub(super) fn link(&self, target: &str) -> Result<String, String> {
+    pub(super) fn link(&self, target: &str, anchor: Option<&str>) -> Result<String, String> {
         match target {
-            "nodejs" => Ok("https://nodejs.org/ko/download".into()),
+            "nodejs" => Ok(NODE_URL.into()),
+            "guide" => match anchor {
+                None => Ok(GUIDE_URL.into()),
+                Some(a) if GUIDE_ANCHORS.contains(&a) => Ok(format!("{GUIDE_URL}#{a}")),
+                Some(_) => Err("열 수 없는 링크입니다.".into()),
+            },
             "source" => Ok(SOURCE_URL.into()),
             "studio" => self
                 .running_info()
@@ -18,8 +33,8 @@ impl EngineHost {
         }
     }
 
-    pub fn open_link(&self, target: &str) -> Result<(), String> {
-        let url = self.link(target)?;
+    pub fn open_link(&self, target: &str, anchor: Option<&str>) -> Result<(), String> {
+        let url = self.link(target, anchor)?;
         let (program, args): (&str, &[&str]) = if cfg!(windows) {
             ("rundll32", &["url.dll,FileProtocolHandler"])
         } else if cfg!(target_os = "macos") {

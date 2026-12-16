@@ -50,6 +50,21 @@ body {
   font-weight: 600;
 }
 
+.landing-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 20px;
+}
+.landing a.landing-start {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 8px 0;
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
 .landing-hero {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -198,5 +213,12 @@ body {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     margin: 36px 0;
+  }
+}
+
+/* The same link sits under the hero buttons, so a narrow header keeps one line. */
+@media (max-width: 520px) {
+  .landing-nav a[href="./start.html"] {
+    display: none;
   }
 }
