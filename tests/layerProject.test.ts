@@ -169,7 +169,7 @@ describe("B1 layered PSD → project", () => {
     expect(ls.version).toBe("psd-layers-v1");
     expect(ls.file).toBe("character.psd");
     expect([ls.width, ls.height]).toEqual([120, 90]);
-    expect(ls.missingDefaultParts).toEqual(["body", "eyeR_lower", "eyeL_lower", "mouth_lower"]);
+    expect(ls.missingDefaultParts).toEqual(["eyeR_lower", "eyeL_lower", "mouth_lower"]);
     expect(ls.parts.find((p) => p.id === "face")!.layers).toEqual(["/얼굴/얼굴", "/얼굴/홍조"]);
     expect(ls.parts.find((p) => p.id === "eyeL_iris")!.layers).toEqual(["/눈동자"]);
     const blush = ls.mappings.find((m) => m.path === "/얼굴/홍조")!;
@@ -199,6 +199,16 @@ describe("B1 layered PSD → project", () => {
     const again = unzipSync(await saveProject(reopened));
     const first = unzipSync(bytes);
     expect(strFromU8(again["project.json"])).toBe(strFromU8(first["project.json"]));
+  });
+
+  it("keeps the head-turn choice with the project and rejects an unknown one", async () => {
+    const { project } = await built();
+    const saved = await saveProject({ ...project, engineExport: { headTurn: "soft" } }, { version: 3 });
+    expect(loadProject(saved).engineExport).toEqual({ headTurn: "soft" });
+    const files = unzipSync(saved);
+    const meta = JSON.parse(strFromU8(files["project.json"]));
+    const bad = { ...files, "project.json": strToU8(JSON.stringify({ ...meta, engineExport: { headTurn: "hard" } })) };
+    expect(() => loadProject(zipSync(bad))).toThrow(/라이브 내보내기/);
   });
 
   it("rejects a malformed layer record instead of loading it half-validated", async () => {
@@ -269,7 +279,7 @@ describe("B1 mapping screen and layer panel", () => {
     expect(html.indexOf('data-path="/앞머리"')).toBeLessThan(html.indexOf('data-path="/뒷머리"'));
     expect(html).toContain("파츠 생성 (");
     expect(html).toContain('data-action="generate-layer-parts"');
-    expect(html).toMatch(/data-part-id="body"[^>]*>.*?없음/s);
+    expect(html).toMatch(/data-part-id="eyeR_lower"[^>]*>.*?없음/s);
     expect(html).toContain("파츠 안에서 multiply 적용");
     expect(html).toContain("미지정 1");
     expect(html).toContain("가이드");
@@ -298,7 +308,7 @@ describe("B1 mapping screen and layer panel", () => {
         onAddDynamic: () => {},
       }),
     );
-    expect(html).toContain('data-part-id="body" data-absent="true"');
+    expect(html).toContain('data-part-id="eyeR_lower" data-absent="true"');
     expect(html).toContain("레이어 없음");
     expect(html).toContain("레이어 PSD"); // provenance label of layer parts
   });

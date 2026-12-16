@@ -25,7 +25,7 @@ import {
   type EvaluateRigInput,
 } from "./evaluate";
 import { deformMeshVertices } from "./skinning";
-import { GlMeshCompositor, type GlLayerDrawSpec, type GlRenderEffects } from "./glRenderer";
+import { GlMeshCompositor, type GlLayerDrawSpec } from "./glRenderer";
 
 export interface RenderScratch {
   scleraTargets: Map<string, HTMLCanvasElement>;
@@ -772,14 +772,6 @@ export function renderCharacterFrame(opts: RenderFrameOptions): RenderScratch {
     collectSubstituteAsset(asset);
   }
 
-  const applyAnimeEffects = previewDeform && !soloPartId && !isRest;
-  const glEffects: GlRenderEffects | undefined = applyAnimeEffects
-    ? {
-        bangsShadow: p.playback.bangsShadow === true,
-        bangsThrough: p.playback.bangsThrough === true,
-      }
-    : undefined;
-
   const glRendered =
     enableGpu &&
     !!scratch.gl &&
@@ -789,7 +781,6 @@ export function renderCharacterFrame(opts: RenderFrameOptions): RenderScratch {
       p.height,
       clippingTargets,
       !soloPartId && Object.keys(clippingTargets).length > 0,
-      glEffects,
     );
 
   if (glRendered && scratch.gl) {
@@ -818,33 +809,10 @@ export function renderCharacterFrame(opts: RenderFrameOptions): RenderScratch {
   const renderedSclera = new Map<string, HTMLCanvasElement>();
   const scleraSet = new Set(Object.values(clippingTargets));
   const texPixelsCache = new Map<HTMLCanvasElement, Uint8ClampedArray>();
-  const wantCanvasBangsThrough = applyAnimeEffects && p.playback.bangsThrough === true;
-  const throughEntries: ResolvedRenderLayer[] = [];
-  let lastFrontHairIdx = -1;
-  if (wantCanvasBangsThrough) {
-    for (let i = 0; i < layerEntries.length; i++) {
-      const { spec } = layerEntries[i];
-      if (spec.alpha > 0.01 && (spec.id === "hair_bangs" || spec.id.startsWith("hair_front"))) {
-        lastFrontHairIdx = i;
-      }
-    }
-  }
 
-  for (let idx = 0; idx < layerEntries.length; idx++) {
-    const entry = layerEntries[idx];
+  for (const entry of layerEntries) {
     const { spec, partObj, isBasePart } = entry;
     const extraAlpha = spec.alpha;
-    if (
-      wantCanvasBangsThrough &&
-      extraAlpha > 0.01 &&
-      (partObj.id.startsWith("brow") ||
-        partObj.id.startsWith("eyeL_upper") ||
-        partObj.id.startsWith("eyeR_upper") ||
-        partObj.id === "eye_L_lashes_upper" ||
-        partObj.id === "eye_R_lashes_upper")
-    ) {
-      throughEntries.push(entry);
-    }
     if (extraAlpha > 0.01) {
       ctx.save();
       ctx.globalCompositeOperation = blendModeToCanvasOp(partObj.blendMode);
@@ -964,28 +932,6 @@ export function renderCharacterFrame(opts: RenderFrameOptions): RenderScratch {
         scale,
         spec.posedPoints,
       );
-    }
-
-    if (wantCanvasBangsThrough && idx === lastFrontHairIdx && throughEntries.length > 0) {
-      for (const tEntry of throughEntries) {
-        ctx.save();
-        ctx.globalCompositeOperation = blendModeToCanvasOp(tEntry.partObj.blendMode);
-        ctx.globalAlpha = tEntry.spec.alpha * 0.28;
-        drawPartMeshOrImage(
-          ctx,
-          tEntry.spec.texCanvas,
-          tEntry.spec.mesh,
-          tEntry.partObj,
-          p,
-          pose,
-          shapeDeform,
-          moving,
-          tEntry.spec.posedPoints,
-          scratch,
-          texPixelsCache,
-        );
-        ctx.restore();
-      }
     }
   }
 

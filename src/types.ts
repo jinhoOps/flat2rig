@@ -1,10 +1,10 @@
 import type { SkinningCache } from "./rig/skinning";
-import type { StudioRigPivots } from "./studio/types";
 
 export type Point = { x: number; y: number };
 export type LandmarkId = "eyeL" | "eyeR" | "mouth" | "chin" | "crown";
 export type Landmarks = Record<LandmarkId, Point>;
-export type LandmarkSource = "model" | "estimated" | "manual";
+/** `layer` = read off a layered PSD (`src/layerLandmarks.ts`). */
+export type LandmarkSource = "model" | "layer" | "estimated" | "manual";
 export type LandmarkProvenance = Record<LandmarkId, LandmarkSource>;
 export type PartStatus = "draft" | "approved" | "missing";
 /** `layer` = taken as-is from a layered PSD layer (B1, `src/layerProject.ts`). */
@@ -398,7 +398,6 @@ export interface RigProfile {
     body: number;
   };
   clippingTargets?: Record<string, string>;
-  studioPivots?: StudioRigPivots;
 }
 
 export interface PlaybackSettings {
@@ -408,11 +407,6 @@ export interface PlaybackSettings {
   autoBreath: boolean;
   autoIdle: boolean;
   autoMouthDemo?: boolean;
-  physicsEnabled?: boolean;
-  physicsIntensity?: number;
-  physicsWind?: number;
-  bangsShadow?: boolean;
-  bangsThrough?: boolean;
   shortcuts: Record<string, string>;
 }
 
@@ -465,6 +459,20 @@ export interface ArtPsdPartMeta {
   visiblePx: number;
 }
 
+export interface StateLayer {
+  /** flat2rig id, e.g. `eyeL_closed`, `mouth_inner`, `mouth_lip_open`. */
+  id: string;
+  /** The part it is drawn directly above, or null for the bottom of the stack. */
+  after: string | null;
+  /** Full-canvas PNG data URL. */
+  texture: string;
+  /** Drawn for the smile itself (눈웃음), not just a closed eye. */
+  smile?: boolean;
+}
+
+/** How far the head turns in the live engine: chosen from the art, fully, or calmly. */
+export type HeadTurn = "auto" | "large" | "soft";
+
 export interface Project {
   schemaVersion: 3 | 4;
   name: string;
@@ -502,6 +510,11 @@ export interface Project {
   createdAt: string;
   /** B1: set when the project was built from a layered PSD. */
   layerSource?: LayerSourceRecord;
+  /** E1b: hidden PSD layers the live engine shows only in some state (closed eyes, open mouth).
+   * The app's own rig does not draw them. */
+  stateLayers?: StateLayer[];
+  /** Choices for the live engine pack. */
+  engineExport?: { headTurn: HeadTurn };
   /** B6: per-part fingerprints for external art.psd roundtrip change detection. */
   artPsdMeta?: ArtPsdPartMeta[];
   /** v0.3: solved skinning read from the project file, valid for these parts until they change. */
@@ -947,7 +960,7 @@ export function inferPartRole(id: string, explicitRole?: PartRole): PartRole {
   if (norm.startsWith("hair")) return "hair_front";
   if (norm === "hat" || norm.startsWith("hat_")) return "hat";
   if (norm.startsWith("acc_") || norm.startsWith("accessory")) return "accessory";
-  if (norm === "clothes_hands" || norm === "hands" || norm.startsWith("hands_")) return "hands";
+  if (norm === "clothes_hands" || norm === "hands" || norm.startsWith("hands_") || /^arm_[LR]$/.test(norm)) return "hands";
   if (norm === "body") return "body";
   if (norm === "clothes" || norm.startsWith("clothes_")) return "clothes";
   if (norm === "neck") return "neck";
@@ -1029,6 +1042,49 @@ const WEARABLE_ID_META: Record<
   clothes_acc: { name: "의상 장식 · 타이", group: "몸", color: "#ec4899", role: "clothes" },
   clothes_hands: { name: "손 · 소매끝", group: "손", color: "#f59e0b", role: "hands" },
 };
+
+/** Korean names of the engine's finer parts, which are stored under their ids. */
+const DETAIL_PART_LABELS: Record<string, string> = {
+  eyeL_highlight_main: "주 하이라이트 L",
+  eyeR_highlight_main: "주 하이라이트 R",
+  eyeL_highlight_sub: "보조 하이라이트 L",
+  eyeR_highlight_sub: "보조 하이라이트 R",
+  eyeL_starry: "반짝이 눈동자 L",
+  eyeR_starry: "반짝이 눈동자 R",
+  eyeL_closed: "감은 눈 L",
+  eyeR_closed: "감은 눈 R",
+  eyeL_crease: "쌍꺼풀 L",
+  eyeR_crease: "쌍꺼풀 R",
+  mouth_tongue: "혀",
+  mouth_teeth: "치아",
+  mouth_closed: "닫힌 입",
+  mouth_lip_open: "벌린 입술",
+  mouth_pout: "오므린 입",
+  ear_L: "귀 L",
+  ear_R: "귀 R",
+  nose: "코",
+  blush: "볼 홍조",
+  neck_shadow: "목 그림자",
+  collar_back: "뒷칼라",
+  ahoge: "바보털",
+  skirt: "치마 · 스커트",
+  ribbon: "리본",
+  strap: "어깨끈 · 스트랩",
+};
+
+/**
+ * What to call a part on screen. A part still named after its id gets a Korean name; the stored
+ * name, and with it the exported pack, stays as it is.
+ */
+export function partLabel(id: string, name: string = id): string {
+  const base = stripZBandSuffix(id).baseId;
+  // Band copies carry a suffix after the base name, e.g. "eyeL_crease (뒤)".
+  if (name !== id && !name.startsWith(`${base} (`)) return name;
+  const korean = DETAIL_PART_LABELS[base] ?? [...PART_DEFS, ...PARENT_PART_DEFS].find((d) => d[0] === base)?.[1];
+  if (name !== id) return korean ? name.replace(base, korean) : name;
+  if (!korean) return describeDynamicPart(id).name;
+  return id === base ? korean : describeDynamicPart(id).name.replace(base, korean);
+}
 
 export function describeDynamicPart(id: string): {
   name: string;

@@ -1,9 +1,13 @@
-# flat2rig logo and motion
+# flat2rig logo and mascot
 
-The mark combines a simple head-and-shoulders outline with a triangular mesh and four control points. Eyes, mouth, hair and expression are omitted. The outline uses Graphite (#161920); the mesh and the wordmark's 2 use Studio Cobalt (#2456D6).
+`public/logo.svg` is the source drawing: plain black line art of a chibi girl with long wavy hair, a blazer and a pleated skirt, with thin cobalt rig guides on the face. After changing it, run `node scripts/brand-assets.mjs`, which writes `public/brand/mark.svg`, `mark-reverse.svg` and `src/brand/characterArt.ts`.
 
-The header, welcome screen and /brand.html share the React geometry. scripts/brand-assets.mjs generates transparent mark.svg, dark-background mark-reverse.svg and the pale app tile public/logo.svg from that geometry.
+## App icon
 
-The 10.8-second loop keeps the silhouette still and gently skews the internal mesh before returning to rest. There is no cursor or part separation. It is a logo animation, not a demonstration of working face detection. The stop control and reduced-motion setting show the neutral pose. Stage suspends playback offscreen and in hidden tabs.
+`public/brand/logo-icon.svg` is the face of the original twin-tail character, cropped from the previous logo because its few bold lines stay readable at small sizes. `BrandMark`, the favicons and every file in `src-tauri/icons` use it. To rebuild the app icons, render it to a 1024 px transparent PNG and run `npx tauri icon <png>`.
 
-The Stageshow tilted-stack reference supplied the centered composition and retained-element approach. No faux product UI is added. Stage size is 400 x 220, with a 358 x 200 compact layout. See src/brand/REHEARSAL.md for validation.
+## Animated mascot
+
+`src/brand/characterRig.ts` bends the logo's own line art with one continuous warp: head turn, trailing hair, skirt, fists, raised leg and breathing. The eyes and mouth are drawn separately so they can blink and change expression; their positions are set by hand in `EYES` and must be adjusted if the face in the logo moves.
+
+`Character.tsx` shows it on the landing page, welcome screen, pet window and `/brand.html`. It follows the pointer, blinks, and hops with raised fists when clicked. With reduced motion it draws a still pose, and it stops drawing offscreen. It is a hand-built canvas animation and does not run the studio rig engine, so do not caption it as engine output.

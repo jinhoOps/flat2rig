@@ -331,7 +331,7 @@ try {
     "[...document.querySelectorAll('[role=tab]')].find(b => b.textContent?.includes('재생'))?.click()",
   );
   await waitFor(
-    "!!document.querySelector('.canvas-frame.clean') && document.body.innerText.includes('라이브 재생 시작')",
+    "!!document.querySelector('.canvas-frame.clean') && document.body.innerText.includes('미리보기 재생')",
   );
 
   // Step 5: 고급 (exposure overlay + solo toggle)

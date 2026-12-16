@@ -1,0 +1,410 @@
+//! `f2r-` character packs: `src/characters/<id>/pack.json` and
+//! `public/characters/<id>/{rig.json,avatar.png,parts/*.png}`. Packs written while the engine
+//! runs are not served reliably, so every change restarts it.
+
+use super::{has_engine_package, lock, same_dir, EngineHost, EngineStatus, START_TIMEOUT};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+const MAX_FILES: usize = 512;
+const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_PACK_BYTES: usize = 512 * 1024 * 1024;
+const ROOTS: [&str; 2] = ["src/characters", "public/characters"];
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PackFile {
+    pub path: String,
+    pub base64: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackSummary {
+    pub id: String,
+    /// Display name from `pack.json` (Korean first), if it has one.
+    pub name: Option<String>,
+    pub has_manifest: bool,
+    pub has_rig: bool,
+    pub part_count: usize,
+    /// The rig draws a shut eye, which is what a smiling eye shows.
+    pub smile: bool,
+    /// The rig has cheek colour of its own.
+    pub blush: bool,
+}
+
+/// `^f2r-[a-z0-9-]{1,40}$`, so upstream characters are never touched.
+pub(super) fn valid_pack_id(id: &str) -> bool {
+    id.strip_prefix("f2r-").is_some_and(|rest| {
+        (1..=40).contains(&rest.len())
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
+fn require_pack_id(id: &str) -> Result<(), String> {
+    if valid_pack_id(id) {
+        Ok(())
+    } else {
+        Err("팩 ID는 f2r- 뒤에 소문자, 숫자, -를 1~40자 써야 합니다.".into())
+    }
+}
+
+fn valid_part_name(name: &str) -> bool {
+    name.strip_suffix(".png").is_some_and(|stem| {
+        !stem.is_empty()
+            && name.len() <= 100
+            && !stem.starts_with('.')
+            && !stem.ends_with('.')
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    })
+}
+
+pub(super) fn allowed_pack_path(id: &str, path: &str) -> bool {
+    if path == format!("src/characters/{id}/pack.json") {
+        return true;
+    }
+    let Some(rest) = path.strip_prefix(&format!("public/characters/{id}/")) else {
+        return false;
+    };
+    rest == "rig.json"
+        || rest == "avatar.png"
+        || rest.strip_prefix("parts/").is_some_and(valid_part_name)
+}
+
+/// Validates the whole pack before anything is written.
+pub(super) fn decode_pack(id: &str, files: &[PackFile]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    require_pack_id(id)?;
+    if files.is_empty() || files.len() > MAX_FILES {
+        return Err("팩 파일 수가 올바르지 않습니다.".into());
+    }
+    let mut seen = BTreeSet::new();
+    let mut total = 0usize;
+    let mut decoded = Vec::with_capacity(files.len());
+    for file in files {
+        let path = file.path.as_str();
+        if !allowed_pack_path(id, path) || !seen.insert(path.to_ascii_lowercase()) {
+            return Err(format!("팩에 넣을 수 없는 경로입니다: {path}"));
+        }
+        if file.base64.len() > MAX_FILE_BYTES / 3 * 4 + 4 {
+            return Err(format!("팩 파일이 너무 큽니다: {path}"));
+        }
+        let bytes = STANDARD
+            .decode(&file.base64)
+            .map_err(|_| format!("팩 파일의 base64가 올바르지 않습니다: {path}"))?;
+        total += bytes.len();
+        if total > MAX_PACK_BYTES {
+            return Err("팩 전체 크기가 너무 큽니다.".into());
+        }
+        let ok = if path.ends_with(".json") {
+            serde_json::from_slice::<serde_json::Value>(&bytes).is_ok()
+        } else {
+            bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        };
+        if !ok {
+            return Err(format!("팩 파일 형식이 올바르지 않습니다: {path}"));
+        }
+        decoded.push((path.to_string(), bytes));
+    }
+    let manifest = format!("src/characters/{id}/pack.json").to_ascii_lowercase();
+    if !seen.contains(&manifest) {
+        return Err("팩에 pack.json이 없습니다.".into());
+    }
+    Ok(decoded)
+}
+
+fn require_engine(dir: &Path) -> Result<(), String> {
+    if has_engine_package(dir) {
+        Ok(())
+    } else {
+        Err(format!("엔진이 설치되어 있지 않습니다: {}", dir.display()))
+    }
+}
+
+/// Moves the staged folders into place, restoring the previous version if any move fails.
+fn swap(dir: &Path, staging: &Path, id: &str) -> std::io::Result<()> {
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let result = (|| {
+        for (i, root) in ROOTS.iter().enumerate() {
+            let target = dir.join(root).join(id);
+            let staged = staging.join(root).join(id);
+            if target.exists() {
+                let old = staging.join(format!("old-{i}"));
+                std::fs::rename(&target, &old)?;
+                moved.push((old, target.clone()));
+            }
+            if staged.exists() {
+                std::fs::create_dir_all(dir.join(root))?;
+                std::fs::rename(&staged, &target)?;
+                moved.push((target, staged));
+            }
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        for (now, before) in moved.into_iter().rev() {
+            let _ = std::fs::rename(now, before);
+        }
+    }
+    result
+}
+
+fn write_pack(dir: &Path, id: &str, files: &[(String, Vec<u8>)]) -> std::io::Result<PathBuf> {
+    let staging = dir
+        .join(".flat2rig-tmp")
+        .join(format!("{id}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&staging);
+    for (path, bytes) in files {
+        let dest = staging.join(path);
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(dest, bytes)?;
+    }
+    Ok(staging)
+}
+
+fn remove_staging(dir: &Path, staging: &Path) {
+    let _ = std::fs::remove_dir_all(staging);
+    let _ = std::fs::remove_dir(dir.join(".flat2rig-tmp"));
+}
+
+fn display_name(manifest: &Path) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(manifest).ok()?).ok()?;
+    ["ko", "en", "zh-CN"]
+        .iter()
+        .find_map(|lang| value["i18n"][lang]["name"].as_str())
+        .map(|name| name.chars().take(60).collect())
+}
+
+/// Reads one pack out of a folder in the engine layout. Only the allowed pack paths are read, and
+/// links are skipped.
+fn read_pack(folder: &Path, id: &str) -> Result<Vec<PackFile>, String> {
+    let mut paths = vec![
+        format!("src/characters/{id}/pack.json"),
+        format!("public/characters/{id}/rig.json"),
+        format!("public/characters/{id}/avatar.png"),
+    ];
+    let parts = format!("public/characters/{id}/parts");
+    if let Ok(entries) = std::fs::read_dir(folder.join(&parts)) {
+        for entry in entries.flatten() {
+            if let Ok(name) = entry.file_name().into_string() {
+                if valid_part_name(&name) {
+                    paths.push(format!("{parts}/{name}"));
+                }
+            }
+        }
+    }
+    let mut files = Vec::new();
+    let mut total = 0u64;
+    for path in paths {
+        let Ok(meta) = std::fs::symlink_metadata(folder.join(&path)) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        total += meta.len();
+        if meta.len() > MAX_FILE_BYTES as u64
+            || total > MAX_PACK_BYTES as u64
+            || files.len() >= MAX_FILES
+        {
+            return Err(format!("팩이 너무 큽니다: {id}"));
+        }
+        let bytes = std::fs::read(folder.join(&path))
+            .map_err(|e| format!("팩 파일을 읽을 수 없습니다({path}): {e}"))?;
+        files.push(PackFile {
+            base64: STANDARD.encode(bytes),
+            path,
+        });
+    }
+    Ok(files)
+}
+
+pub(super) fn read_pack_folder(folder: &Path) -> Result<Vec<(String, Vec<PackFile>)>, String> {
+    let ids: Vec<String> = list(folder)
+        .into_iter()
+        .filter(|p| p.has_manifest && p.has_rig)
+        .map(|p| p.id)
+        .collect();
+    if ids.is_empty() {
+        return Err(
+            "가져올 팩이 없습니다. src/characters/f2r-이름과 public/characters/f2r-이름이 함께 들어 있는 폴더를 고르세요."
+                .into(),
+        );
+    }
+    ids.into_iter()
+        .map(|id| read_pack(folder, &id).map(|files| (id, files)))
+        .collect()
+}
+
+/// The part ids of a rig, none when it cannot be read.
+fn rig_part_ids(rig: &Path) -> Vec<String> {
+    let value: Option<serde_json::Value> = std::fs::read(rig)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    value
+        .as_ref()
+        .and_then(|v| v["parts"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
+    let ids: BTreeSet<String> = ROOTS
+        .iter()
+        .filter_map(|root| std::fs::read_dir(dir.join(root)).ok())
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| valid_pack_id(name))
+        .collect();
+    ids.into_iter()
+        .map(|id| {
+            let public = dir.join(ROOTS[1]).join(&id);
+            let manifest = dir.join(ROOTS[0]).join(&id).join("pack.json");
+            let parts = rig_part_ids(&public.join("rig.json"));
+            PackSummary {
+                smile: parts
+                    .iter()
+                    .any(|p| p.ends_with("_closed") && p.starts_with("eye_")),
+                blush: parts
+                    .iter()
+                    .any(|p| p.contains("blush") || p.contains("cheek")),
+                name: display_name(&manifest),
+                has_manifest: manifest.is_file(),
+                has_rig: public.join("rig.json").is_file(),
+                part_count: std::fs::read_dir(public.join("parts"))
+                    .map(|d| {
+                        d.flatten()
+                            .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
+                            .count()
+                    })
+                    .unwrap_or(0),
+                id,
+            }
+        })
+        .collect()
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies our packs from an old engine folder into a fresh one (reinstall).
+pub(super) fn carry_over(old: &Path, new: &Path) -> Result<(), String> {
+    for pack in list(old) {
+        for root in ROOTS {
+            let from = old.join(root).join(&pack.id);
+            if from.is_dir() {
+                copy_tree(&from, &new.join(root).join(&pack.id))
+                    .map_err(|e| format!("기존 팩을 옮길 수 없습니다({}): {e}", pack.id))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+impl EngineHost {
+    /// Stops the engine if it serves `dir`, applies `change`, and starts it again.
+    fn with_engine_stopped(
+        &self,
+        dir: &Path,
+        change: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let was_running = self
+            .running_info()
+            .is_some_and(|(d, _, _)| same_dir(&d, dir));
+        if was_running {
+            self.stop_locked();
+        }
+        let changed = change();
+        if was_running {
+            // Also after a failed change: the engine was running before we touched it.
+            let restarted = self.start_locked(dir, START_TIMEOUT);
+            changed?;
+            return restarted;
+        }
+        changed
+    }
+
+    pub fn install_pack(
+        &self,
+        id: &str,
+        files: &[PackFile],
+        install_dir: Option<&str>,
+    ) -> Result<EngineStatus, String> {
+        let decoded = decode_pack(id, files)?;
+        let dir = self.resolve(install_dir)?;
+        {
+            let _ops = lock(&self.ops);
+            require_engine(&dir)?;
+            let fail = |e: std::io::Error| format!("팩을 저장할 수 없습니다: {e}");
+            let staging = write_pack(&dir, id, &decoded).map_err(fail)?;
+            let result = self.with_engine_stopped(&dir, || swap(&dir, &staging, id).map_err(fail));
+            remove_staging(&dir, &staging);
+            result?;
+        }
+        self.status(Some(&dir.to_string_lossy()))
+    }
+
+    pub fn remove_pack(&self, id: &str, install_dir: Option<&str>) -> Result<EngineStatus, String> {
+        require_pack_id(id)?;
+        let dir = self.resolve(install_dir)?;
+        {
+            let _ops = lock(&self.ops);
+            require_engine(&dir)?;
+            if ROOTS.iter().any(|root| dir.join(root).join(id).exists()) {
+                self.with_engine_stopped(&dir, || {
+                    for root in ROOTS {
+                        let target = dir.join(root).join(id);
+                        if target.exists() {
+                            std::fs::remove_dir_all(&target)
+                                .map_err(|e| format!("팩을 삭제할 수 없습니다: {e}"))?;
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
+        }
+        self.status(Some(&dir.to_string_lossy()))
+    }
+
+    /// Installs every `f2r-` pack found in `folder` and returns their ids.
+    pub fn import_packs(
+        &self,
+        folder: &str,
+        install_dir: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let folder = super::validate_dir(folder)?;
+        let packs = read_pack_folder(&folder)?;
+        for (id, files) in &packs {
+            self.install_pack(id, files, install_dir)?;
+        }
+        Ok(packs.into_iter().map(|(id, _)| id).collect())
+    }
+
+    pub fn list_packs(&self, install_dir: Option<&str>) -> Result<Vec<PackSummary>, String> {
+        let dir = self.resolve(install_dir)?;
+        require_engine(&dir)?;
+        Ok(list(&dir))
+    }
+}

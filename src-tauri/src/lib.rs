@@ -1,6 +1,6 @@
 pub mod analysis;
-pub mod bridge;
 pub mod core;
+pub mod engine_host;
 pub mod inference;
 pub mod ming;
 pub mod pet;
@@ -258,14 +258,14 @@ async fn analyze_face(
         ]);
         let message = if det.candidates.len() > 1 {
             format!(
-                "얼굴 후보 {}명 검출 (#{} 선택, 신뢰도 {:.0}%). crown 좌표는 기하 추정입니다.",
+                "얼굴 후보 {}명 검출 (#{} 선택, 신뢰도 {:.0}%). 머리 꼭대기 위치는 추정값입니다.",
                 det.candidates.len(),
                 chosen + 1,
                 top.score * 100.0
             )
         } else {
             format!(
-                "얼굴·28점 랜드마크 추출 완료 (신뢰도 {:.0}%). crown 좌표는 기하 추정입니다.",
+                "얼굴·28점 랜드마크 추출 완료 (신뢰도 {:.0}%). 머리 꼭대기 위치는 추정값입니다.",
                 top.score * 100.0
             )
         };
@@ -997,13 +997,13 @@ async fn read_pasted_path(path: String) -> Result<PastedPathFile, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .on_window_event(pet::close_with_main)
         .setup(|app| {
             let app_data_dir = app.path().app_local_data_dir().ok();
             let analysis_state = AnalysisState::new(app_data_dir).map_err(std::io::Error::other)?;
             app.manage(analysis_state);
             app.manage(updater::PendingUpdate::default());
             app.manage(pet::PetState::default());
-            app.manage(bridge::BridgeManager::default());
             if std::env::var_os("FLAT2RIG_HEADLESS_SMOKE").is_some() {
                 if let Some(window) = app.get_webview_window("main") {
                     window.hide()?;
@@ -1014,6 +1014,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(engine_host::plugin())
         .invoke_handler(tauri::generate_handler![
             generate_parts,
             propose_parts,
@@ -1037,13 +1038,25 @@ pub fn run() {
             pet::close_pet_window,
             pet::set_pet_passthrough,
             pet::get_pet_window_state,
-            bridge::start_local_bridge,
-            bridge::stop_local_bridge,
-            bridge::get_bridge_status,
             updater::get_app_version,
             updater::check_app_update,
             updater::install_app_update,
-            updater::relaunch_app
+            updater::relaunch_app,
+            engine_host::engine_status,
+            engine_host::engine_install,
+            engine_host::engine_cancel,
+            engine_host::engine_start,
+            engine_host::engine_stop,
+            engine_host::engine_uninstall,
+            engine_host::engine_install_pack,
+            engine_host::engine_remove_pack,
+            engine_host::engine_list_packs,
+            engine_host::engine_agent_status,
+            engine_host::engine_agent_state,
+            engine_host::engine_agent_perform,
+            engine_host::engine_agent_interrupt,
+            engine_host::engine_import_packs,
+            engine_host::engine_open_link
         ])
         .run(tauri::generate_context!())
         .expect("failed to run flat2rig");

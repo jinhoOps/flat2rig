@@ -130,7 +130,7 @@ if (keys) {
 for (const [name, params] of Object.entries(args.motion || keys ? {} : poses)) {
   const { expression, ...values } = params;
   await post({ expression: expression ?? "neutral", params: { ...NEUTRAL, ...values } });
-  await page.waitForTimeout(Number(args.settle ?? 1600));
+  await page.waitForTimeout(Number(args.settle ?? 4000));
   // The engine blinks on its own: open eyes carry more detail, so the largest of a few stills is the one without a blink.
   let best = null;
   for (let i = 0; i < 3; i++) {

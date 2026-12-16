@@ -1,7 +1,5 @@
-import { useMemo } from "react";
 import { CheckCircle2, ScanFace } from "lucide-react";
-import { PART_DEFS, type LandmarkId, type Project } from "../types";
-import { analyzeStudioRigQa } from "../studio/rigQa";
+import { partLabel, type LandmarkId, type Project } from "../types";
 
 const LANDMARKS: readonly (readonly [LandmarkId, string])[] = [
   ["eyeR", "오른눈"],
@@ -10,7 +8,7 @@ const LANDMARKS: readonly (readonly [LandmarkId, string])[] = [
   ["chin", "턱"],
   ["crown", "얼굴 위"],
 ];
-const SOURCE: Record<string, string> = { manual: "수동", estimated: "추정", model: "모델" };
+const SOURCE: Record<string, string> = { manual: "수동", estimated: "추정", model: "모델", layer: "레이어" };
 
 export interface LayerPreparePanelProps {
   project: Project;
@@ -25,16 +23,9 @@ export interface LayerPreparePanelProps {
 export default function LayerPreparePanel(props: LayerPreparePanelProps) {
   const { project, busy, remaining } = props;
   const missing = project.layerSource?.missingDefaultParts ?? [];
-  const names = missing.map((id) => PART_DEFS.find((d) => d[0] === id)?.[1] ?? id);
+  const names = missing.map((id) => partLabel(id));
   const prov = project.landmarkProvenance;
   const estimated = prov ? LANDMARKS.filter(([k]) => prov[k] === "estimated").length : 0;
-  const qa = useMemo(() => analyzeStudioRigQa(project), [project]);
-  const tierLabel =
-    qa.capabilities.tier === "full47"
-      ? "47파츠 스튜디오"
-      : qa.capabilities.tier === "hybrid"
-        ? "하이브리드"
-        : "18파츠 호환";
   return (
     <section className="prep">
       <div className="prep-head">
@@ -48,6 +39,9 @@ export default function LayerPreparePanel(props: LayerPreparePanelProps) {
           </small>
         </div>
       </div>
+      {!!project.stateLayers?.length && (
+        <p className="muted tiny">표정 레이어 {project.stateLayers.length}개는 파츠 수와 별도로 라이브 모드에 씁니다.</p>
+      )}
       {remaining > 0 && (
         <button type="button" className="full" disabled={busy} onClick={props.onReview}>
           파츠 하나씩 확인하기 (남은 {remaining}개)
@@ -58,38 +52,6 @@ export default function LayerPreparePanel(props: LayerPreparePanelProps) {
           <strong>PSD에 없는 파츠</strong> {names.join(", ")} — 자동으로 채우지 않습니다.
         </p>
       )}
-      <details className="ux-more">
-        <summary>
-          47파츠 스튜디오 피벗 · 리깅 진단 (QA)
-          <em>{qa.score}점</em>
-        </summary>
-        <p className="muted tiny">
-          등급: <strong>{tierLabel}</strong> ({qa.capabilities.partCount}파츠) · 얼굴 뒤 뒷머리 덮임{" "}
-          <strong>
-            {qa.rearHair.hasRearHair
-              ? `${Math.round(qa.rearHair.coverageRatio * 100)}%`
-              : "없음"}
-          </strong>
-        </p>
-        <div className="provenance-row">
-          <span className="prov-chip prov-model">
-            머리 ({Math.round(qa.pivots.headPivot[0])}, {Math.round(qa.pivots.headPivot[1])})
-          </span>
-          <span className="prov-chip prov-model">
-            목 ({Math.round(qa.pivots.neckPivot[0])}, {Math.round(qa.pivots.neckPivot[1])})
-          </span>
-          <span className="prov-chip prov-model">
-            입 ({Math.round(qa.pivots.mouthCenter[0])}, {Math.round(qa.pivots.mouthCenter[1])})
-          </span>
-        </div>
-        {qa.issues.length > 0 && (
-          <ul className="muted tiny" style={{ margin: "8px 0 0", paddingLeft: 16 }}>
-            {qa.issues.slice(0, 3).map((issue, i) => (
-              <li key={i}>{issue.message}</li>
-            ))}
-          </ul>
-        )}
-      </details>
       <details className="ux-more">
         <summary>
           얼굴 위치 · 랜드마크

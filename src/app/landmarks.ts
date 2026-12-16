@@ -30,6 +30,8 @@ export function applyAnalysisResponse(
   if (res.rigLandmarks) {
     for (const id of LANDMARK_IDS) {
       if (preserveManual && prevProv[id] === "manual") continue;
+      // The drawn layers place the face better than a detector guessing from the picture.
+      if (prevProv[id] === "layer") continue;
       nextLandmarks[id] = res.rigLandmarks[id];
       nextProvenance[id] = res.rigProvenance?.[id] ?? "model";
     }

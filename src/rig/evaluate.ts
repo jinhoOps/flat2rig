@@ -14,31 +14,14 @@ import {
   type ShapeSubstituteAsset,
 } from "../types";
 
-import {
-  createZeroPhysicsOutputs,
-  fromLegacyParameters,
-  StudioPhysicsEngine,
-  type StudioPhysicsOutputs,
-  type StudioPhysicsSnapshot,
-} from "../studio";
-
 export interface HairPhysicsState {
   position: number;
   velocity: number;
   previousTime: number;
-  studioSnapshot?: StudioPhysicsSnapshot;
-  studioOutputs?: StudioPhysicsOutputs;
 }
 
-const sharedStudioPhysics = new StudioPhysicsEngine();
-
 export function createPhysicsState(): HairPhysicsState {
-  return {
-    position: 0,
-    velocity: 0,
-    previousTime: 0,
-    studioOutputs: createZeroPhysicsOutputs(),
-  };
+  return { position: 0, velocity: 0, previousTime: 0 };
 }
 
 export function stepHairPhysics(
@@ -93,7 +76,6 @@ export interface EvaluatedRigFrame {
   eyeLowerAlpha: { L: number; R: number };
   eyeClosedOrSmiling: { L: boolean; R: boolean };
   nextPhysicsState: HairPhysicsState;
-  physicsOutputs?: StudioPhysicsOutputs;
   isRest: boolean;
 }
 
@@ -507,60 +489,23 @@ export function evaluateRigFrame(input: EvaluateRigInput): EvaluatedRigFrame {
   // Stage 5: Safety clamp
   const safePose = clampParameters(pose, rigProfile.safeBounds);
 
-  // Stage 6: Multi-chain Physics3 hair & secondary motion (reset when paused / deterministic / seeked backward)
+  // Stage 6: Hair spring physics (reset when paused / deterministic / seeked backward)
   let nextPhysicsState: HairPhysicsState;
-  const zeroOutputs = createZeroPhysicsOutputs();
-  if (autoActive && playback.physicsEnabled !== false) {
-    const prev = input.physicsState ?? createPhysicsState();
-    if (!Number.isFinite(timeSec) || timeSec <= 0 || timeSec < prev.previousTime) {
-      sharedStudioPhysics.reset();
-      nextPhysicsState = {
-        position: 0,
-        velocity: 0,
-        previousTime: Math.max(0, timeSec || 0),
-        studioSnapshot: sharedStudioPhysics.getSnapshot(),
-        studioOutputs: zeroOutputs,
-      };
-    } else {
-      const dt = clamp(timeSec - prev.previousTime, 0, 0.05);
-      if (prev.studioSnapshot) {
-        sharedStudioPhysics.loadSnapshot(prev.studioSnapshot);
-      } else {
-        sharedStudioPhysics.reset();
-      }
-      if (dt > 0) {
-        const out = sharedStudioPhysics.step(fromLegacyParameters(safePose), dt, {
-          enabled: true,
-          intensity: playback.physicsIntensity ?? 1,
-          windX: playback.physicsWind ?? 0,
-          gravityY: 1,
-        });
-        const hairScale = rigProfile.motionScale.hair;
-        safePose.hair += out.hairFront * hairScale;
-        safePose.hairSide += out.hairSideTip * hairScale;
-        safePose.hairBack += out.hairBackTip * hairScale;
-        nextPhysicsState = {
-          position: out.hairFront * hairScale,
-          velocity: out.hairSideTip,
-          previousTime: timeSec,
-          studioSnapshot: sharedStudioPhysics.getSnapshot(),
-          studioOutputs: out,
-        };
-      } else {
-        const prevOut = prev.studioOutputs ?? zeroOutputs;
-        const hairScale = rigProfile.motionScale.hair;
-        safePose.hair += prevOut.hairFront * hairScale;
-        safePose.hairSide += prevOut.hairSideTip * hairScale;
-        safePose.hairBack += prevOut.hairBackTip * hairScale;
-        nextPhysicsState = prev;
-      }
-    }
+  if (autoActive) {
+    nextPhysicsState = stepHairPhysics(
+      input.physicsState ?? createPhysicsState(),
+      timeSec,
+      safePose.angleX,
+      rigProfile.motionScale.hair,
+    );
+    safePose.hair += nextPhysicsState.position;
+    safePose.hairSide += nextPhysicsState.position * 0.85;
+    safePose.hairBack += nextPhysicsState.position * 0.65;
   } else {
     nextPhysicsState = {
       position: 0,
       velocity: 0,
       previousTime: deterministic ? 0 : Math.max(0, timeSec),
-      studioOutputs: zeroOutputs,
     };
   }
   const finalPose = clampParameters(safePose, rigProfile.safeBounds);
@@ -679,7 +624,6 @@ export function evaluateRigFrame(input: EvaluateRigInput): EvaluatedRigFrame {
     eyeLowerAlpha,
     eyeClosedOrSmiling,
     nextPhysicsState,
-    physicsOutputs: nextPhysicsState.studioOutputs,
     isRest,
   };
 }

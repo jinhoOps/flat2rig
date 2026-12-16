@@ -1,16 +1,17 @@
 # flat2rig
 
-일러스트·레이어 PSD·로컬 분해 결과(See-through / ComfyUI Ming-Image)를 불러와 **원본 일러스트의 시각적 정체성을 유지하면서 47파츠 WebGL2 스튜디오 엔진과 다단 물리(Physics3)로 표정·움직임을 제작·편집·실시간 재생·저장**하는 클린룸 MIT 오픈소스 로컬 2D 리깅 스튜디오(Tauri v2 + Rust + React/TypeScript + Vite 브라우저 듀얼 지원)입니다. Live2D Cubism Editor 후반 작업용 PSD·리깅 초안·파라미터 참고 CSV 내보내기도 선택적인 고급 출력으로 지원합니다.
+일러스트·레이어 PSD·로컬 분해 결과(See-through / ComfyUI Ming-Image)를 불러와 **원본 일러스트의 시각적 정체성을 유지하면서 파츠를 만들고 표정을 조정해 움직이는 캐릭터로 저장**하는 MIT 오픈소스 로컬 도구(Tauri v2 + Rust + React/TypeScript, Vite 브라우저 모드 지원)입니다. Live2D Cubism Editor 후반 작업용 PSD·리깅 초안·파라미터 참고 CSV 내보내기도 선택적인 고급 출력으로 지원합니다.
 
-코어 엔진은 `src/studio/`의 **Zero-SDK WebGL2 47파츠 파이프라인**(4×4/1D 큐빅 베지어 변형, 통합 `Body → Neck → Head` 순기구학, 하드웨어 스텐실 마스킹, 앞머리 동적 그림자·투과 효과, 12체인 Physics3 다단 진자 물리, One-Euro 로컬 트래킹·마이크 립싱크)과 기존 `src-tauri/src/core/` 메쉬·이음새 결합 엔진을 결합합니다. Electron 없이 **Tauri v2 네이티브 데스크톱**(투명 클릭-스루 데스크톱 펫, 상시 Rust HTTP/VTS UDP 로컬 브리지, Node stdio MCP 서버 `scripts/flat2rig-mcp.mjs`)을 메인으로 유지하며, 브라우저 모드와 GitHub Pages 랜딩 페이지(`https://jinhoOps.github.io/flat2rig/`)도 함께 지원합니다. Live2D 모션·UI 구성은 [product-plan.md](docs/product-plan.md)의 클린룸 로드맵(Phase 0~5)을 따릅니다.
+**라이브 움직임은 외부 엔진이 맡습니다.** 데스크톱 앱의 `4 재생` 단계에서 [LangCore Live2D Studio](https://github.com/Misakago/langcore-live2d-studio)(AGPL-3.0)를 동의 후 GitHub에서 직접 내려받으면, flat2rig가 만든 캐릭터 팩을 넣어 고개·물리·표정을 flat2rig 창에서 움직이고 데스크톱 펫으로 띄울 수 있습니다. LangCore는 이 저장소에 포함되지 않으며 수정하지 않고 별도 프로세스로 실행합니다. 함께 들어 있는 기본 캐릭터에는 별도 이용 조건(대부분 비상업·변경 금지)이 있습니다. 구조와 라이선스 경계는 [langcore-engine-plan.md](docs/langcore-engine-plan.md)를 보세요. 엔진이 없어도 간단 미리보기(눈 깜빡임·호흡·머리카락 흔들림·표정)로 확인할 수 있습니다.
 
-Rust 백엔드는 메쉬·변형 엔진(`src-tauri/src/core/`), 이음새 결합 및 품질 게이트(`src-tauri/src/rig/`), `ort` CPU 기반 선택적 ONNX 추론(`YOLOv3`, `HRNetV2`, `U2NetP`, `MobileSAM`)과 CLI 파이프라인(`flat2rig-cli`)을 제공합니다. React·TypeScript 프론트엔드는 4단계 + 고급 작업 탭(`1 준비 → 2 표정 → 3 조정 → 4 재생`, `고급`), 브라우저 대체 연산 경로(`src/engine.ts`), WebGL/Canvas 2D 실시간 재생을 제공합니다.
+Rust 백엔드는 메쉬·변형 엔진(`src-tauri/src/core/`), 이음새 결합 및 품질 게이트(`src-tauri/src/rig/`), 외부 엔진 관리(`src-tauri/src/engine_host/`), `ort` CPU 기반 선택적 ONNX 추론(`YOLOv3`, `HRNetV2`, `U2NetP`, `MobileSAM`)과 CLI 파이프라인(`flat2rig-cli`)을 제공합니다. React·TypeScript 프론트엔드는 4단계 + 고급 작업 탭(`1 준비 → 2 표정 → 3 조정 → 4 재생`, `고급`), 브라우저 대체 연산 경로(`src/engine.ts`), WebGL/Canvas 2D 미리보기를 제공합니다.
 
 ## 빠른 실행 방법
 
 ### 사전 준비
 
 - **브라우저 모드 빠른 실행**: Node.js 20 이상
+- **라이브 엔진**: Node.js 22.18 이상(22.x) 또는 24 LTS, 내려받기 약 240MB · 설치 약 480MB
 - **데스크톱 앱 실행 · 빌드 (Windows)**: Node.js 20 이상, Rust MSVC 도구 모음(`rustup`), Visual Studio C++ Build Tools, WebView2 Runtime
 
 ### 1) 의존성 설치 (최초 1회)
@@ -36,8 +37,8 @@ npm run dev
 
 실행 후 브라우저에서 `http://127.0.0.1:1420`을 엽니다.
 
-- **지원 기능**: 레이어 PSD 열기/매핑, 표정·조정·WebGL/Canvas 2D 실시간 재생, `.flat2rig`(Schema v4) 저장/열기, 외부 편집용 PSD 내보내기·다시 가져오기, Cubism PSD 내보내기
-- **데스크톱 전용 기능 제한**: See-through 외부 프로세스 실행, 로컬 Rust `ort` ONNX 추론, 네이티브 파일 저장 대화상자는 데스크톱 앱(`npm run desktop` 또는 `.exe`)에서만 동작합니다. 브라우저 모드에서는 TypeScript 대체 연산 경로와 브라우저 파일 다운로드를 사용합니다.
+- **지원 기능**: 레이어 PSD 열기/매핑, 표정·조정·WebGL/Canvas 2D 미리보기, `.flat2rig`(Schema v4) 저장/열기, 외부 편집용 PSD 내보내기·다시 가져오기, Cubism PSD 내보내기
+- **데스크톱 전용 기능 제한**: 라이브 엔진·데스크톱 펫, See-through 외부 프로세스 실행, 로컬 Rust `ort` ONNX 추론, 네이티브 파일 저장 대화상자는 데스크톱 앱(`npm run desktop` 또는 `.exe`)에서만 동작합니다. 브라우저 모드에서는 TypeScript 대체 연산 경로와 브라우저 파일 다운로드를 사용합니다.
 
 ### 4) Windows 실행 파일(`.exe`) 빌드
 
@@ -87,7 +88,7 @@ python tools/model-export/export_models.py
    - 앱 내부에서는 `F`/`L` 랜드마크 수정, `B`/`E` 브러시 보정, `Space+드래그` 캔버스 패닝, 레이어 그룹·개별 가시성/솔로 토글을 지원합니다.
 3. **표정 · 조정 · 재생 (`2 표정`, `3 조정`, `4 재생`)**
    - 이음새 결합 변형(`hair_body` 및 얼굴·목 이음새 결합), 덮개식/분리식 입 리그(`MouthFrame` 개구부 클램핑), 눈 감김 시 흰자(`eye*_white`)와 홍채(`eye*_iris`) 클리핑 밀폐를 Rust(`src-tauri/src/core.rs`)와 TypeScript(`src/engine.ts`)에서 동일하게 유지합니다.
-   - 8종 기본 표정 프리셋과 사용자 커스텀 표정 저장·불러오기, 눈·입 대체 모양 미세 조정, 실시간 눈 깜빡임·호흡·유휴 시선 재생 및 **투명 배경 PNG 저장**을 지원합니다.
+   - 8종 기본 표정 프리셋과 사용자 커스텀 표정 저장·불러오기, 눈·입 대체 모양 미세 조정, 간단 미리보기(눈 깜빡임·호흡·유휴 시선)와 **투명 배경 PNG 저장**을 지원합니다. `라이브로 움직이기`는 위의 외부 엔진으로 재생합니다.
 4. **선택적 고급 내보내기 (`고급` / `파일 > 내보내기…`)**
    - Cubism Editor 후반 작업용 레이어드 PSD(`character_import.psd`), `masks/*.visible.png` / `*.fill.png`, 자체 `rig-draft.json`, 파라미터 참고 목록 `parameters-reference.csv`(Cubism CSV 샘플을 연결한 경우 `parameters.csv`), `validation.json`을 내보냅니다.
    - **전달 경계**: `exportPsd`(`src/io.ts`)는 이미지 레이어·오프셋·`normal` 블렌드 모드만 전달합니다. 프로젝트 레이어 합성 모드는 `normal`·`multiply`·`additive` 3종만 허용하며 미지원 합성 모드를 조용히 `normal`로 바꾸지 않습니다. 자체 `rig-draft.json`과 참고용 CSV는 Cubism 공식 자동 리깅 가져오기 포맷이 아니며, 실제 Live2D Cubism Editor 가져오기(`cubismEditorImport`)는 **미검증**(`"not-tested"`) 상태로 기록됩니다.

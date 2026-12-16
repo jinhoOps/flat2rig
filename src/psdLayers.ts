@@ -345,6 +345,87 @@ export interface MappingSuggestion {
 
 const DEFAULT_IDS: readonly string[] = PART_DEFS.map((d) => d[0]);
 
+/**
+ * Layers named with a live-engine part id (`back_hair`, `hair_side_L`, `mouth_pout`, `arm_L` …) or with
+ * the names of flat2rig's character recipe. Whole names only; sides still come from the pixels.
+ */
+const EXACT_RULES: readonly (readonly [RegExp, string])[] = [
+  [/^back_hair$/, "hair_back"],
+  [/^(back_hair_low|뒷머리 아래)$/, "hair_back_low"],
+  [/^body_inner$/, "neck"],
+  [/^jacket_torso$/, "clothes"],
+  [/^(arm_[LR]|팔 [LR])$/, "arm_{S}"],
+  [/^(collar_front|카라)$/, "clothes_collar_front"],
+  [/^collar_back$/, "collar_back"],
+  [/^neck_shadow$/, "neck_shadow"],
+  [/^(ear_[LR]|귀 [LR])$/, "ear_{S}"],
+  [/^face_base$/, "face"],
+  [/^face_detail$/, "face_detail"],
+  [/^nose$/, "nose"],
+  [/^blush$/, "blush"],
+  [/^ahoge$/, "ahoge"],
+  [/^eye_[LR]_sclera$/, "eye{S}_white"],
+  [/^eye_[LR]_iris$/, "eye{S}_iris"],
+  [/^(eye_[LR]_highlight_main|눈동자 하이라이트 [LR])$/, "eye{S}_highlight_main"],
+  [/^eye_[LR]_highlight_sub$/, "eye{S}_highlight_sub"],
+  [/^eye_[LR]_starry$/, "eye{S}_starry"],
+  [/^(eye_[LR]_crease|쌍꺼풀 [LR])$/, "eye{S}_crease"],
+  [/^eye_[LR]_lashes_lower$/, "eye{S}_lower"],
+  [/^eye_[LR]_lashes_upper$/, "eye{S}_upper"],
+  [/^eye_[LR]_closed$/, "eye{S}_closed"],
+  [/^brow_[LR]$/, "brow{S}"],
+  [/^mouth_cavity$/, "mouth_inner"],
+  [/^mouth_tongue$/, "mouth_tongue"],
+  [/^mouth_teeth$/, "mouth_teeth"],
+  [/^mouth_lip_open$/, "mouth_lip_open"],
+  [/^mouth_closed$/, "mouth_all"],
+  [/^mouth_pout$/, "mouth_pout"],
+  [/^hair_side_[LR]$/, "hair_side_{S}"],
+  [/^hair_bangs$/, "hair_front"],
+  [/^(headdress_back|후드 안쪽)$/, "hat_back"],
+  [/^headdress_main$/, "hat"],
+  [/^glasses$/, "acc_glasses"],
+];
+
+/** A drawing made for the smile itself; it wins over a closed-eye drawing in the same slot. */
+export const SMILE_NAME_RE = /^(눈 ?웃음 ?[LR]?|eye_[LR]_smile)$/;
+
+/** Names that are an expression drawing whether the artist left the layer shown or hidden. */
+const EXPRESSION_RULES: readonly (readonly [RegExp, string])[] = [
+  [/^(눈 감음|감은 눈) ?[LR]?$/, "eye{S}_closed"],
+  [SMILE_NAME_RE, "eye{S}_closed"],
+  [/^(눈 ?반짝|반짝이? ?눈(동자)?) ?[LR]?$/, "eye{S}_starry"],
+];
+
+/** The same, for names that only mean this when the layer is hidden (an alternate state). */
+const HIDDEN_STATE_RULES: readonly (readonly [RegExp, string])[] = [
+  [/^입 ?속$/, "mouth_inner"],
+  [/^혀$/, "mouth_tongue"],
+  [/^이$/, "mouth_teeth"],
+  [/^아랫 ?입술$/, "mouth_lip_open"],
+  [/^오므린 ?입$/, "mouth_pout"],
+];
+
+const STATE_TARGET_RE = /^(eye(\{S\}|[LR])_(closed|starry)|mouth_(inner|tongue|teeth|lip_open|pout))$/;
+
+function isExpressionName(name: string): boolean {
+  return EXPRESSION_RULES.some(([re]) => re.test(name.trim()));
+}
+
+/**
+ * A layer kept for the live engine only (hidden, or named as an expression drawing): it is not in the
+ * resting picture and never becomes a part of the app's rig.
+ */
+export function isStateLayer(node: Pick<PsdLayerNode, "effectiveHidden" | "name">, target: string | null): boolean {
+  return (node.effectiveHidden || isExpressionName(node.name)) && !!target && STATE_TARGET_RE.test(target);
+}
+
+function exactRule(node: PsdLayerNode): string | null {
+  const name = node.name.trim();
+  const rules = [...EXPRESSION_RULES, ...(node.effectiveHidden ? HIDDEN_STATE_RULES : []), ...EXACT_RULES];
+  return rules.find(([re]) => re.test(name))?.[1] ?? null;
+}
+
 const GUIDE_RE =
   /가이드|guide|ガイド|下書き|下描き|ラフ|밑그림|스케치|sketch|参考|참고|레퍼런스|reference|^ref\b|メモ|메모|memo|아타리|アタリ/i;
 
@@ -536,7 +617,12 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
     let note: string | undefined;
     let matchedGroup: string | null = null;
     const tag = normSeeThroughTag(node.name);
-    if (psd.seeThrough && tag in SEE_THROUGH_TAGS) {
+    const exact = exactRule(node);
+    if (exact) {
+      target = exact;
+      source = "name";
+      matchedGroup = node.parentPath;
+    } else if (psd.seeThrough && tag in SEE_THROUGH_TAGS) {
       target = SEE_THROUGH_TAGS[tag];
       source = "seethrough";
       if (tag === "eyelash") note = "속눈썹: 좌우 + 위/아래 눈꺼풀 자동 분리";
@@ -600,6 +686,8 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
     if (node.alphaSum <= 0) {
       include = false;
       note = "빈 레이어";
+    } else if (!node.guide && exactRule(node) && isStateLayer(node, target)) {
+      note = `${node.effectiveHidden ? "숨김 상태" : "표정"} 레이어 · 라이브 팩의 눈웃음·감은 눈·반짝 눈·벌린 입에 사용`;
     } else if (node.effectiveHidden) {
       include = false;
       note = node.guide ? "숨김 · 가이드 레이어" : "숨김 레이어";
@@ -649,13 +737,15 @@ export function suggestMapping(psd: ParsedPsd): MappingSuggestion {
     }
     if (node.clipping && node.clipBase) {
       const base = byPath.get(node.clipBase);
-      if (base?.effectiveHidden && !node.effectiveHidden) {
+      // Art clipped onto a layer that is not in the resting picture has nothing to show on.
+      const gone = base && (base.effectiveHidden ? "숨김" : isExpressionName(base.name) ? "표정 레이어" : "");
+      if (base && gone && !node.effectiveHidden && !isStateLayer(node, m.target)) {
         m.include = false;
-        m.note = "클리핑 기준 레이어가 숨김";
+        m.note = `클리핑 기준 레이어가 ${gone}`;
         warnings.push({
           path: node.path,
           kind: "clip-base-hidden",
-          message: `${node.name}: 클리핑 기준(${base.name})이 숨김이라 제외`,
+          message: `${node.name}: 클리핑 기준(${base.name})이 ${gone === "숨김" ? "숨김이라" : "표정 레이어라"} 제외`,
         });
       }
     }
@@ -962,7 +1052,7 @@ function drawOrderWarnings(psd: ParsedPsd, mappings: LayerMapping[]): MappingWar
   let faceBestAlpha = -1;
   psd.layers.forEach((n, i) => {
     const m = mappings[i];
-    if (!m.include || !m.target) return;
+    if (!m.include || !m.target || isStateLayer(n, m.target)) return;
     for (const id of expandTarget(m.target)) {
       pos.set(id, Math.max(pos.get(id) ?? -1, n.order));
       if (id === "face" && n.alphaSum > faceBestAlpha) {
@@ -999,7 +1089,7 @@ export function expandTarget(target: string): string[] {
   return target.includes("{S}") ? [target.replace("{S}", "L"), target.replace("{S}", "R")] : [target];
 }
 
-/** Part ids offered in the mapping UI: the 18 defaults, extras, and extended 47-part studio roles. */
+/** Part ids offered in the mapping UI: the 18 defaults, then extras. */
 export function mappingTargetOptions(extra: readonly string[] = []): string[] {
   const base = [
     ...DEFAULT_IDS,
@@ -1011,7 +1101,7 @@ export function mappingTargetOptions(extra: readonly string[] = []): string[] {
     "acc_glasses",
     "hands",
     "mouth_all",
-    // Extended 47-part studio roles
+    // Finer layers the live engine can use (closed eyes, mouth pieces, small details)
     "eyeL_highlight_main",
     "eyeR_highlight_main",
     "eyeL_highlight_sub",
@@ -1026,6 +1116,12 @@ export function mappingTargetOptions(extra: readonly string[] = []): string[] {
     "mouth_teeth",
     "mouth_closed",
     "mouth_pout",
+    "mouth_lip_open",
+    "arm_L",
+    "arm_R",
+    "hair_back_low",
+    "hat_back",
+    "clothes_collar_front",
     "ear_L",
     "ear_R",
     "nose",
@@ -1053,5 +1149,11 @@ export function missingDefaultParts(mappings: readonly LayerMapping[]): string[]
   const have = new Set<string>();
   for (const m of mappings) if (m.include && m.target) for (const id of expandTarget(m.target)) have.add(id);
   if (have.has("mouth_all")) for (const id of ["mouth_inner", "mouth_lower", "mouth_upper"]) have.add(id);
+  // Clothes, sleeves or an inner body layer are the body; saying it is missing would be wrong.
+  if (
+    [...have].some((id) => /^(clothes(_inner)?|arm_[LR])$/.test(id)) ||
+    mappings.some((m) => m.include && /(^|\/)body_inner$/.test(m.path))
+  )
+    have.add("body");
   return DEFAULT_IDS.filter((id) => !have.has(id));
 }

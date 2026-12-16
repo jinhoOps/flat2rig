@@ -83,9 +83,6 @@
   color: var(--ink-primary);
   border-color: var(--line-strong);
 }
-.ws-app[data-theme="dark"] .brand-mark {
-  color: var(--ink-primary);
-}
 .ws-app[data-theme="dark"] .stage {
   background-color: #1b1c1f;
   background-image: none;
@@ -2655,9 +2652,6 @@
 }
 .analysis-banner.with-icon .text-button.small {
   margin: 6px 0 0;
-}
-.ws-app[data-theme="dark"] .brand-loop .rig-scene {
-  color: #8f97a6;
 }
 /* light theme: the bar's backdrop-filter makes a stacking context, so lift the menus above the canvas */
 .ws-titlebar.topbar {
