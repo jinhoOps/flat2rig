@@ -5,7 +5,7 @@ rear hair, the neck below the collar), splits (left/right, brows/lashes), and fi
 motion: the eye white behind the iris, and the shut eye of a smile (the art's own upper lash moved down onto the eye,
 as src/engine-pack/smileEye.ts does).
 
-    python char_parts.py <part folder> <out.png>     the layers composited, the "drawing" build.py checks against
+    python char_parts.py <part folder> <out.png> [config]     the layers composited, the "drawing" build.py checks against
 """
 
 import sys
@@ -21,6 +21,7 @@ import recut
 
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 MARK = (slice(2184, 2248), slice(1600, 1664))  # the sparkle every layer carries
+HEIGHT = 2336  # rows the layers are read at: a taller figure (cfg "height") adds empty rows below the parts canvas
 
 
 def read(src, name):
@@ -36,7 +37,50 @@ def read(src, name):
         if ys.min() >= MARK[0].start and ys.max() < MARK[0].stop and xs.min() >= MARK[1].start and xs.max() < MARK[1].stop:
             a[..., 3][label == i] = 0
     a[..., 3] *= a[..., 3] > 8 / 255
+    return np.pad(a, ((0, HEIGHT - a.shape[0]), (0, 0), (0, 0))).astype(np.float32)
+
+
+def loose(src, name):
+    """A piece delivered off the parts canvas, without the faint sparkle in its bottom right corner."""
+    a = np.asarray(Image.open(next(Path(src).glob(f"{name}.*"))).convert("RGBA"), np.float32) / 255
+    a = a.copy()
+    a[..., 3] *= a[..., 3] > 8 / 255
+    label, _ = ndimage.label(a[..., 3] > 0)
+    for i, sl in enumerate(ndimage.find_objects(label), 1):
+        corner = sl[0].start > a.shape[0] - 320 and sl[1].start > a.shape[1] - 320
+        if corner and a[..., 3][sl][label[sl] == i].max() < 0.5:
+            a[..., 3][label == i] = 0
     return a.astype(np.float32)
+
+
+def place(layer, scale, offset, shape):
+    """canvas = scale * source + offset, on premultiplied colour: no rotation, no warp."""
+    im = Image.fromarray((layer * 255 + 0.5).astype(np.uint8), "RGBA").convert("RGBa")
+    data = (1 / scale, 0, -offset[0] / scale, 0, 1 / scale, -offset[1] / scale)
+    out = im.transform((shape[1], shape[0]), Image.AFFINE, data, Image.BICUBIC).convert("RGBA")
+    return np.asarray(out, np.float32) / 255
+
+
+def smile_eyes(src, parts, centres, mid, shape, cfg):
+    """The owner's shut smiling eyes, each set on its own eye: centred across on the open upper lash, the arch centred on
+    the iris. One scale for both; returns where each went."""
+    art = loose(src, cfg["smile"]["file"])
+    half = art.shape[1] // 2
+    k, placed = cfg["smile"]["scale"], {}
+    for s, columns in (("R", slice(0, half)), ("L", slice(half, None))):
+        piece = art.copy()
+        keep = np.zeros(art.shape[1], np.float32)
+        keep[columns] = 1
+        piece[..., 3] *= keep[None, :]
+        label, n = ndimage.label(piece[..., 3] > 0.5)
+        big = max(range(1, n + 1), key=lambda i: (label == i).sum())
+        ys, xs = np.nonzero(label == big)
+        _, lx = np.nonzero(parts[f"eye_{s}_lashes_upper"][..., 3] > 0.5)
+        at = ((lx.min() + lx.max()) / 2, centres[s][1])
+        offset = (at[0] - k * (xs.min() + xs.max()) / 2, at[1] - k * (ys.min() + ys.max()) / 2)
+        parts[f"eye_{s}_closed"] = place(piece, k, offset, shape)
+        placed[s] = [round(float(v), 1) for v in offset]
+    return placed
 
 
 def only(layer, mask):
@@ -173,8 +217,9 @@ def split_lashes(layer, eye_y, mid):
 
 
 def build(cfg, original, fg, fused, crops, shape):
+    global HEIGHT
     src = Path(crops["source"])
-    height, width = shape
+    height, width = HEIGHT, _ = shape
     yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
     parts = {}
 
@@ -199,6 +244,9 @@ def build(cfg, original, fg, fused, crops, shape):
         parts[f"brow_{s}"] = lines[s, "brow"]
         parts[f"eye_{s}_closed"] = lash_on_lid(lines[s, "lashes_upper"], parts[f"eye_{s}_sclera"], centres["L"], centres["R"],
                                                lid=cfg["lid"])
+
+    if "smile" in cfg:
+        print("smile eyes: scale", cfg["smile"]["scale"], "offset", smile_eyes(src, parts, centres, mid, shape, cfg))
 
     face = read(src, "head_base")
     parts["face_base"] = face
@@ -231,7 +279,11 @@ def build(cfg, original, fg, fused, crops, shape):
         hood = lib.over(read(src, name), hood)
     bangs = read(src, "bangs_center")
     parts["hair_bangs"] = lib.over(hood, bangs).astype(np.float32)  # the hood travels with the hair under it
-    parts["glasses"] = glasses_from(src, ["bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow", "hair_clip"], cfg)
+    if "glassesFile" in cfg:  # the owner's own glasses, lenses as see-through as delivered
+        g = cfg["glassesFile"]
+        parts["glasses"] = place(loose(src, g["file"]), g["scale"], g["offset"], shape)
+    else:
+        parts["glasses"] = glasses_from(src, ["bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow", "hair_clip"], cfg)
     parts["headdress_back"] = inside_hood(read(src, "back_hood_ears"), read(src, "hood_front"), cfg)
 
     rear = lib.over(read(src, "rear_hair_strands"), without_hood(read(src, "rear_hair"), cfg)).astype(np.float32)
@@ -242,6 +294,9 @@ def build(cfg, original, fg, fused, crops, shape):
     body = read(src, "hoodie_body")
     collar_y = np.nonzero(body[:, int(mid), 3] > 0.5)[0].min()
     parts["jacket_torso"] = body
+    if "lower" in cfg:  # skirt and legs under the hoodie's hem, one layer with it so a sway cannot part them
+        low = cfg["lower"]
+        parts["jacket_torso"] = lib.over(body, place(loose(src, low["file"]), low["scale"], low["offset"], shape)).astype(np.float32)
     parts["body_inner"] = only(read(src, "neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
     arms = lib.over(read(src, "hoodie_arms"), read(src, "arms_toward")).astype(np.float32)
     for s in "RL":
@@ -262,16 +317,24 @@ def build(cfg, original, fg, fused, crops, shape):
     return parts
 
 
-def drawing(src, out):
+def drawing(src, out, cfg=None):
     """What the set looks like at rest, in the order it is meant to be stacked."""
     order = ["back_hood_ears", "rear_hair_strands", "neck", "hoodie_body", "head_base", "ears_L_R", "eye_white", "eye",
              "eye_sparkle", "eyebrows_L_R", "mouth_default", "bangs_side_R", "bangs_side_L_R", "bangs_center", "hood_front", "ribbon_bow",
              "hair_clip", "arms_toward", "hoodie_arms"]
-    img = lib.empty((2336, 1752))
+    global HEIGHT
+    cfg = cfg or {}
+    HEIGHT = cfg.get("height", HEIGHT)
+    img = lib.empty((HEIGHT, 1752))
+    if "lower" in cfg:
+        low = cfg["lower"]
+        img = place(loose(src, low["file"]), low["scale"], low["offset"], (HEIGHT, 1752))
     for name in order:
         img = lib.over(read(src, name), img)
     lib.save(out, img)
 
 
 if __name__ == "__main__":
-    drawing(sys.argv[1], sys.argv[2])
+    import build
+
+    drawing(sys.argv[1], sys.argv[2], build.load_config(Path(sys.argv[3])) if len(sys.argv) > 3 else None)
