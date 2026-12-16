@@ -167,6 +167,13 @@ fn parse_frame(frame: &[u8]) -> Result<Frame<'_>, String> {
 }
 
 fn root_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    // Smoke runs and benches must never write into the user's own library.
+    if std::env::var_os("FLAT2RIG_HEADLESS_SMOKE").is_some() {
+        let dir = std::env::var_os("FLAT2RIG_HEADLESS_SAVE_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("flat2rig-smoke"));
+        return Ok(dir.join("projects"));
+    }
     Ok(app
         .path()
         .app_local_data_dir()
