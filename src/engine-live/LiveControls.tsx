@@ -90,7 +90,7 @@ export default function LiveControls({
           ))}
         </select>
         <button type="button" className="full" onClick={() => void pickPackFolder()}>
-          팩 폴더 가져오기
+          캐릭터 폴더 열기
         </button>
       </section>
 

@@ -1066,6 +1066,7 @@ pub fn run() {
             engine_host::engine_agent_perform,
             engine_host::engine_agent_interrupt,
             engine_host::engine_import_packs,
+            engine_host::engine_character_sources,
             engine_host::engine_open_link,
             engine_host::engine_bridge,
             engine_host::engine_pack_preview,

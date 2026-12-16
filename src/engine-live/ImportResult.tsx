@@ -1,8 +1,8 @@
 /** After a pack was put in: where to go next. */
-import { Radio } from "lucide-react";
+import { Brush, Radio } from "lucide-react";
 import { requestMode } from "../app/mode";
 
-export default function ImportResult({ ids }: { ids: string[] }) {
+export default function ImportResult({ ids, onEdit }: { ids: string[]; onEdit?: () => void }) {
   return (
     <div className="import-result" role="status">
       <p>
@@ -14,6 +14,12 @@ export default function ImportResult({ ids }: { ids: string[] }) {
         <Radio size={14} />
         방송하기로
       </button>
+      {onEdit && (
+        <button type="button" data-action="edit-character" onClick={onEdit}>
+          <Brush size={14} />
+          만들기에서 고치기
+        </button>
+      )}
     </div>
   );
 }

@@ -18,7 +18,7 @@ export default function WrongFolderModal({ ws }: { ws: Workspace }) {
       {packs.length > 0 && (
         <>
           <p>
-            <strong>완성된 캐릭터 팩</strong>이 들어 있어요: {packs.map((p) => p.id).join(", ")}
+            <strong>완성된 캐릭터</strong>가 들어 있어요: {packs.map((p) => p.id).join(", ")}
           </p>
           {error && <ErrorNote error={error} />}
           {done ? (
@@ -32,7 +32,7 @@ export default function WrongFolderModal({ ws }: { ws: Workspace }) {
                 disabled={!!busy}
                 onClick={() => void importPackFiles(packs).then(setDone)}
               >
-                {busy === "import" ? "가져오는 중…" : "이 폴더를 팩으로 가져오기"}
+                {busy === "import" ? "가져오는 중…" : "이 캐릭터 열기"}
               </button>
               {error && (
                 <button type="button" onClick={() => ws.setModal("engine")}>

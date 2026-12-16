@@ -112,6 +112,11 @@ export function engineImportPacks(folder: string, installDir?: string): Promise<
   return call("engine_import_packs", { folder, installDir: installDir ?? null });
 }
 
+/** The files of a result folder that the editor can open again (its top and `psd/`). */
+export function engineCharacterSources(folder: string): Promise<{ flat2rig: string | null; psd: string | null }> {
+  return call("engine_character_sources", { folder });
+}
+
 /** Sections of the setup page that the app may open; the Rust side has the same list. */
 export const GUIDE_ANCHORS = ["node", "engine", "broadcast", "faq"] as const;
 export type GuideAnchor = (typeof GUIDE_ANCHORS)[number];
