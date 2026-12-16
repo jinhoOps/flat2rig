@@ -4,6 +4,7 @@
 // Also writes src-tauri/src/engine_host/chloe_files.rs, which compiles the files into the app.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 import { createServer } from "vite";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -50,6 +51,7 @@ try {
         `pub(in crate::engine_host) const ID: &str = "${PACK_ID}";\npub(in crate::engine_host) const VERSION: u64 = ${PACK_VERSION};\n` +
         `pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[\n${list}];\n`,
     );
+    execFileSync("rustfmt", ["--edition", "2021", rs]);
   }
   console.log(`${PACK_ID} v${PACK_VERSION}: ${files.size} files, ${(total / 1024).toFixed(0)} KB → ${relative(root, out)}`);
 } finally {

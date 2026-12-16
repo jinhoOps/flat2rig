@@ -33,7 +33,9 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
     ),
     (
         "public/characters/f2r-chloe/parts/eye_L_lashes_upper.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/eye_L_lashes_upper.png"),
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/eye_L_lashes_upper.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/eye_L_sclera.png",
@@ -41,7 +43,9 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
     ),
     (
         "public/characters/f2r-chloe/parts/eye_L_sclera_iris.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/eye_L_sclera_iris.png"),
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/eye_L_sclera_iris.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/eye_R_closed.png",
@@ -53,7 +57,9 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
     ),
     (
         "public/characters/f2r-chloe/parts/eye_R_lashes_upper.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/eye_R_lashes_upper.png"),
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/eye_R_lashes_upper.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/eye_R_sclera.png",
@@ -61,7 +67,9 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
     ),
     (
         "public/characters/f2r-chloe/parts/eye_R_sclera_iris.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/eye_R_sclera_iris.png"),
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/eye_R_sclera_iris.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/face_base.png",
@@ -77,7 +85,9 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
     ),
     (
         "public/characters/f2r-chloe/parts/hair_bangs_back.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/hair_bangs_back.png"),
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/hair_bangs_back.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/jacket_torso.png",
@@ -97,7 +107,9 @@ pub(in crate::engine_host) const FILES: &[(&str, &[u8])] = &[
     ),
     (
         "public/characters/f2r-chloe/parts/mouth_lip_open.png",
-        include_bytes!("../../resources/chloe/public/characters/f2r-chloe/parts/mouth_lip_open.png"),
+        include_bytes!(
+            "../../resources/chloe/public/characters/f2r-chloe/parts/mouth_lip_open.png"
+        ),
     ),
     (
         "public/characters/f2r-chloe/parts/mouth_pout.png",
