@@ -70,8 +70,8 @@ def glasses_from(src, hair_names, cfg):
     """The frames as they sit on the canvas: what the glasses composite shows that the hair layers alone do not."""
     both = read(src, cfg["glassesSheet"])
     hair = lib.empty(both.shape[:2])
-    for name in hair_names:  # the composite was made with the first bangs, so those are what it is compared with
-        hair = lib.over(read(cfg["glassesBangs"] if name.startswith("bangs") else src, name), hair)
+    for name in hair_names:  # the composite was made with the first bangs and hood, so those are compared with
+        hair = lib.over(read(cfg["glassesBangs"] if name.startswith(("bangs", "hood")) else src, name), hair)
     pm = lambda l: np.concatenate([l[..., :3] * l[..., 3:], l[..., 3:]], -1)
     d = np.abs(pm(both) - pm(hair)).max(-1)
     x0, y0, x1, y1 = cfg["glassesBox"]
