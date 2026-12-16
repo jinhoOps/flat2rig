@@ -198,7 +198,7 @@ def main():
     ap.add_argument("--out", help="pack root to write (default: the same root)")
     ap.add_argument("--name", help="Korean name of the new pack")
     ap.add_argument("--collar-top", type=float, default=0.0)
-    ap.add_argument("--reach", type=int, default=150, help="how far under a sleeve the torso is continued, in texture pixels")
+    ap.add_argument("--reach", type=int, default=150, help="how far under a sleeve the torso is continued, in texture pixels; a rotating arm shows this as a ghost (see torso.py)")
     a = ap.parse_args()
     pack = Pack(a.root, a.id)
     body, collar, arm_r, arm_l = (pack.load(n) for n in ("body_inner", "collar_front", "arm_R", "arm_L"))
