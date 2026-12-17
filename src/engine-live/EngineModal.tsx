@@ -18,7 +18,7 @@ import {
   useEngine,
 } from "./store";
 import ErrorNote from "./ErrorNote";
-import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "./characters";
+import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe, useSampleSetting, type SampleSetting } from "./characters";
 import { pickPackFolder, pickFolder } from "./pickers";
 import "./engine-live.css";
 
@@ -27,12 +27,15 @@ const CHECKING = "엔진 상태를 확인하는 중…";
 export default function EngineModal({
   onShowStage,
   onStart,
+  samples,
 }: {
+  samples?: SampleSetting;
   onShowStage: () => void;
   /** Starts live with the open project; absent when there is none. */
   onStart?: () => void;
 }) {
   const engine = useEngine();
+  const ownSamples = useSampleSetting();
   const [consent, setConsent] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   useEffect(() => {
@@ -215,15 +218,18 @@ export default function EngineModal({
                   캐릭터 폴더 열기
                 </button>
               </div>
-              {packs.length === 0 && <RestoreChloe />}
-              {packs.length === 0 ? (
+              {!packs.some((p) => p.id.startsWith("f2r-")) && (
                 <p className="muted tiny">
-                  아직 없어요. 재생 단계에서 “라이브로 움직이기”를 누르거나 받은 캐릭터 폴더를 여세요.
+                  아직 만든 캐릭터가 없어요. 재생 단계에서 “라이브로 움직이기”를 누르거나 받은 캐릭터 폴더를 여세요.
                 </p>
+              )}
+              {packs.length === 0 ? (
+                <RestoreChloe />
               ) : (
                 <ul className="engine-packs">
                   <CharacterGroups
                     packs={packs}
+                    samples={samples ?? ownSamples}
                     render={(pack, ours) => (
                       <li key={pack.id}>
                         <span title={pack.id}>

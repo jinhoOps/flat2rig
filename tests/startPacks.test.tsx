@@ -267,7 +267,14 @@ describe("our characters", () => {
     await show(<EngineModal onShowStage={() => {}} />);
     const folded = q<HTMLDetailsElement>("details.pack-builtin");
     expect(folded.open).toBe(false);
+    // Samples are hidden until asked for.
+    expect(folded.textContent).not.toContain("Hiyori");
+    expect(page.textContent).not.toContain("Hiyori");
+    await click(folded.querySelector("input")!);
     expect(folded.textContent).toContain("Hiyori");
+    expect(JSON.parse(localStorage.getItem("flat2rig.cast") ?? "{}").showSamples).toBe(true);
+    await click(folded.querySelector("input")!);
+    expect(page.textContent).not.toContain("Hiyori");
     expect(folded.querySelector(".pack-remove")).toBeNull();
     const rows = [...page.querySelectorAll(".engine-packs > li")];
     expect(rows.map((li) => !!li.querySelector(".pack-remove"))).toEqual([true, true]);
@@ -311,8 +318,17 @@ describe("Chloe, the app's own character", () => {
     await show(<CastScreen />);
     expect(store.getEngineState().character).toBe("f2r-chloe");
     const names = [...document.querySelectorAll(".cast-pick > span:last-child")].map((n) => n.textContent);
-    expect(names).toEqual(["테스트 A", "클로이 (기본 캐릭터)", "hiyori"]);
+    expect(names).toEqual(["테스트 A", "클로이 (기본 캐릭터)"]);
     expect(document.body.textContent).not.toContain("클로이 다시 넣기");
+  });
+
+  it("keeps a chosen engine sample listed while samples are hidden, but not the others", async () => {
+    installed = [pack("hiyori"), pack("other"), pack("f2r-test-a", "테스트 A"), chloe()];
+    store.selectCharacter("hiyori");
+    const { default: CastScreen } = await import("../src/cast/CastScreen");
+    await show(<CastScreen />);
+    const names = [...document.querySelectorAll(".cast-pick > span:last-child")].map((n) => n.textContent);
+    expect(names).toEqual(["테스트 A", "클로이 (기본 캐릭터)", "hiyori"]);
   });
 
   it("can be added back from the default characters after being deleted", async () => {

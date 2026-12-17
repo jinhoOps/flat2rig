@@ -605,7 +605,11 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
     assert!(manifest.contains(r#""version":2"#));
     assert!(!dir.join(".flat2rig-tmp").exists());
     write(&dir, "src/characters/upstream/pack.json", "{}");
-    let listed = host.list_packs(None).unwrap();
+    let mut listed = host.list_packs(None).unwrap();
+    // The engine's own follow ours, undated, and cannot be removed.
+    let sample = listed.pop().unwrap();
+    assert_eq!((sample.id.as_str(), sample.modified), ("upstream", None));
+    assert!(host.remove_pack("upstream", None).is_err());
     let written = listed[0].modified.expect("the manifest has a time");
     assert!(written > 1_700_000_000_000, "milliseconds: {written}");
     assert_eq!(
@@ -664,7 +668,13 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
         .is_err());
     host.remove_pack("f2r-b", None).unwrap();
     host.remove_pack("f2r-a", None).unwrap();
-    assert!(host.list_packs(None).unwrap().is_empty());
+    let left: Vec<_> = host
+        .list_packs(None)
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(left, ["upstream"]);
     assert!(dir.join("src/characters/upstream/pack.json").is_file());
 
     let grandchild = std::fs::read_to_string(dir.join("grandchild.pid")).unwrap();
@@ -996,7 +1006,11 @@ fn leftover_import_folder_is_cleaned_and_only_that() {
     let host = EngineHost::new(app.path().to_path_buf());
     let dir = tempfile::tempdir().unwrap();
     let engine = dir.path();
-    std::fs::write(engine.join("package.json"), format!("{{\"name\":\"{ENGINE_PACKAGE_NAME}\"}}")).unwrap();
+    std::fs::write(
+        engine.join("package.json"),
+        format!("{{\"name\":\"{ENGINE_PACKAGE_NAME}\"}}"),
+    )
+    .unwrap();
     let keep = engine.join("src/characters/f2r-keep");
     std::fs::create_dir_all(&keep).unwrap();
     std::fs::write(keep.join("pack.json"), "{}").unwrap();

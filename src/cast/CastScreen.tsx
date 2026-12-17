@@ -79,7 +79,10 @@ export default function CastScreen() {
   }, [current, character]);
 
   // Avatars and the framing boxes of every installed pack; both work with the engine off.
-  const ids = packs.map((p) => p.id).join();
+  const ids = packs
+    .filter((p) => p.id.startsWith("f2r-") || settings.showSamples || p.id === current)
+    .map((p) => p.id)
+    .join();
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -218,6 +221,7 @@ export default function CastScreen() {
         <section className="cast-card cast-characters" aria-label="캐릭터">
           <CharacterGroups
             packs={packs}
+            samples={{ show: settings.showSamples, set: (showSamples) => save({ showSamples }) }}
             render={(p, ours) => (
               <div key={p.id} className="cast-character">
                 <button
@@ -236,7 +240,7 @@ export default function CastScreen() {
             )}
           />
           {!packs.length && installed && <RestoreChloe />}
-          {!packs.length && (
+          {!packs.some((p) => p.id.startsWith("f2r-")) && (
             <button type="button" onClick={() => requestMode("work")}>
               만들기에서 캐릭터 만들기
             </button>
@@ -371,7 +375,10 @@ export default function CastScreen() {
       {setup && (
         <div className="guide-scrim">
           <div className="guide guide-wide" role="dialog" aria-modal="true" aria-label="엔진 설정">
-            <EngineModal onShowStage={() => setSetup(false)} />
+            <EngineModal
+              onShowStage={() => setSetup(false)}
+              samples={{ show: settings.showSamples, set: (showSamples) => save({ showSamples }) }}
+            />
             <div className="guide-foot">
               <span />
               <button
