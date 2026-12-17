@@ -30,6 +30,16 @@ pub const SOURCE_URL: &str = "https://github.com/Misakago/langcore-live2d-studio
 pub const MARKER_FILE: &str = "flat2rig-engine.json";
 const FIRST_PORT: u16 = 17431;
 const PORT_ATTEMPTS: u16 = 20;
+/// For measurements on a developer's PC: another first port keeps a test build off the real engine's.
+const PORT_VAR: &str = "FLAT2RIG_ENGINE_PORT";
+
+pub(crate) fn first_port() -> u16 {
+    std::env::var(PORT_VAR)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|p| *p >= 1024 && *p <= u16::MAX - PORT_ATTEMPTS)
+        .unwrap_or(FIRST_PORT)
+}
 const START_TIMEOUT: Duration = Duration::from_secs(90);
 /// How long closing the app waits for an install to clean up.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(20);
