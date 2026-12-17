@@ -172,6 +172,7 @@ export default function TrackingPanel({
         lipSync: s.lipSync,
         arms: s.arms,
         character: character ?? null,
+        limitFps: s.limitCamera,
       });
     } catch (e) {
       setTracker({ camera: "off" });
@@ -262,6 +263,11 @@ export default function TrackingPanel({
               {options(devices.mics, settings.mic)}
             </select>
           )}
+          <label className="engine-consent">
+            <input type="checkbox" data-setting="limit-camera" checked={settings.limitCamera} onChange={(e) => choose({ limitCamera: e.target.checked })} />
+            카메라 30fps로 줄이기
+          </label>
+          <p className="tiny muted">한 대로 게임과 방송을 같이 할 때 부하를 줄입니다. OBS를 60fps로 쓰면 조금 덜 부드러울 수 있습니다.</p>
         </>
       ) : (
         <>

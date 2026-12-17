@@ -9,6 +9,7 @@ export interface TrackerOptions {
   lipSync: boolean;
   arms: boolean;
   character: string | null;
+  limitFps: boolean;
 }
 
 export const openTracker = (options: TrackerOptions) => invoke<void>("open_tracker_window", { options });

@@ -17,6 +17,8 @@ pub const TRACKER_LABEL: &str = "tracker";
 pub const TRACKER_EVENT: &str = "cast-tracker";
 const REPORT_PREFIX: &str = "f2r:";
 const SCRIPT: &str = include_str!("cast/tracker.js");
+/// Draws at 30 fps.
+const FRAME_CAP: &str = include_str!("cast/frame_cap.js");
 /// The page lays itself out as a desktop studio in a small window.
 const ZOOM: f64 = 0.3;
 /// Tracking must not slow down behind a game or in the tray. Other arguments than the app's other
@@ -43,6 +45,16 @@ fn browser_args() -> String {
     }
 }
 
+/// Keeps the app's own preview of the OBS page at 30 fps; the script picks the frame itself.
+pub fn preview_cap<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("preview-cap")
+        .js_init_script_on_all_frames(concat!(
+            include_str!("cast/preview_cap.js"),
+            include_str!("cast/frame_cap.js")
+        ))
+        .build()
+}
+
 /// Every other window of the app is refused the camera and microphone.
 pub fn refuse_capture<R: tauri::Runtime>(
     _: tauri::Webview<R>,
@@ -64,12 +76,21 @@ pub struct TrackerOptions {
     /// Also find the arms in the picture.
     pub arms: bool,
     pub character: Option<String>,
+    /// Track and send at 30 fps, for one PC that also runs the game.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub limit_fps: bool,
 }
 
 fn init_script(origin: &str, options: &TrackerOptions) -> Result<String, String> {
     let mut config = serde_json::to_value(options).map_err(|e| e.to_string())?;
     config["origin"] = origin.into();
-    Ok(format!("window.__F2R_TRACKER__ = {config};\n{SCRIPT}"))
+    let cap = if options.limit_fps {
+        // Only the engine's own page, as `tracker.js` checks for itself.
+        format!("if (window.top === window && location.origin === window.__F2R_TRACKER__.origin) (() => {{\n{FRAME_CAP}}})();\n")
+    } else {
+        String::new()
+    };
+    Ok(format!("window.__F2R_TRACKER__ = {config};\n{cap}{SCRIPT}"))
 }
 
 fn page_url(base: &str, character: Option<&str>) -> Result<Url, String> {
@@ -191,5 +212,13 @@ mod tests {
         assert!(head.contains(r#""lipSync":true"#));
         assert!(head.contains(r#""arms":true"#));
         assert!(head.contains(r#""origin":"http://127.0.0.1:17431""#));
+        // Off (the default): nothing about frames is added.
+        assert!(!script.contains(FRAME_CAP) && !head.contains("limitFps"));
+        let options = TrackerOptions {
+            limit_fps: true,
+            ..Default::default()
+        };
+        let script = init_script("http://127.0.0.1:17431", &options).unwrap();
+        assert!(script.contains(FRAME_CAP));
     }
 }

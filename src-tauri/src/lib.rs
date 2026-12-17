@@ -1026,6 +1026,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(engine_host::plugin())
+        .plugin(cast::preview_cap())
         .invoke_handler(tauri::generate_handler![
             generate_parts,
             propose_parts,
