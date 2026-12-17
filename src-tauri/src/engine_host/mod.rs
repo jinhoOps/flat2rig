@@ -418,6 +418,12 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("engine-host")
         .setup(|app, _| {
             app.manage(EngineHost::new(app.path().app_local_data_dir()?));
+            // Off the setup path: the folder can be large and the app should open at once.
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let host = handle.state::<EngineHost>();
+                host.clean_leftovers(&host.default_dir());
+            });
             Ok(())
         })
         .on_event(|app, event| {
