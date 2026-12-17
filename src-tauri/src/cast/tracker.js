@@ -25,21 +25,6 @@
       hide();
     }).observe(document, { childList: true });
 
-  // This window is never seen, yet the studio draws the whole character in it on every frame. Its draw
-  // calls into canvases of the page are dropped; detached canvases (the face and body models' own GPU
-  // work) draw as before, and what goes to OBS is parameter values, computed apart from the drawing.
-  for (const name of ["WebGLRenderingContext", "WebGL2RenderingContext"]) {
-    const gl = window[name]?.prototype;
-    if (!gl) continue;
-    for (const draw of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) {
-      const real = gl[draw];
-      if (!real) continue;
-      gl[draw] = function (...args) {
-        if (!this.canvas?.isConnected) return real.apply(this, args);
-      };
-    }
-  }
-
   try {
     localStorage.setItem("live2d-studio-tracking-source", "webcam");
   } catch {
