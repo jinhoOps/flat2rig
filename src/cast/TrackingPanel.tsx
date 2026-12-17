@@ -9,8 +9,8 @@ import { useEffect, useRef, useState } from "react";
 import * as host from "../engineHost";
 import { setArms } from "../engine-live/store";
 import { closeTracker, onTracker, openTracker } from "./api";
-import { createArms, drawnPoints, LOST_MS, type Pose } from "./arms";
-import { trackingText, type CastSettings, type TrackerReport } from "./logic";
+import { createArms, drawnPoints, LOST_MS, type ArmPose, type ArmSetup, type Pose } from "./arms";
+import { armPoseText, trackingText, type CastSettings, type TrackerReport } from "./logic";
 
 interface Phone {
   connected: boolean;
@@ -54,6 +54,8 @@ export default function TrackingPanel({
   character,
   fixedArms,
   openArms,
+  restArms,
+  armDeg,
   armMax,
   settings,
   save,
@@ -63,8 +65,11 @@ export default function TrackingPanel({
   character: string | undefined;
   /** The character's arms are part of its body picture, so there is nothing to turn. */
   fixedArms?: boolean;
-  /** The character has a second drawing with its hands apart. */
+  /** The character has a drawing with its hands raised apart, and one with its arms hanging. */
   openArms?: boolean;
+  restArms?: boolean;
+  /** The angles its arm drawings are drawn at. */
+  armDeg?: ArmSetup;
   /** How far this character's arms may turn. */
   armMax?: number;
   settings: CastSettings;
@@ -75,13 +80,17 @@ export default function TrackingPanel({
   const [devices, setDevices] = useState<{ cameras: string[]; mics: string[] }>({ cameras: [], mics: [] });
   const [phone, setPhone] = useState<Phone | null>(null);
   const [arm, setArm] = useState<"" | "found" | "missing" | "error">("");
-  const arms = useRef(createArms(armMax));
-  const limit = useRef(armMax);
-  if (limit.current !== armMax) {
-    limit.current = armMax;
-    arms.current = createArms(armMax);
+  const make = () => createArms(armMax, { open: openArms, rest: restArms }, armDeg);
+  const arms = useRef(make());
+  const made = useRef(make);
+  const setup = JSON.stringify([armMax, openArms, restArms, armDeg]);
+  const limit = useRef(setup);
+  made.current = make;
+  if (limit.current !== setup) {
+    limit.current = setup;
+    arms.current = make();
   }
-  const [open, setOpen] = useState(false);
+  const [poses, setPoses] = useState<[ArmPose, ArmPose] | null>(null);
   /** The newest body points, only while an arm is being followed. */
   const [body, setBody] = useState<Pose | null>(null);
   const following = running && settings.tracking === "webcam" && settings.arms && tracker.camera === "on";
@@ -90,8 +99,8 @@ export default function TrackingPanel({
 
   useEffect(() => {
     if (following) return;
-    arms.current = createArms(limit.current);
-    setOpen(false);
+    arms.current = made.current();
+    setPoses(null);
     setArm("");
     setBody(null);
     setArms(null);
@@ -109,11 +118,11 @@ export default function TrackingPanel({
       if (next.poseError) return setArm("error");
       if (next.pose) {
         if (!followingRef.current) return;
-        const { values, seen, open } = arms.current.step(next.pose, performance.now(), next.aspect);
-        setOpen(open);
+        const { values, seen, poses } = arms.current.step(next.pose, performance.now(), next.aspect);
+        setPoses(seen ? poses : null);
         setArm(seen ? "found" : "missing");
         setBody(seen ? next.pose : null);
-        setArms(values, open);
+        setArms(values, poses);
         return;
       }
       setTracker(next);
@@ -225,7 +234,7 @@ export default function TrackingPanel({
             <p className={`cast-dot${tracker.face ? " is-on" : ""}`} role="status" data-camera={tracker.camera}>
               {running ? trackingText(tracker) : "엔진을 먼저 켜 주세요."}
               {following && arm === "found" && " · 팔 찾음"}
-              {following && openArms && open && " · 팔 벌림"}
+              {following && (openArms || restArms) && poses && ` · 팔 ${armPoseText(poses)}`}
               {following && arm === "missing" && " · 팔 못 찾음"}
             </p>
             {tracker.camera === "on" && <Dots points={tracker.points ?? []} pose={following ? body : null} />}

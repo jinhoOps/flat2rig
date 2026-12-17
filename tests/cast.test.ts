@@ -11,6 +11,7 @@ import {
   OBS_SIZES,
   readHotkeys,
   readSettings,
+  armPoseText,
   trackingText,
   writeHotkeys,
   writeSettings,
@@ -172,6 +173,13 @@ describe("saved choices and tracking state", () => {
   it("keeps the broadcast choices", () => {
     writeSettings({ ...readSettings(storage), tracking: "iphone", camera: "usb video" }, storage);
     expect(readSettings(storage)).toMatchObject({ tracking: "iphone", camera: "usb video", lipSync: false });
+  });
+
+  it("says each arm's pose, as the picture is seen", () => {
+    expect(armPoseText(["rest", "rest"])).toBe("차렷");
+    expect(armPoseText(["clasped", "clasped"])).toBe("모음");
+    // The character's left arm is on the right of the picture.
+    expect(armPoseText(["open", "rest"])).toBe("차렷/활짝");
   });
 
   it("says in words whether the face is found", () => {

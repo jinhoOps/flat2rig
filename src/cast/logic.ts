@@ -236,3 +236,9 @@ export function cameraErrorText(error: string | undefined): string {
     return "카메라 권한이 막혀 있어요. Windows 설정 → 개인 정보 → 카메라를 확인하세요.";
   return `카메라를 켜지 못했어요. ${error ?? ""}`;
 }
+
+const POSE_NAME = { rest: "차렷", clasped: "모음", open: "활짝" } as const;
+/** What the arms are doing, [the character's left, right], as the status line says it: the way the picture is seen (the right arm is on the left), one word when both are the same. */
+export function armPoseText([left, right]: readonly ["rest" | "clasped" | "open", "rest" | "clasped" | "open"]): string {
+  return left === right ? POSE_NAME[left] : `${POSE_NAME[right]}/${POSE_NAME[left]}`;
+}
