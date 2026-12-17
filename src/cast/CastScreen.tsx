@@ -276,7 +276,7 @@ export default function CastScreen() {
         </section>
 
         <div className="cast-side">
-          <TrackingPanel running={running} character={current} settings={settings} save={save} onError={report} />
+          <TrackingPanel running={running} character={current} fixedArms={packs.find((p) => p.id === current)?.arms === false} settings={settings} save={save} onError={report} />
 
           <section className="cast-card" aria-label="표정">
             <div className="cast-faces">

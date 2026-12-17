@@ -33,6 +33,8 @@ pub struct PackSummary {
     pub smile: bool,
     /// The rig has cheek colour of its own.
     pub blush: bool,
+    /// Has arms of its own, which arm tracking can move.
+    pub arms: bool,
     /// When `pack.json` was last written (ms since the Unix epoch): when the pack was put in.
     pub modified: Option<u64>,
 }
@@ -340,6 +342,7 @@ pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
                 blush: parts
                     .iter()
                     .any(|p| p.contains("blush") || p.contains("cheek")),
+                arms: parts.iter().any(|p| p == "arm_L" || p == "arm_R"),
                 name: display_name(&manifest),
                 modified: modified_ms(&manifest),
                 has_manifest: manifest.is_file(),

@@ -29,8 +29,12 @@ export const LOST_MS = 500;
 const EASE_MS = 200;
 const VISIBLE = 0.5;
 const MIN_SHOULDERS = 0.05;
+/** How far past the edge of the picture a point may be and still be something the model saw. */
+const EDGE = 0.02;
 
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
+/** The model guesses points outside the picture and still calls them visible. */
+const inPicture = ([x, y]: PosePoint) => x >= -EDGE && x <= 1 + EDGE && y >= -EDGE && y <= 1 + EDGE;
 
 /**
  * How far one arm is raised: 0 hangs straight down, 90 is level, 180 straight up, measured against
@@ -50,7 +54,9 @@ export function armElevation(pose: Pose, side: "left" | "right", aspect = 4 / 3)
   if (width < MIN_SHOULDERS) return null;
   const shoulder = side === "left" ? left : right;
   const out = side === "left" ? 1 : -1;
-  const angles = [at(2 + i), at(4 + i)]
+  // With the elbow outside the picture the wrist is a guess too.
+  if (!inPicture(pose[2 + i])) return null;
+  const angles = [at(2 + i), ...(inPicture(pose[4 + i]) ? [at(4 + i)] : [])]
     .filter((p) => p.seen)
     .map((p) => {
       const vx = p.x - shoulder.x;

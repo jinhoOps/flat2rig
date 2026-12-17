@@ -22,7 +22,7 @@ const engineAgentState = vi.hoisted(() => vi.fn(async (_body: Record<string, unk
 vi.mock("../src/cast/hotkeys", () => ({ holdHotkeys: async () => [], releaseHotkeys: async () => {} }));
 vi.mock("../src/engineHost", () => ({
   engineStatus: async () => ({ state: "running", port: 17431, baseUrl: "http://127.0.0.1:17431", installDir: "x" }),
-  engineListPacks: async () => [{ id: "f2r-a", name: "a", smile: true, blush: false }],
+  engineListPacks: async () => [{ id: "f2r-a", name: "a", smile: true, blush: false, arms: false }],
   enginePackPreview: async () => ({ avatar: null, rig: null }),
   engineAgentStatus: async () => ({ clients: [] }),
   engineAgentState,
@@ -93,6 +93,8 @@ describe("the raw camera picture is never shown", () => {
     // Requests are spaced out; the newest values go last.
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     expect(host.textContent).toContain("팔 찾음");
+    // This character's arms are drawn into its body.
+    expect(host.textContent).toContain("팔이 움직이지 않아요");
     expect(engineAgentState).toHaveBeenLastCalledWith({ params: { ParamArmL: 0.35, ParamArmR: 0 } });
     expect(host.querySelectorAll("video, canvas")).toHaveLength(0);
     expect(getUserMedia).not.toHaveBeenCalled();

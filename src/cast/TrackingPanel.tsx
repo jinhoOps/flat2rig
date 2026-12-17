@@ -34,12 +34,15 @@ function Dots({ points }: { points: [number, number][] }) {
 export default function TrackingPanel({
   running,
   character,
+  fixedArms,
   settings,
   save,
   onError,
 }: {
   running: boolean;
   character: string | undefined;
+  /** The character's arms are part of its body picture, so there is nothing to turn. */
+  fixedArms?: boolean;
   settings: CastSettings;
   save: (patch: Partial<CastSettings>) => void;
   onError: (error: unknown) => void;
@@ -193,6 +196,9 @@ export default function TrackingPanel({
             <input type="checkbox" data-setting="arms" checked={settings.arms} onChange={(e) => choose({ arms: e.target.checked })} />
             팔 따라하기
           </label>
+          {settings.arms && fixedArms && (
+            <p className="tiny cast-warn">이 캐릭터는 팔 그림이 따로 없어서 팔이 움직이지 않아요.</p>
+          )}
           <label className="engine-consent">
             <input type="checkbox" checked={settings.lipSync} onChange={(e) => choose({ lipSync: e.target.checked })} />
             마이크 립싱크
