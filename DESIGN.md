@@ -66,7 +66,7 @@
   - Sans: `'Pretendard Variable', 'Pretendard', 'Inter', 'Segoe UI', 'Malgun Gothic', sans-serif`
   - Mono: `'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace` (`tabular-nums`)
 - **레이아웃 지오메트리**: [src/style.css](file:///C:/Users/kjh/orca/flat2rig/src/style.css)의 3단 워크벤치(`64px` 헤더 + `240px / 1fr / 292px` 작업 공간 + `32px` 푸터 및 반응형 브레이크포인트)를 유지한다.
-- **모서리 반경(`src/design.css` `:root`)**: 값은 네 개뿐이다. `--radius-xs: 2px`(칩·배지·진행 막대·색 견본), `--radius-sm: 4px`(기본: 버튼·입력·카드·패널·썸네일), `--radius-lg: 6px`(모달·큰 시작 카드), `--radius-pill: 999px`. 점·원형은 `50%`, 서로 맞닿은 분할 버튼은 `0`.
+- **모서리 반경(`src/design.css` `:root`)**: 값은 네 개뿐이다. `--radius-xs: 2px`(칩·배지·진행 막대·색 견본), `--radius-sm: 4px`(기본: 버튼·입력·작은 패널·썸네일), `--radius-lg: 6px`(모달·큰 카드: 시작·환영·방송·최근 프로젝트·리그 카드, 업데이트 상자, 드롭 대상), `--radius-pill: 999px`. 점·원형은 `50%`, 서로 맞닿은 분할 버튼은 `0`.
   - 안쪽 도형의 반경 = 바깥 반경 − (바깥과 안쪽 사이 여백·테두리), 0 아래로는 내리지 않는다. 여백이 바깥 반경 이상이면 안쪽은 역할에 맞는 토큰(버튼이면 `--radius-sm`)을 쓴다.
   - CSS와 인라인 스타일에 px 반경을 직접 쓰지 않는다.
 

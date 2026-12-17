@@ -624,6 +624,9 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             blush: false,
             arms: false,
             open_arms: false,
+            rest_arms: false,
+            sleeve_parts: false,
+            arm_pose_deg: None,
             arm_max: None,
             modified: Some(written),
         }]
@@ -1040,4 +1043,74 @@ fn leftovers_are_not_touched_outside_an_engine_folder() {
     std::fs::create_dir_all(dir.path().join(".flat2rig-tmp/x")).unwrap();
     assert!(!host.clean_leftovers(dir.path()));
     assert!(dir.path().join(".flat2rig-tmp/x").exists());
+}
+
+#[test]
+fn packs_tell_their_rest_arms_and_arm_angles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let pack = |id: &str, manifest: &str, parts: &[&str]| {
+        write(dir, &format!("src/characters/{id}/pack.json"), manifest);
+        let parts: Vec<String> = parts.iter().map(|p| format!(r#"{{"id":"{p}"}}"#)).collect();
+        write(
+            dir,
+            &format!("public/characters/{id}/rig.json"),
+            &format!(r#"{{"parts":[{}]}}"#, parts.join(",")),
+        );
+    };
+    let all = [
+        "arm_L",
+        "arm_R",
+        "arm_L_open",
+        "arm_R_open",
+        "arm_L_rest",
+        "arm_R_rest",
+    ];
+    pack(
+        "f2r-a",
+        r#"{"flat2rig":{"armPoses":{"rest":5,"open":{"angle":"x"},"clasped":300}}}"#,
+        &all,
+    );
+    pack(
+        "f2r-b",
+        r#"{"flat2rig":{"armPoses":{"open":{"angle":140.5,"min":-10,"max":0}}}}"#,
+        &all[..5],
+    );
+    pack("f2r-c", "{}", &all[..4]);
+    let listed = super::pack::list(dir);
+    let got: Vec<_> = listed
+        .iter()
+        .map(|p| (p.open_arms, p.rest_arms, p.arm_pose_deg.clone()))
+        .collect();
+    let open = |angle, min, max| {
+        Some(super::pack::OpenPoseDeg {
+            angle,
+            min,
+            max,
+            r#ref: None,
+        })
+    };
+    let deg = |rest, clasped, open| {
+        Some(super::pack::ArmPoseDeg {
+            rest,
+            clasped,
+            open,
+        })
+    };
+    assert_eq!(
+        got,
+        [
+            (true, true, deg(Some(5.0), None, None)),
+            (
+                true,
+                false,
+                deg(None, None, open(Some(140.5), Some(-10.0), Some(0.0)))
+            ),
+            (true, false, None),
+        ]
+    );
+    let json = serde_json::to_value(&listed).unwrap();
+    assert_eq!(json[0]["restArms"], true);
+    assert_eq!(json[0]["armPoseDeg"], serde_json::json!({"rest": 5.0}));
+    assert!(json[2].get("armPoseDeg").is_none());
 }

@@ -286,6 +286,8 @@ export default function CastScreen() {
             character={current}
             fixedArms={shown?.arms === false}
             openArms={shown?.openArms}
+            restArms={shown?.restArms}
+            armDeg={shown?.armPoseDeg}
             armMax={shown?.armMax}
             settings={settings}
             save={save}

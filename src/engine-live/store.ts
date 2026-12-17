@@ -30,7 +30,7 @@ import {
   type SliderValues,
   type Smile,
 } from "./logic";
-import { armLimit } from "../cast/arms";
+import { armDrawing, armLimit, type ArmParts, type ArmPose } from "../cast/arms";
 
 export const DIR_KEY = "flat2rig.engineDir";
 export const CHARACTER_KEY = "flat2rig.engineCharacter";
@@ -143,7 +143,9 @@ export function resetEngineStore() {
   dropFace();
   arms = null;
   stopResend();
-  armsOpen = openOut = false;
+  armPoses = REST_POSES;
+  outKey = "";
+  outHas = {};
   state = initial();
 }
 
@@ -636,28 +638,51 @@ const trembling = (to: number, from: number) => {
 /** The streamer's arms, over whatever else is held; null lets them go. */
 let arms: Record<string, number> | null = null;
 
-// ---- Open arms ----
+// ---- Arm drawings ----
 
 /*
- * A character with a second pair of arm drawings has one pair switched on. The engine loses the
- * switch when a page loads its character late (an OBS source) or the character changes, so it is
- * repeated while arms are followed. It keeps the switch across characters, so the clasped pair is
- * put back before another one is shown.
+ * A character with more drawings of its arms (rest, open) has one of them switched on per arm. The
+ * engine loses the switch when a page loads its character late (an OBS source) or the character
+ * changes, so it is repeated while arms are followed. It keeps the switch across characters, so the
+ * clasped arms are put back before another one is shown.
  */
 export const PROPS_MS = 1500;
-/** The pose holds the hands apart. */
-let armsOpen = false;
-/** The engine was last told to show the open pair. */
-let openOut = false;
+type Poses = [ArmPose, ArmPose];
+const REST_POSES: Poses = ["rest", "rest"];
+/** What each arm is doing now (see arms.ts). */
+let armPoses: Poses = REST_POSES;
+/** The drawings the engine was last told about, to see what it needs to be told. */
+let outKey = "";
+/** The parts of the character that message was for. */
+let outHas: ArmParts = {};
 let resend: ReturnType<typeof setInterval> | undefined;
 /** One request after the other, so that an older switch never lands after a newer one. */
 let propsSent: Promise<unknown> = Promise.resolve();
 
-const hasOpenArms = () => !!state.packs.find((p) => p.id === state.character)?.openArms;
+const partsOf = (): ArmParts => {
+  const pack = state.packs.find((p) => p.id === state.character);
+  return { rest: !!pack?.restArms, open: !!pack?.openArms, sleeves: !!pack?.sleeveParts };
+};
+const hasPoseParts = (has = partsOf()) => !!(has.rest || has.open);
 
-function sendArmProps(open: boolean) {
-  openOut = open;
-  const props = { arm_L: !open, arm_R: !open, arm_L_open: open, arm_R_open: open };
+/** Exactly one part of each arm is on: [arm_L, arm_R] by the drawing each pose gets, only for parts the pack has. */
+function armProps(poses: Poses, has: ArmParts): Record<string, boolean> {
+  const props: Record<string, boolean> = {};
+  (["L", "R"] as const).forEach((side, i) => {
+    const drawn = armDrawing(poses[i], has);
+    props[`arm_${side}`] = drawn === "clasped";
+    if (has.open) props[`arm_${side}_open`] = drawn === "open";
+    if (has.rest) props[`arm_${side}_rest`] = drawn === "rest";
+    // The sleeve of the hoodie at that side is lowered with the arm; a raised arm leaves it out.
+    if (has.sleeves) props[`jacket_torso_sleeve_${side}`] = drawn !== "open";
+  });
+  return props;
+}
+
+function sendArmProps(poses: Poses = armPoses, has = partsOf()) {
+  const props = armProps(poses, has);
+  outKey = JSON.stringify(props);
+  outHas = has;
   propsSent = propsSent
     .then(() => host.engineAgentState({ props }))
     // A stopped engine is noticed elsewhere, and the next repeat makes up for a lost one.
@@ -665,27 +690,30 @@ function sendArmProps(open: boolean) {
   return propsSent;
 }
 
-/** Puts the clasped arms back if the open ones may be showing. */
-const closeArms = () => (openOut ? sendArmProps(false) : undefined);
+/** Puts the clasped arms back if other ones may be showing. */
+const closeArms = () => {
+  const clasped = JSON.stringify(armProps(["clasped", "clasped"], outHas));
+  return outKey && outKey !== clasped ? sendArmProps(["clasped", "clasped"], outHas) : undefined;
+};
 
 function stopResend() {
   clearInterval(resend);
   resend = undefined;
 }
 
-export function setArms(values: { ParamArmL: number; ParamArmR: number } | null, open = false) {
+export function setArms(values: { ParamArmL: number; ParamArmR: number } | null, poses: Poses = REST_POSES) {
   if (!values) {
     stopResend();
-    armsOpen = false;
+    armPoses = REST_POSES;
     void closeArms();
   } else {
     resend ??= setInterval(() => {
-      if (hasOpenArms()) void sendArmProps(armsOpen);
+      if (hasPoseParts()) void sendArmProps();
     }, PROPS_MS);
-    if (open !== armsOpen) {
-      armsOpen = open;
-      if (hasOpenArms()) void sendArmProps(open);
-    }
+    armPoses = poses;
+    // Until something is sent, the engine shows the clasped arms.
+    const known = outKey || JSON.stringify(armProps(["clasped", "clasped"], partsOf()));
+    if (hasPoseParts() && JSON.stringify(armProps(poses, partsOf())) !== known) void sendArmProps();
   }
   if (!values && !arms) return;
   if (values && arms && trembling(values.ParamArmL, arms.ParamArmL) && trembling(values.ParamArmR, arms.ParamArmR)) return;
