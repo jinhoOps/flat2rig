@@ -18,7 +18,7 @@ import {
   useEngine,
 } from "./store";
 import ErrorNote from "./ErrorNote";
-import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe, useSampleSetting, type SampleSetting } from "./characters";
+import { CharacterGroups, PackMeta, packName, RemoveCharacter, useSampleSetting, type SampleSetting } from "./characters";
 import { pickPackFolder, pickFolder } from "./pickers";
 import "./engine-live.css";
 
@@ -223,43 +223,39 @@ export default function EngineModal({
                   아직 만든 캐릭터가 없어요. 재생 단계에서 “라이브로 움직이기”를 누르거나 받은 캐릭터 폴더를 여세요.
                 </p>
               )}
-              {packs.length === 0 ? (
-                <RestoreChloe />
-              ) : (
-                <ul className="engine-packs">
-                  <CharacterGroups
-                    packs={packs}
-                    samples={samples ?? ownSamples}
-                    render={(pack, ours) => (
-                      <li key={pack.id}>
-                        <span title={pack.id}>
-                          {packName(pack)}
-                          <PackMeta pack={pack} packs={packs} />
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onShowStage();
-                            void showCharacter(pack.id);
-                          }}
-                        >
-                          무대에서 보기
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            selectCharacter(pack.id);
-                            void openPetWindow();
-                          }}
-                        >
-                          펫으로
-                        </button>
-                        {ours && <RemoveCharacter pack={pack} />}
-                      </li>
-                    )}
-                  />
-                </ul>
-              )}
+              <ul className="engine-packs">
+                <CharacterGroups
+                  packs={packs}
+                  samples={samples ?? ownSamples}
+                  render={(pack, ours) => (
+                    <li key={pack.id}>
+                      <span title={pack.id}>
+                        {packName(pack)}
+                        <PackMeta pack={pack} packs={packs} />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onShowStage();
+                          void showCharacter(pack.id);
+                        }}
+                      >
+                        무대에서 보기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          selectCharacter(pack.id);
+                          void openPetWindow();
+                        }}
+                      >
+                        펫으로
+                      </button>
+                      {ours && <RemoveCharacter pack={pack} />}
+                    </li>
+                  )}
+                />
+              </ul>
             </div>
             <div className="engine-row">
               {view === "running" && (

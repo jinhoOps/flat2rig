@@ -37,6 +37,7 @@ vi.mock("../src/native", () => ({
   listenTaskProgress: () => () => {},
   closePetWindow: async () => ({ open: false }),
   openPetWindow: async () => ({ open: true }),
+  getPetWindowState: async () => ({ open: false }),
 }));
 vi.mock("../src/app/mode", async (original) => ({ ...(await original()), requestMode: vi.fn() }));
 vi.mock("../src/brand/Character", () => ({ default: () => null }));
@@ -306,6 +307,31 @@ describe("our characters", () => {
     await store.removeCharacter("f2r-test-a");
     expect(store.getEngineState().character).toBeUndefined();
     expect(localStorage.getItem(store.CHARACTER_KEY)).toBeNull();
+  });
+});
+
+describe("the live controls' character select", () => {
+  const options = () => [...q<HTMLSelectElement>('[aria-label="캐릭터 선택"]').options].map((o) => o.value);
+
+  it("lists engine samples only when asked to, or when one is chosen", async () => {
+    installed = [pack("f2r-test-a"), pack("hiyori"), pack("other")];
+    await store.refreshStatus();
+    store.selectCharacter("f2r-test-a");
+    const { default: LiveControls } = await import("../src/engine-live/LiveControls");
+    await show(
+      <>
+        <EngineModal onShowStage={() => {}} />
+        <LiveControls />
+      </>,
+    );
+    expect(options()).toEqual(["f2r-test-a"]);
+
+    // The dialog's checkbox reaches the select behind it.
+    await click(q("details.pack-builtin input"));
+    expect(options()).toEqual(["f2r-test-a", "hiyori", "other"]);
+    await click(q("details.pack-builtin input"));
+    await act(async () => store.selectCharacter("hiyori"));
+    expect(options()).toEqual(["f2r-test-a", "hiyori"]);
   });
 });
 

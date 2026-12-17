@@ -21,6 +21,7 @@ import {
   useEngine,
 } from "./store";
 import { pickPackFolder } from "./pickers";
+import { listedPacks, useSampleSetting } from "./characters";
 import { PET_LOCK_KEY } from "./pet";
 
 const MODES: readonly { id: MotionMode; label: string }[] = [
@@ -68,6 +69,7 @@ export default function LiveControls({
 }) {
   const { packs, character, mode, sliders, expressions, expression, smile, talking } = useEngine();
   const canSmile = !!packs.find((p) => p.id === character)?.smile;
+  const listed = listedPacks(packs, useSampleSetting().show, character);
   return (
     <>
       <section>
@@ -82,10 +84,10 @@ export default function LiveControls({
           {character && !packs.some((p) => p.id === character) && (
             <option value={character}>{character}</option>
           )}
-          {packs.map((p) => (
+          {listed.map((p) => (
             <option key={p.id} value={p.id} title={p.id}>
               {/* The id only helps when two characters share a name. */}
-              {p.name && packs.every((o) => o.id === p.id || o.name !== p.name) ? p.name : `${p.name ?? ""} (${p.id})`}
+              {p.name && listed.every((o) => o.id === p.id || o.name !== p.name) ? p.name : `${p.name ?? ""} (${p.id})`}
             </option>
           ))}
         </select>

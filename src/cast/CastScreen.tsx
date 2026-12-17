@@ -11,7 +11,7 @@ import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, wr
 import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
-import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "../engine-live/characters";
+import { CharacterGroups, PackMeta, packName, RemoveCharacter } from "../engine-live/characters";
 import ModeSwitch from "../app/ModeSwitch";
 import { requestMode } from "../app/mode";
 import { fireFace } from "./faces";
@@ -241,7 +241,6 @@ export default function CastScreen() {
               </div>
             )}
           />
-          {!packs.length && installed && <RestoreChloe />}
           {!packs.some((p) => p.id.startsWith("f2r-")) && (
             <button type="button" onClick={() => requestMode("work")}>
               만들기에서 캐릭터 만들기

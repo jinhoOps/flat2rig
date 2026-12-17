@@ -1,5 +1,5 @@
 /** The stored characters, listed the same way on the broadcast screen and in the engine dialog. */
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import type { EnginePackSummary } from "../engineHost";
 import { readSettings, writeSettings } from "../cast/logic";
@@ -52,16 +52,29 @@ export function listedSamples(builtin: EnginePackSummary[], showSamples: boolean
   return showSamples ? builtin : builtin.filter((p) => p.id === chosen);
 }
 
+/** What a list of characters holds: ours, and the engine's samples by the rule above. */
+export function listedPacks(packs: EnginePackSummary[], showSamples: boolean, chosen: string | null | undefined) {
+  const samples = listedSamples(splitPacks(packs).builtin, showSamples, chosen);
+  return packs.filter((p) => p.id.startsWith("f2r-") || samples.includes(p));
+}
+
+const sampleListeners = new Set<() => void>();
+const watchSamples = (listener: () => void) => {
+  sampleListeners.add(listener);
+  return () => void sampleListeners.delete(listener);
+};
+
 /** The saved 「엔진 샘플 캐릭터 보기」 choice, for screens that do not hold the cast settings. */
 export type SampleSetting = { show: boolean; set: (show: boolean) => void };
 
 export function useSampleSetting(): SampleSetting {
-  const [show, setShow] = useState(() => readSettings().showSamples);
+  // Shared: the engine dialog's checkbox also changes the list behind it.
+  const show = useSyncExternalStore(watchSamples, () => readSettings().showSamples);
   return {
     show,
     set: (next) => {
-      setShow(next);
       writeSettings({ ...readSettings(), showSamples: next });
+      sampleListeners.forEach((listener) => listener());
     },
   };
 }
