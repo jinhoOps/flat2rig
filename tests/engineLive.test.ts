@@ -7,6 +7,7 @@ import {
   latestOnly,
   nodeProblem,
   packSources,
+  pickCharacter,
   sameSources,
   setupView,
   stagePointer,
@@ -348,6 +349,7 @@ describe("live pipeline", () => {
   it("installs the pack, opens the stage, selects the character and notices a dead engine", async () => {
     host.engineStatus.mockResolvedValue(status());
     host.engineStart.mockResolvedValue(running);
+    host.engineListPacks.mockResolvedValue([{ id: "f2r-p" }]);
     host.engineAgentStatus.mockRejectedValueOnce("엔진이 실행 중이 아닙니다.");
     pack.buildEnginePack.mockResolvedValue(built);
 
@@ -414,5 +416,35 @@ describe("live pipeline", () => {
       error: null,
       notice: "설치를 취소했습니다.",
     });
+  });
+});
+
+describe("pickCharacter: Chloe is the default, never an engine built-in", () => {
+  const ids = (...list: string[]) => list.map((id) => ({ id }));
+  it("keeps the saved character while it is installed", () => {
+    expect(pickCharacter(ids("ai-claude", "f2r-chloe", "f2r-mine"), "f2r-mine")).toBe("f2r-mine");
+  });
+  it("falls back to Chloe when nothing or a missing id was saved", () => {
+    const packs = ids("ai-claude", "f2r-a", "f2r-chloe", "langcore");
+    expect(pickCharacter(packs, undefined)).toBe("f2r-chloe");
+    expect(pickCharacter(packs, "f2r-gone")).toBe("f2r-chloe");
+  });
+  it("without Chloe takes one of the user's own, not an engine character", () => {
+    expect(pickCharacter(ids("ai-claude", "f2r-mine", "kuroha"), undefined)).toBe("f2r-mine");
+  });
+  it("leaves the choice open when only engine characters exist", () => {
+    expect(pickCharacter(ids("ai-claude", "langcore"), "f2r-gone")).toBeUndefined();
+  });
+});
+
+describe("the engine is told Chloe when the saved character is gone", () => {
+  it("sends Chloe, not the engine default, for a stale saved id", async () => {
+    host.engineStatus.mockResolvedValue(running);
+    host.engineListPacks.mockResolvedValue([{ id: "ai-claude" }, { id: "f2r-chloe" }, { id: "f2r-mine" }]);
+    await store.refreshStatus();
+    store.selectCharacter("f2r-deleted");
+    expect(store.shownCharacter()).toBe("f2r-chloe");
+    store.selectCharacter("f2r-mine");
+    expect(store.shownCharacter()).toBe("f2r-mine");
   });
 });

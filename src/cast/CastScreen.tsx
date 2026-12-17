@@ -8,7 +8,7 @@ import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
 import { castCharacter, engineDir, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
-import { CHLOE_ID, explainError, statusClientIds, type EngineError } from "../engine-live/logic";
+import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
 import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "../engine-live/characters";
@@ -59,9 +59,7 @@ export default function CastScreen() {
   const [inTray, setInTray] = useState(false);
   const running = status?.state === "running" && !!status.baseUrl;
   // With nothing chosen yet, the app's own character comes before any other.
-  const current = packs.some((p) => p.id === character)
-    ? character
-    : (packs.find((p) => p.id === CHLOE_ID) ?? packs[0])?.id;
+  const current = pickCharacter(packs, character);
 
   const save = (patch: Partial<CastSettings>) =>
     setSettings((old) => {
