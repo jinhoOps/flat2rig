@@ -395,6 +395,41 @@ export interface SubstituteLayerTexture {
   blendMode?: BlendMode;
   canvas: HTMLCanvasElement;
   mesh: Mesh;
+  /** Open-mouth state layers only: the drawing's highest pixel row. */
+  top?: number;
+}
+
+/** The project's open-mouth drawings, bottom first. */
+const MOUTH_STATE_IDS = ["mouth_inner", "mouth_tongue", "mouth_teeth", "mouth_lip_open"];
+/** A closed-mouth expression asks for up to 0.09 (smile 0.06 at full strength); that stays shut. */
+const MOUTH_STATE_OPEN_FROM = 0.1;
+/** Height of the open drawing when it first appears, as a share of its full height. */
+const MOUTH_STATE_MIN_HEIGHT = 0.25;
+
+async function buildMouthStateTexture(
+  project: Project,
+  id: string,
+  url: string,
+): Promise<SubstituteLayerTexture> {
+  const { width: w, height: h } = project;
+  const c = canvas(w, h);
+  const g = c.getContext("2d")!;
+  g.drawImage(await loadImage(url), 0, 0, w, h);
+  const data = g.getImageData(0, 0, w, h).data;
+  const alpha = new Uint8Array(w * h);
+  let top = h;
+  for (let i = 0; i < w * h; i++) {
+    alpha[i] = data[i * 4 + 3];
+    if (alpha[i] >= 16) top = Math.min(top, Math.floor(i / w));
+  }
+  return {
+    key: `state:${id}`,
+    // Posed like the closed mouth it replaces, not by the three-piece `mouth_inner` rules.
+    partId: "mouth_all",
+    canvas: c,
+    mesh: meshForPart(alpha, w, h, 14, rigLandmarks(project), "mouth_all"),
+    top,
+  };
 }
 
 export function buildSubstituteLayerTexture(
@@ -480,6 +515,11 @@ export async function buildProjectSubstituteTextures(
   project: Project,
 ): Promise<Map<string, SubstituteLayerTexture>> {
   const out = new Map<string, SubstituteLayerTexture>();
+  for (const state of project.stateLayers ?? []) {
+    if (!MOUTH_STATE_IDS.includes(state.id)) continue;
+    const tex = await buildMouthStateTexture(project, state.id, state.texture);
+    out.set(tex.key, tex);
+  }
   if (!project.shapeAssets) return out;
   const jobs: Promise<readonly [string, SubstituteLayerTexture]>[] = [];
   for (const [assetId, asset] of Object.entries(project.shapeAssets)) {
@@ -660,6 +700,42 @@ export function renderCharacterFrame(opts: RenderFrameOptions): RenderScratch {
     }
   }
 
+  // A single-drawing mouth (`mouth_all`) has nothing `deform` can pull apart: opening it means
+  // showing the project's open-mouth drawings, growing downwards, as the live engine does.
+  const restMouth = evaluated.activeShapes.mouth.kind;
+  const mouthStates = MOUTH_STATE_IDS.flatMap((id) => substituteTextures?.get(`state:${id}`) ?? []);
+  const openStates =
+    previewDeform &&
+    !soloPartId &&
+    pose.mouth >= MOUTH_STATE_OPEN_FROM &&
+    (restMouth === "original" || restMouth === "closed") &&
+    visibleOrdered.some(({ part }) => part.id === "mouth_all") &&
+    !p.parts.some((part) => /^mouth_(upper|lower|inner)$/.test(part.id)) &&
+    mouthStates.some((t) => t.key === "state:mouth_inner" || t.key === "state:mouth_lip_open")
+      ? mouthStates
+      : [];
+
+  const drawMouthStates = () => {
+    const top = Math.min(...openStates.map((t) => t.top ?? 0));
+    const grow =
+      MOUTH_STATE_MIN_HEIGHT + (1 - MOUTH_STATE_MIN_HEIGHT) * Math.min(1, pose.mouth);
+    for (const tex of openStates) {
+      const partObj = { id: tex.partId };
+      pushLayer(tex.key, partObj, tex.canvas, tex.mesh, 1, false);
+      const squashed = {
+        ...tex.mesh,
+        vertices: tex.mesh.vertices.map((v) => ({ x: v.x, y: top + (v.y - top) * grow })),
+      };
+      layerEntries[layerEntries.length - 1].spec.posedPoints = deformMeshVertices(
+        squashed,
+        partObj,
+        rigLandmarks(p),
+        pose,
+        shapeDeform,
+      );
+    }
+  };
+
   const drawnAssets = new Set<string>();
   const layerEntries: ResolvedRenderLayer[] = [];
 
@@ -719,6 +795,10 @@ export function renderCharacterFrame(opts: RenderFrameOptions): RenderScratch {
   };
 
   for (const { part } of visibleOrdered) {
+    if (part.id === "mouth_all" && openStates.length) {
+      drawMouthStates();
+      continue;
+    }
     const slotSubs = subsAtSlot.get(part.id);
     if (slotSubs) {
       for (const asset of slotSubs) collectSubstituteAsset(asset);

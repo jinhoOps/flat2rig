@@ -286,7 +286,7 @@ export default function Viewport(props: Props) {
   }, [props.sharedTextures, localSource, p.source, p.parts, p.width, p.height]);
   useEffect(() => {
     if (props.sharedTextures) return;
-    if (!p.shapeAssets) {
+    if (!p.shapeAssets && !p.stateLayers) {
       setLocalSubTextures(new Map());
       return;
     }
@@ -297,7 +297,7 @@ export default function Viewport(props: Props) {
     return () => {
       active = false;
     };
-  }, [props.sharedTextures, p.shapeAssets, p.width, p.height, p.landmarks]);
+  }, [props.sharedTextures, p.shapeAssets, p.stateLayers, p.width, p.height, p.landmarks]);
   const [transitionElapsedMs, setTransitionElapsedMs] = useState(0);
   // Playback is not drawn while the window is put away.
   const away = useWindowAway();
