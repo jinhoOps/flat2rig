@@ -1,6 +1,6 @@
 //! Node detection, process trees that die with us, and the engine dev server's lifecycle.
 
-use super::{inspect, lock, same_dir, EngineHost, EngineState, FIRST_PORT, PORT_ATTEMPTS};
+use super::{inspect, lock, same_dir, EngineHost, EngineState, PORT_ATTEMPTS};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
@@ -342,8 +342,9 @@ impl EngineHost {
         }
         let node = require_node()?;
         let deadline = Instant::now() + timeout;
-        let mut first = FIRST_PORT;
-        let end = FIRST_PORT + PORT_ATTEMPTS;
+        let start = super::first_port();
+        let mut first = start;
+        let end = start + PORT_ATTEMPTS;
         while let Some(port) = next_free_port(first, end.saturating_sub(first)) {
             let mut cmd = hidden_command(&node);
             cmd.current_dir(dir)
@@ -407,7 +408,7 @@ impl EngineHost {
             first = port + 1;
         }
         Err(format!(
-            "엔진을 켤 수 없습니다. 다른 프로그램을 끄고 다시 시도해 주세요. ({FIRST_PORT}번부터 포트 {PORT_ATTEMPTS}개가 모두 사용 중)"
+            "엔진을 켤 수 없습니다. 다른 프로그램을 끄고 다시 시도해 주세요. ({start}번부터 포트 {PORT_ATTEMPTS}개가 모두 사용 중)"
         ))
     }
 }
