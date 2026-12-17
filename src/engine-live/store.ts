@@ -632,7 +632,7 @@ let propsSent: Promise<unknown> = Promise.resolve();
 
 const partsOf = (): ArmParts => {
   const pack = state.packs.find((p) => p.id === state.character);
-  return { rest: !!pack?.restArms, open: !!pack?.openArms };
+  return { rest: !!pack?.restArms, open: !!pack?.openArms, sleeves: !!pack?.sleeveParts };
 };
 const hasPoseParts = (has = partsOf()) => !!(has.rest || has.open);
 
@@ -644,6 +644,8 @@ function armProps(poses: Poses, has: ArmParts): Record<string, boolean> {
     props[`arm_${side}`] = drawn === "clasped";
     if (has.open) props[`arm_${side}_open`] = drawn === "open";
     if (has.rest) props[`arm_${side}_rest`] = drawn === "rest";
+    // The sleeve of the hoodie at that side is lowered with the arm; a raised arm leaves it out.
+    if (has.sleeves) props[`jacket_torso_sleeve_${side}`] = drawn !== "open";
   });
   return props;
 }

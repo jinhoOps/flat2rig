@@ -6,13 +6,19 @@ import {
   armElevation,
   armPoses,
   armRefs,
-  CLASP_APART_KEEP,
   createArms,
   DEAD_DEG,
   elevationToValue,
   LOST_MS,
+  DEG_PER_VALUE,
+  LOWERED_KEEP,
+  LOWERED_ENTER,
+  LOWERED_WRIST_POSE,
+  OPEN_CAP_DEG,
   OPEN_ENTER_BELOW,
   OPEN_KEEP_BELOW,
+  openTilt,
+  openTiltMax,
   POSE_HOLD_MS,
   REST_DEG,
   type ArmPose,
@@ -153,81 +159,90 @@ describe("the pose of each arm", () => {
   const clasped = hands([0.03, 0.55]);
   const hanging = hands([0.3, 0.85]);
   const rest: [ArmPose, ArmPose] = ["rest", "rest"];
-  const poses = (p: Pose, current = rest) => armPoses(p, ASPECT, current);
+  const middle: [ArmPose, ArmPose] = ["clasped", "clasped"];
+  const poses = (p: Pose, current = middle, lowered: "clasped" | "rest" = "clasped") => armPoses(p, ASPECT, current, lowered);
 
-  it("is open with the wrist at the shoulder or higher, rest below its elbow, clasped with both together", () => {
+  it("is open with the wrist at the shoulder or higher, rest when the wrist is not there, clasped otherwise", () => {
     expect(poses(open)).toEqual(["open", "open"]);
     expect(poses(hands([0.4, 0.1]))).toEqual(["open", "open"]);
-    expect(poses(hanging)).toEqual(rest);
-    expect(poses(clasped)).toEqual(["clasped", "clasped"]);
+    expect(poses(clasped)).toEqual(middle);
+    // A seen wrist below its elbow is 중 unless the setting says 하.
+    expect(LOWERED_WRIST_POSE).toBe("clasped");
+    expect(poses(hanging)).toEqual(middle);
     expect(poses([])).toEqual(rest);
   });
 
-  it("is per arm: one open and one hanging, or one clasped-like and one hanging", () => {
+  it("is per arm", () => {
     // Index 4 is the person's left, the character's right: [left, right].
-    expect(poses(hands([0.4, 0.4], [0.3, 0.65], [0.3, 0.85]))).toEqual(["rest", "open"]);
-    expect(poses(hands([0.3, 0.85], [0.3, 0.65], [0.4, 0.4]))).toEqual(["open", "rest"]);
-    // Clasped needs both arms.
-    expect(poses(hands([0.03, 0.55], [0.3, 0.65], [0.3, 0.85]))).toEqual(rest);
-    expect(poses(hands([0.4, 0.4], [0.3, 0.65], [0.03, 0.55]))).toEqual(["rest", "open"]);
+    expect(poses(hands([0.4, 0.4], [0.3, 0.65], [0.3, 0.85]))).toEqual(["clasped", "open"]);
+    expect(poses(hands([0.3, 0.85], [0.3, 0.65], [0.4, 0.4]))).toEqual(["open", "clasped"]);
+    const half = hands([0.4, 0.4]);
+    half[5] = [half[5][0], half[5][1], 0.1];
+    expect(poses(half)).toEqual(["rest", "open"]);
   });
 
-  it("does not clasp hands that are far apart, or with an elbow out of sight", () => {
-    expect(poses(hands([0.2, 0.55]))).toEqual(rest);
-    const noElbow = hands([0.03, 0.55]);
-    noElbow[2] = [noElbow[2][0], noElbow[2][1], 0.1];
-    expect(poses(noElbow)).toEqual(rest);
-  });
-
-  it("does not trust a wrist that is not seen or whose elbow is outside the picture", () => {
+  it("is rest for a wrist that is not seen, outside the picture, or with no shoulder to measure by", () => {
     const unseen = hands([0.4, 0.4]);
     unseen[4] = [unseen[4][0], unseen[4][1], 0.1];
     expect(poses(unseen)).toEqual(["open", "rest"]);
     const outside = hands([0.4, 0.4]);
     outside[2] = [1.2, outside[2][1], 0.95];
     expect(poses(outside)).toEqual(["open", "rest"]);
-    // Without a shoulder nothing can be measured.
     const noShoulder = hands([0.4, 0.4]);
     noShoulder[0] = [noShoulder[0][0], noShoulder[0][1], 0.1];
     expect(poses(noShoulder)).toEqual(rest);
   });
 
-  it("has a looser boundary for staying than for getting in", () => {
+  it("can make a hanging wrist rest instead (the setting to try with a real camera), with hysteresis", () => {
+    expect(poses(hanging, middle, "rest")).toEqual(rest);
+    expect(poses(clasped, middle, "rest")).toEqual(middle);
+    // Hanging a little below the elbow: not enough to rest, but enough to stay there.
+    const barely = hands([0.3, 0.65 + 0.1 * 0.4]);
+    expect(0.1).toBeGreaterThan(LOWERED_KEEP);
+    expect(0.1).toBeLessThan(LOWERED_ENTER);
+    expect(poses(barely, middle, "rest")).toEqual(middle);
+    expect(poses(barely, rest, "rest")).toEqual(rest);
+    // Both ways through the stream of poses.
+    for (const lowered of ["clasped", "rest"] as const) {
+      const arms = createArms(0.8, { open: true, rest: true }, null, lowered);
+      expect(hold(arms, hanging, 0).poses).toEqual(lowered === "rest" ? rest : middle);
+    }
+  });
+
+  it("has a looser boundary for staying open than for getting in", () => {
     const y = 0.4 + 0.25 * 0.4; // a quarter of a shoulder width below the shoulders
     expect(OPEN_ENTER_BELOW).toBeLessThan(0.25);
     expect(OPEN_KEEP_BELOW).toBeGreaterThan(0.25);
     const between = hands([0.4, y], [0.3, y + 0.2]);
-    expect(poses(between)).toEqual(rest);
+    expect(poses(between)).toEqual(middle);
     expect(poses(between, ["open", "open"])).toEqual(["open", "open"]);
-    // Hands that drifted apart stay clasped for a while.
-    const drifting = hands([0.15, 0.55]);
-    expect(0.3 / 0.4).toBeLessThan(CLASP_APART_KEEP);
-    expect(poses(drifting)).toEqual(rest);
-    expect(poses(drifting, ["clasped", "clasped"])).toEqual(["clasped", "clasped"]);
   });
 
   it("measures along the shoulder line, so leaning does not count", () => {
     for (const tilt of [-12, 12]) {
-      expect(armPoses(pose(130, 130, { tilt }), ASPECT, rest)).toEqual(["open", "open"]);
-      expect(armPoses(pose(25, 25, { tilt }), ASPECT, rest)).toEqual(rest);
+      expect(armPoses(pose(130, 130, { tilt }), ASPECT, middle)).toEqual(["open", "open"]);
+      expect(armPoses(pose(25, 25, { tilt }), ASPECT, middle)).toEqual(middle);
     }
   });
 
   it("changes only after it has held, and a lost arm goes to rest at once", () => {
     const arms = createArms(0.8, { open: true, rest: true });
     const at = (p: Pose, t: number) => arms.step(p, t, ASPECT).poses;
-    expect(at(hanging, 0)).toEqual(rest);
-    expect(at(open, 80)).toEqual(rest);
-    expect(at(open, 80 + POSE_HOLD_MS - 1)).toEqual(rest);
-    expect(at(open, 80 + POSE_HOLD_MS)).toEqual(["open", "open"]);
+    at(hanging, 0);
+    expect(at(hanging, 80)).toEqual(rest);
+    expect(at(hanging, 80 + POSE_HOLD_MS)).toEqual(middle);
+    const t0 = 1000;
+    expect(at(open, t0)).toEqual(middle);
+    expect(at(open, t0 + POSE_HOLD_MS - 1)).toEqual(middle);
+    expect(at(open, t0 + POSE_HOLD_MS)).toEqual(["open", "open"]);
     // A moment of something else does not count.
-    expect(at(hanging, 1000)).toEqual(["open", "open"]);
-    expect(at(open, 1100)).toEqual(["open", "open"]);
-    expect(at(hanging, 1500)).toEqual(["open", "open"]);
-    expect(at(hanging, 1500 + POSE_HOLD_MS)).toEqual(rest);
-    at(open, 3000);
-    expect(at(open, 3000 + POSE_HOLD_MS)).toEqual(["open", "open"]);
-    expect(at([], 3000 + POSE_HOLD_MS + LOST_MS + 100)).toEqual(rest);
+    expect(at(hanging, 2000)).toEqual(["open", "open"]);
+    expect(at(open, 2100)).toEqual(["open", "open"]);
+    expect(at(hanging, 2500)).toEqual(["open", "open"]);
+    expect(at(hanging, 2500 + POSE_HOLD_MS)).toEqual(middle);
+    at(open, 4000);
+    expect(at(open, 4000 + POSE_HOLD_MS)).toEqual(["open", "open"]);
+    expect(at([], 4000 + POSE_HOLD_MS + LOST_MS + 100)).toEqual(rest);
   });
 
   it("shows the drawing the pack has", () => {
@@ -243,49 +258,74 @@ describe("the pose of each arm", () => {
 describe("tilt inside a pose", () => {
   const raised = pose(115, 115);
   const both = { open: true, rest: true };
+  const deg = (value: number) => value * DEG_PER_VALUE;
 
-  it("is measured from the angle the shown drawing is drawn at, so open arms are not pinned", () => {
-    const open = hold(createArms(0.8, both), raised, 0);
-    expect(open.poses).toEqual(["open", "open"]);
-    expect(open.values.ParamArmL).toBe(Math.round(elevationToValue(115, 0.8, ARM_REFS.open) * 100) / 100);
-    expect(open.values.ParamArmL).toBeLessThan(0);
-    expect(Math.abs(open.values.ParamArmL)).toBeLessThan(0.8);
-    // Hands straight up tilt them inwards, lower hands outwards.
-    expect(hold(createArms(0.8, both), pose(180, 180), 0).values.ParamArmL).toBeGreaterThan(0);
-    expect(hold(createArms(0.8, both), pose(110, 110), 0).values.ParamArmL).toBeLessThan(open.values.ParamArmL);
-    // A character without open arms keeps the old mapping, at the clasped drawing's angle.
+  it("open arms turn only a little around their drawing, and never past the cap", () => {
+    const tilt = openTilt();
+    expect(OPEN_CAP_DEG).toBeLessThanOrEqual(80);
+    expect(tilt.angle + openTiltMax(tilt)).toBeLessThanOrEqual(OPEN_CAP_DEG);
+    for (const e of [110, 130, 150]) {
+      const v = hold(createArms(0.8, both), pose(e, e), 0).values.ParamArmL;
+      expect(deg(v)).toBeGreaterThanOrEqual(tilt.min - 0.5);
+      expect(tilt.angle + deg(v)).toBeLessThanOrEqual(OPEN_CAP_DEG + 0.5);
+    }
+    // Lower hands turn it outwards, higher ones inwards, up to the cap.
+    const low = hold(createArms(0.8, both), pose(110, 110), 0).values.ParamArmL;
+    const high = hold(createArms(0.8, both), pose(150, 150), 0).values.ParamArmL;
+    expect(low).toBeLessThanOrEqual(0);
+    expect(high).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(low)).toBeLessThan(0.8);
+  });
+
+  it("the cap holds for any drawing: a pack's own angle, range and the cap", () => {
+    expect(openTiltMax({ angle: 75, min: -10, max: 5, ref: 120 })).toBe(5);
+    expect(openTiltMax({ angle: 78, min: -10, max: 5, ref: 120 })).toBe(2);
+    // The v11 drawing is drawn far past the cap: it must not turn further.
+    expect(openTiltMax({ angle: 151, min: -10, max: 0, ref: 120 })).toBe(0);
+    expect(openTiltMax({ angle: 151, min: -10, max: 9, ref: 120 })).toBe(0);
+    const v11 = { open: { angle: 151, min: -10, max: 0 } };
+    for (const e of [110, 130, 150]) {
+      expect(hold(createArms(0.8, both, v11), pose(e, e), 0).values.ParamArmL).toBeLessThanOrEqual(0);
+    }
+    expect(hold(createArms(0.8, both, v11), pose(150, 150), 0).values.ParamArmL).toBe(0);
+  });
+
+  it("a character without open arms keeps the old mapping, at the clasped drawing's angle", () => {
     expect(hold(createArms(0.8), raised, 0).values.ParamArmL).toBe(0.8);
     expect(hold(createArms(0.8, { rest: true }), raised, 0).values.ParamArmL).toBe(0.8);
   });
 
   it("rest arms are measured from their own angle", () => {
-    const down = pose(ARM_REFS.rest, ARM_REFS.rest);
-    expect(hold(createArms(0.8, both), down, 0).values).toEqual({ ParamArmL: 0, ParamArmR: 0 });
-    // The same arm against the clasped drawing's angle would already be negative.
+    // 하 only when the wrist is lost: the arm is still followed through the elbow.
+    const elbowOnly = pose(ARM_REFS.rest, ARM_REFS.rest, { wrist: false });
+    const out = hold(createArms(0.8, both), elbowOnly, 0);
+    expect(out.poses).toEqual(["rest", "rest"]);
+    expect(out.values).toEqual({ ParamArmL: 0, ParamArmR: 0 });
     expect(elevationToValue(ARM_REFS.rest - 25, 0.8, REST_DEG)).toBeLessThan(0);
-    expect(hold(createArms(0.8, both), pose(0, 0), 0).values.ParamArmL).toBe(0);
   });
 
   it("takes a pack's own angles", () => {
     expect(armRefs()).toEqual(ARM_REFS);
-    expect(armRefs({ open: 120, clasped: Number.NaN })).toEqual({ ...ARM_REFS, open: 120 });
-    const own = hold(createArms(0.8, both, { open: 115 }), raised, 0);
+    expect(armRefs({ open: { ref: 100 }, clasped: Number.NaN })).toEqual({ ...ARM_REFS, open: 100 });
+    expect(openTilt({ open: { angle: 70, min: -4 } })).toMatchObject({ angle: 70, min: -4, max: 5 });
+    // At its own reference the open arm is not turned.
+    const own = hold(createArms(0.8, both, { open: { ref: 115 } }), raised, 0);
     expect(own.values.ParamArmL).toBe(0);
   });
 
-  it("does not jump when the drawing changes", () => {
+  it("does not sweep when the drawing changes: the tilt starts from the new drawing's value", () => {
     const arms = createArms(0.8, both);
-    hold(arms, pose(ARM_REFS.rest, ARM_REFS.rest), 0);
-    // Now raised: the old tilt (rest) would be near 0.8 against the rest angle if it kept going.
-    let last = arms.step(raised, 2080, ASPECT);
-    const values: number[] = [];
-    for (let t = 2160; t < 2160 + 600; t += 80) {
-      last = arms.step(raised, t, ASPECT);
-      values.push(last.values.ParamArmL);
+    hold(arms, pose(ARM_REFS.clasped, ARM_REFS.clasped), 0);
+    const seen: { open: boolean; value: number }[] = [];
+    for (let t = 2080; t < 2080 + 1200; t += 80) {
+      const out = arms.step(raised, t, ASPECT);
+      seen.push({ open: out.poses[0] === "open", value: out.values.ParamArmL });
     }
-    expect(last.poses).toEqual(["open", "open"]);
-    // The step that changed the drawing starts at the open value, with no sweep through the old one.
-    const open = Math.round(elevationToValue(115, 0.8, ARM_REFS.open) * 100) / 100;
-    expect(Math.max(...values.slice(-3).map((v) => Math.abs(v - open)))).toBeLessThan(0.02);
+    const at = seen.findIndex((s) => s.open);
+    expect(at).toBeGreaterThan(0);
+    // Under the clasped drawing the arm followed as before; from the swap on it stays near the open value.
+    const final = seen.at(-1)!.value;
+    for (const s of seen.slice(at)) expect(Math.abs(s.value - final)).toBeLessThan(0.05);
+    expect(deg(final)).toBeLessThanOrEqual(openTilt().max + 0.5);
   });
 });

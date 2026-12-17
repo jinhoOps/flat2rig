@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import * as host from "../engineHost";
 import { setArms } from "../engine-live/store";
 import { closeTracker, onTracker, openTracker } from "./api";
-import { createArms, drawnPoints, LOST_MS, type ArmPose, type ArmRefs, type Pose } from "./arms";
+import { createArms, drawnPoints, LOST_MS, type ArmPose, type ArmSetup, type Pose } from "./arms";
 import { armPoseText, trackingText, type CastSettings, type TrackerReport } from "./logic";
 
 interface Phone {
@@ -69,7 +69,7 @@ export default function TrackingPanel({
   openArms?: boolean;
   restArms?: boolean;
   /** The angles its arm drawings are drawn at. */
-  armDeg?: Partial<ArmRefs>;
+  armDeg?: ArmSetup;
   /** How far this character's arms may turn. */
   armMax?: number;
   settings: CastSettings;

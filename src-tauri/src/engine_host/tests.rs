@@ -621,6 +621,7 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             arms: false,
             open_arms: false,
             rest_arms: false,
+            sleeve_parts: false,
             arm_pose_deg: None,
             arm_max: None,
             modified: Some(written),
@@ -1015,12 +1016,12 @@ fn packs_tell_their_rest_arms_and_arm_angles() {
     ];
     pack(
         "f2r-a",
-        r#"{"flat2rig":{"armPoses":{"rest":5,"open":"x","clasped":300}}}"#,
+        r#"{"flat2rig":{"armPoses":{"rest":5,"open":{"angle":"x"},"clasped":300}}}"#,
         &all,
     );
     pack(
         "f2r-b",
-        r#"{"flat2rig":{"armPoses":{"open":140.5}}}"#,
+        r#"{"flat2rig":{"armPoses":{"open":{"angle":140.5,"min":-10,"max":0}}}}"#,
         &all[..5],
     );
     pack("f2r-c", "{}", &all[..4]);
@@ -1029,6 +1030,14 @@ fn packs_tell_their_rest_arms_and_arm_angles() {
         .iter()
         .map(|p| (p.open_arms, p.rest_arms, p.arm_pose_deg.clone()))
         .collect();
+    let open = |angle, min, max| {
+        Some(super::pack::OpenPoseDeg {
+            angle,
+            min,
+            max,
+            r#ref: None,
+        })
+    };
     let deg = |rest, clasped, open| {
         Some(super::pack::ArmPoseDeg {
             rest,
@@ -1040,7 +1049,11 @@ fn packs_tell_their_rest_arms_and_arm_angles() {
         got,
         [
             (true, true, deg(Some(5.0), None, None)),
-            (true, false, deg(None, None, Some(140.5))),
+            (
+                true,
+                false,
+                deg(None, None, open(Some(140.5), Some(-10.0), Some(0.0)))
+            ),
             (true, false, None),
         ]
     );
