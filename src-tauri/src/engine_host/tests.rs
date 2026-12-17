@@ -620,6 +620,8 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             blush: false,
             arms: false,
             open_arms: false,
+            rest_arms: false,
+            arm_pose_deg: None,
             arm_max: None,
             modified: Some(written),
         }]
@@ -988,4 +990,62 @@ fn packs_tell_their_arm_limit_and_open_arms() {
     assert_eq!(json[0]["armMax"], 0.8);
     assert_eq!(json[0]["openArms"], true);
     assert!(json[3].get("armMax").is_none());
+}
+
+#[test]
+fn packs_tell_their_rest_arms_and_arm_angles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let pack = |id: &str, manifest: &str, parts: &[&str]| {
+        write(dir, &format!("src/characters/{id}/pack.json"), manifest);
+        let parts: Vec<String> = parts.iter().map(|p| format!(r#"{{"id":"{p}"}}"#)).collect();
+        write(
+            dir,
+            &format!("public/characters/{id}/rig.json"),
+            &format!(r#"{{"parts":[{}]}}"#, parts.join(",")),
+        );
+    };
+    let all = [
+        "arm_L",
+        "arm_R",
+        "arm_L_open",
+        "arm_R_open",
+        "arm_L_rest",
+        "arm_R_rest",
+    ];
+    pack(
+        "f2r-a",
+        r#"{"flat2rig":{"armPoses":{"rest":5,"open":"x","clasped":300}}}"#,
+        &all,
+    );
+    pack(
+        "f2r-b",
+        r#"{"flat2rig":{"armPoses":{"open":140.5}}}"#,
+        &all[..5],
+    );
+    pack("f2r-c", "{}", &all[..4]);
+    let listed = super::pack::list(dir);
+    let got: Vec<_> = listed
+        .iter()
+        .map(|p| (p.open_arms, p.rest_arms, p.arm_pose_deg.clone()))
+        .collect();
+    let deg = |rest, clasped, open| {
+        Some(super::pack::ArmPoseDeg {
+            rest,
+            clasped,
+            open,
+        })
+    };
+    assert_eq!(
+        got,
+        [
+            (true, true, deg(Some(5.0), None, None)),
+            (true, false, deg(None, None, Some(140.5))),
+            (true, false, None),
+        ]
+    );
+    let json = serde_json::to_value(&listed).unwrap();
+    assert_eq!(json[0]["restArms"], true);
+    assert_eq!(json[0]["armPoseDeg"], serde_json::json!({"rest": 5.0}));
+    assert!(json[2].get("armPoseDeg").is_none());
 }

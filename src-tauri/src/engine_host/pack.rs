@@ -35,13 +35,29 @@ pub struct PackSummary {
     pub blush: bool,
     /// Has arms of its own, which arm tracking can move.
     pub arms: bool,
-    /// Has both open-arm drawings, which replace the arms while the streamer holds theirs apart.
+    /// Has both open-arm drawings, which replace the arms while a hand is raised to the shoulder.
     pub open_arms: bool,
+    /// Has both arms-down drawings, which replace the arms while a hand hangs.
+    pub rest_arms: bool,
+    /// The angles its arm drawings are drawn at (`flat2rig.armPoses`, degrees from straight down).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arm_pose_deg: Option<ArmPoseDeg>,
     /// How far this character's arms may turn (`flat2rig.armMax` in `pack.json`), 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arm_max: Option<f64>,
     /// When `pack.json` was last written (ms since the Unix epoch): when the pack was put in.
     pub modified: Option<u64>,
+}
+
+/// Where each arm drawing is drawn: tilt is measured from it. A drawing left out uses the app's default.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ArmPoseDeg {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rest: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clasped: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<f64>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -205,6 +221,21 @@ fn arm_max(manifest: &serde_json::Value) -> Option<f64> {
         .map(|max| max.clamp(0.0, 1.0))
 }
 
+fn arm_pose_deg(manifest: &serde_json::Value) -> Option<ArmPoseDeg> {
+    let own = &manifest["flat2rig"]["armPoses"];
+    let deg = |key: &str| {
+        own[key]
+            .as_f64()
+            .filter(|d| d.is_finite() && (-90.0..=270.0).contains(d))
+    };
+    let found = ArmPoseDeg {
+        rest: deg("rest"),
+        clasped: deg("clasped"),
+        open: deg("open"),
+    };
+    (found.rest.is_some() || found.clasped.is_some() || found.open.is_some()).then_some(found)
+}
+
 fn display_name(manifest: &serde_json::Value) -> Option<String> {
     ["ko", "en", "zh-CN"]
         .iter()
@@ -360,6 +391,8 @@ pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
                     .any(|p| p.contains("blush") || p.contains("cheek")),
                 arms: has("arm_L") || has("arm_R"),
                 open_arms: has("arm_L_open") && has("arm_R_open"),
+                rest_arms: has("arm_L_rest") && has("arm_R_rest"),
+                arm_pose_deg: arm_pose_deg(&pack),
                 arm_max: arm_max(&pack),
                 name: display_name(&pack),
                 modified: modified_ms(&manifest),

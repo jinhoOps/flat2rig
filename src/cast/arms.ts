@@ -22,17 +22,47 @@ export const ARM_MAX = 0.6;
 export const armLimit = (max = ARM_MAX) => Math.round(max * 100) / 100;
 
 /*
- * Open arms (a drawing with the hands apart, in place of the clasped one). To be tuned with a real
- * camera.
+ * Three drawings per arm, chosen per arm (to be tuned with a real camera). Lengths are in shoulder
+ * widths, measured along the shoulder line so that leaning does not count; "below" is toward the
+ * person's feet. Each boundary has two values: the one to get in and a looser one to stay in.
  */
-/** Wrists farther apart than this many shoulder widths. */
-export const OPEN_APART = 0.8;
-/** How long the pose has to hold before the arms open, and fail before they close. */
-export const OPEN_ON_MS = 300;
-export const OPEN_OFF_MS = 300;
+export type ArmPose = "rest" | "clasped" | "open";
+/** 활짝: the wrist is at most this far below the shoulder line, or higher. */
+export const OPEN_ENTER_BELOW = 0.15;
+export const OPEN_KEEP_BELOW = 0.35;
+/** 손 모음: the wrist is at least this far above its elbow (and below the open band). */
+export const RAISED_ENTER = 0.15;
+export const RAISED_KEEP = 0.05;
+/** 손 모음: both wrists at most this far apart. */
+export const CLASP_APART_ENTER = 0.6;
+export const CLASP_APART_KEEP = 0.9;
+/** How long a new pose has to hold before the drawing changes. A lost arm goes to rest at once. */
+export const POSE_HOLD_MS = 250;
 
-/** Upper arm away from straight down, in degrees, for someone sitting at rest. */
-export const REST_DEG = 25;
+/** Which drawings a character has besides the clasped one (`arm_L`, `arm_R`), which every arm has. */
+export interface ArmParts {
+  rest?: boolean;
+  open?: boolean;
+}
+
+/**
+ * The drawing shown for a pose. A pack without rest arms shows the clasped ones at rest, and one
+ * without open arms shows the clasped ones for an open pose too (the nearest it has).
+ */
+export const armDrawing = (pose: ArmPose, has: ArmParts = {}): ArmPose =>
+  pose === "rest" ? (has.rest ? "rest" : "clasped") : pose === "open" ? (has.open ? "open" : "clasped") : "clasped";
+
+/** The arm's elevation (degrees, see armElevation) at which each drawing is drawn: tilt is measured from it. */
+export type ArmRefs = Record<ArmPose, number>;
+export const ARM_REFS: ArmRefs = { rest: 10, clasped: 25, open: 150 };
+/** A pack's own angles (`flat2rig.armPoses`) over the defaults. */
+export const armRefs = (own?: Partial<ArmRefs> | null): ArmRefs => {
+  const pick = (k: ArmPose) => (Number.isFinite(own?.[k]) ? (own![k] as number) : ARM_REFS[k]);
+  return { rest: pick("rest"), clasped: pick("clasped"), open: pick("open") };
+};
+
+/** Upper arm away from straight down, in degrees, for someone sitting at rest: the clasped drawing's angle. */
+export const REST_DEG = ARM_REFS.clasped;
 /** Movement around the rest that is ignored. */
 export const DEAD_DEG = 12;
 /** Degrees beyond the dead zone for a full swing. */
@@ -94,27 +124,44 @@ export function armElevation(pose: Pose, side: "left" | "right", aspect = 4 / 3)
 }
 
 /**
- * Whether the hands are apart and raised: both wrists seen, farther apart than the shoulders
- * nearly are, and at least one above its elbow (both measured along the shoulder line).
+ * The pose each arm asks for now, [the character's left, right] (mirrored: the person's right arm
+ * drives the left one). `current` is what is drawn, which decides how strict each boundary is.
+ * An arm whose wrist is not drawn is at rest; the clasped pose needs both arms.
  */
-export function handsOpen(pose: Pose, aspect = 4 / 3): boolean {
-  if (pose.length < 6) return false;
+export function armPoses(pose: Pose, aspect = 4 / 3, current: [ArmPose, ArmPose] = ["rest", "rest"]): [ArmPose, ArmPose] {
+  const rest: [ArmPose, ArmPose] = ["rest", "rest"];
+  if (pose.length < 6) return rest;
   const seen = drawnPoints(pose);
-  const [left, right, leftElbow, rightElbow, leftWrist, rightWrist] = seen;
-  if (!left || !right || !leftWrist || !rightWrist) return false;
-  const ux = (left[0] - right[0]) * aspect;
-  const uy = left[1] - right[1];
+  const [rightShoulder, leftShoulder] = [seen[1], seen[0]];
+  if (!rightShoulder || !leftShoulder) return rest;
+  const ux = (leftShoulder[0] - rightShoulder[0]) * aspect;
+  const uy = leftShoulder[1] - rightShoulder[1];
   const width = Math.hypot(ux, uy);
-  if (width < MIN_SHOULDERS) return false;
-  const apart = Math.hypot((leftWrist[0] - rightWrist[0]) * aspect, leftWrist[1] - rightWrist[1]);
-  if (apart <= OPEN_APART * width) return false;
+  if (width < MIN_SHOULDERS) return rest;
   const down = (p: PosePoint) => (p[1] * ux - p[0] * aspect * uy) / width;
-  const raised = (wrist: PosePoint, elbow: PosePoint | null) => !!elbow && down(wrist) < down(elbow);
-  return raised(leftWrist, leftElbow) || raised(rightWrist, rightElbow);
+  const wrists: (PosePoint | null)[] = [seen[5], seen[4]];
+  const arms = [
+    { shoulder: rightShoulder, elbow: seen[3], wrist: seen[5] },
+    { shoulder: leftShoulder, elbow: seen[2], wrist: seen[4] },
+  ];
+  const wanted = arms.map(({ shoulder, elbow, wrist }, i): ArmPose | "clasp" => {
+    if (!wrist) return "rest";
+    const high = (down(wrist) - down(shoulder)) / width <= (current[i] === "open" ? OPEN_KEEP_BELOW : OPEN_ENTER_BELOW);
+    if (high) return "open";
+    if (!elbow) return "rest";
+    const raised = (down(elbow) - down(wrist)) / width >= (current[i] === "clasped" ? RAISED_KEEP : RAISED_ENTER);
+    return raised ? "clasp" : "rest";
+  });
+  const [a, b] = wrists;
+  const apart = a && b ? Math.hypot((a[0] - b[0]) * aspect, a[1] - b[1]) / width : Infinity;
+  const together = apart <= (current[0] === "clasped" && current[1] === "clasped" ? CLASP_APART_KEEP : CLASP_APART_ENTER);
+  const clasped = wanted[0] === "clasp" && wanted[1] === "clasp" && together;
+  return wanted.map((w) => (w === "clasp" ? (clasped ? "clasped" : "rest") : w)) as [ArmPose, ArmPose];
 }
 
-export function elevationToValue(degrees: number, max = ARM_MAX): number {
-  const delta = degrees - REST_DEG;
+/** The value for an arm at `degrees`, measured from the angle its drawing is drawn at. */
+export function elevationToValue(degrees: number, max = ARM_MAX, reference = REST_DEG): number {
+  const delta = degrees - reference;
   const beyond = Math.sign(delta) * Math.max(0, Math.abs(delta) - DEAD_DEG);
   return clamp((beyond / SPAN_DEG) * max, max) || 0;
 }
@@ -147,14 +194,14 @@ class Arm {
 
   constructor(private max: number) {}
 
-  step(degrees: number | null, now: number): number {
+  step(degrees: number | null, now: number, reference: number): number {
     const ms = this.at === null ? 80 : Math.max(1, Math.min(now - this.at, 500));
     this.at = now;
     if (degrees !== null) {
       // Back after a loss: start from where the arm is drawn, not from where it was.
       if (now - this.seenAt > LOST_MS) this.filter.reset(this.value);
       this.seenAt = now;
-      this.value = this.filter.next(elevationToValue(degrees, this.max), ms / 1000);
+      this.value = this.filter.next(elevationToValue(degrees, this.max, reference), ms / 1000);
     } else if (now - this.seenAt > LOST_MS) {
       this.value *= Math.exp(-ms / EASE_MS);
       if (Math.abs(this.value) < 0.005) this.value = 0;
@@ -162,35 +209,69 @@ class Arm {
     return this.value;
   }
 
+  /** Another drawing is shown: the tilt starts from where the arm is against that one, with no jump. */
+  redraw(degrees: number | null, reference: number) {
+    if (degrees === null) return;
+    this.value = elevationToValue(degrees, this.max, reference);
+    this.filter.reset(this.value);
+  }
+
   seen(now: number) {
     return now - this.seenAt <= LOST_MS;
   }
 }
 
-export function createArms(max = ARM_MAX) {
+export interface ArmsStep {
+  values: ArmValues;
+  seen: boolean;
+  /** What each arm is doing, [the character's left, right]. */
+  poses: [ArmPose, ArmPose];
+}
+
+/**
+ * `has`: the drawings the character has besides the clasped ones, which decide the angle tilt is
+ * measured from. `own`: its own angles.
+ */
+export function createArms(max = ARM_MAX, has: ArmParts = {}, own?: Partial<ArmRefs> | null) {
   const limit = armLimit(max);
-  const left = new Arm(limit);
-  const right = new Arm(limit);
-  let open = false;
-  /** Since when the pose has disagreed with `open`. */
-  let differs: number | null = null;
+  const refs = armRefs(own);
+  const arms = [new Arm(limit), new Arm(limit)] as const;
+  let poses: [ArmPose, ArmPose] = ["rest", "rest"];
+  let drawn: [ArmPose, ArmPose] = [armDrawing("rest", has), armDrawing("rest", has)];
+  /** Since when each arm's wanted pose has differed from its pose. */
+  const differs: [number | null, number | null] = [null, null];
   const round = (v: number) => Math.round(v * 100) / 100 || 0;
   return {
-    step(pose: Pose, now: number, aspect?: number): { values: ArmValues; seen: boolean; open: boolean } {
+    step(pose: Pose, now: number, aspect?: number): ArmsStep {
       // Mirrored: the person's right arm drives the character's left one.
-      const l = left.step(armElevation(pose, "right", aspect), now);
-      const r = right.step(armElevation(pose, "left", aspect), now);
-      const seen = left.seen(now) || right.seen(now);
-      if (handsOpen(pose, aspect) === open) differs = null;
-      else {
-        differs ??= now;
-        if (now - differs >= (open ? OPEN_OFF_MS : OPEN_ON_MS)) {
-          open = !open;
-          differs = null;
+      const degrees = [armElevation(pose, "right", aspect), armElevation(pose, "left", aspect)] as const;
+      const wanted = armPoses(pose, aspect, poses);
+      for (const i of [0, 1] as const) {
+        const lost = degrees[i] === null && !arms[i].seen(now);
+        if (wanted[i] === poses[i]) differs[i] = null;
+        else if (lost) {
+          poses[i] = wanted[i];
+          differs[i] = null;
+        } else {
+          differs[i] ??= now;
+          if (now - differs[i]! >= POSE_HOLD_MS) {
+            poses[i] = wanted[i];
+            differs[i] = null;
+          }
+        }
+        if (lost) poses[i] = "rest";
+        const shown = armDrawing(poses[i], has);
+        if (shown !== drawn[i]) {
+          drawn[i] = shown;
+          arms[i].redraw(degrees[i], refs[shown]);
         }
       }
-      if (!seen) open = false;
-      return { values: { ParamArmL: round(l), ParamArmR: round(r) }, seen, open };
+      const [l, r] = [arms[0].step(degrees[0], now, refs[drawn[0]]), arms[1].step(degrees[1], now, refs[drawn[1]])];
+      return {
+        values: { ParamArmL: round(l), ParamArmR: round(r) },
+        seen: arms[0].seen(now) || arms[1].seen(now),
+        poses: [...poses],
+      };
     },
   };
 }

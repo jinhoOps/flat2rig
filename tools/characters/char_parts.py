@@ -475,8 +475,9 @@ def build(cfg, original, fg, fused, crops, shape):
                      "back_hair": [mid, eye_y], "face_base": cfg["headPivot"], "glasses": [mid, eye_y],
                      "headdress_back": cfg["headPivot"], "body_inner": cfg["neckPivot"], "arm_R": shoulder["R"], "arm_L": shoulder["L"]}
     for s in "RL":
-        if f"arm_{s}_open" in parts:
-            cfg["pivots"][f"arm_{s}_open"] = shoulder[s]
+        for kind in ("open", "rest"):
+            if f"arm_{s}_{kind}" in parts:
+                cfg["pivots"][f"arm_{s}_{kind}"] = shoulder[s]
     return parts
 
 

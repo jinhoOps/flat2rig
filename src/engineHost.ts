@@ -47,6 +47,10 @@ export interface EnginePackSummary {
   arms?: boolean;
   /** Has both open-arm drawings (`arm_L_open`, `arm_R_open`). */
   openArms?: boolean;
+  /** Has both arms-down drawings (`arm_L_rest`, `arm_R_rest`). */
+  restArms?: boolean;
+  /** The angles (degrees, 0 straight down) its arm drawings are drawn at: `flat2rig.armPoses`. */
+  armPoseDeg?: { rest?: number; clasped?: number; open?: number };
   /** How far its arms may turn; without it the app's default. */
   armMax?: number;
   /** When the pack was put in (ms since the epoch). */

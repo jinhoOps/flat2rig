@@ -183,6 +183,8 @@ describe("a character's own arm limit and open arms", () => {
   const open = { arm_L: false, arm_R: false, arm_L_open: true, arm_R_open: true };
   const clasped = { arm_L: true, arm_R: true, arm_L_open: false, arm_R_open: false };
   const rest = { ParamArmL: 0, ParamArmR: 0 };
+  const still = ["rest", "rest"] as const;
+  const opened = ["open", "open"] as const;
   const tick = (ms = 100) => vi.advanceTimersByTimeAsync(ms);
 
   beforeEach(async () => {
@@ -191,6 +193,8 @@ describe("a character's own arm limit and open arms", () => {
     host.engineListPacks.mockResolvedValue([
       { id: "f2r-open", openArms: true, armMax: 0.8 },
       { id: "f2r-other", openArms: true },
+      { id: "f2r-three", openArms: true, restArms: true },
+      { id: "f2r-rest", restArms: true },
       { id: "f2r-plain" },
     ]);
     await store.refreshStatus();
@@ -214,12 +218,12 @@ describe("a character's own arm limit and open arms", () => {
     store.setArms(rest);
     await tick();
     expect(props()).toEqual([]);
-    store.setArms(rest, true);
+    store.setArms(rest, [...opened]);
     await tick();
     expect(props()).toEqual([open]);
     await tick(store.PROPS_MS);
     expect(props()).toEqual([open, open]);
-    store.setArms(rest, false);
+    store.setArms(rest, [...still]);
     await tick();
     expect(props().at(-1)).toEqual(clasped);
     await tick(store.PROPS_MS);
@@ -227,7 +231,7 @@ describe("a character's own arm limit and open arms", () => {
   });
 
   it("puts the clasped arms back when following stops, and repeats nothing after", async () => {
-    store.setArms(rest, true);
+    store.setArms(rest, [...opened]);
     await tick();
     store.setArms(null);
     await tick(store.PROPS_MS * 3);
@@ -235,7 +239,7 @@ describe("a character's own arm limit and open arms", () => {
   });
 
   it("puts the clasped arms back before another character is shown", async () => {
-    store.setArms(rest, true);
+    store.setArms(rest, [...opened]);
     await tick();
     host.engineAgentState.mockClear();
     await store.castCharacter("f2r-plain");
@@ -248,11 +252,63 @@ describe("a character's own arm limit and open arms", () => {
     expect(props().at(-1)).toEqual(open);
   });
 
-  it("never sends props for a character without open arms", async () => {
-    store.selectCharacter("f2r-plain");
-    store.setArms(rest, true);
+  it("switches each arm's three drawings and repeats them", async () => {
+    store.selectCharacter("f2r-three");
+    const L = (p: Record<string, boolean>) => [p.arm_L, p.arm_L_open, p.arm_L_rest];
+    const R = (p: Record<string, boolean>) => [p.arm_R, p.arm_R_open, p.arm_R_rest];
+    store.setArms(rest, ["rest", "open"]);
+    await tick();
+    const sent = props().at(-1) as Record<string, boolean>;
+    expect(L(sent)).toEqual([false, false, true]);
+    expect(R(sent)).toEqual([false, true, false]);
+    store.setArms(rest, ["clasped", "clasped"]);
+    await tick();
+    const clasp = props().at(-1) as Record<string, boolean>;
+    expect([L(clasp), R(clasp)]).toEqual([[true, false, false], [true, false, false]]);
+    await tick(store.PROPS_MS);
+    expect(props().at(-1)).toEqual(clasp);
+    // Exactly one part per arm, always.
+    for (const p of props() as Record<string, boolean>[]) {
+      expect(L(p).filter(Boolean)).toHaveLength(1);
+      expect(R(p).filter(Boolean)).toHaveLength(1);
+    }
+  });
+
+  it("falls back to the clasped arms for a drawing the pack does not have", async () => {
+    // Open arms only: rest shows the clasped arms.
+    store.setArms(rest, ["open", "rest"]);
+    await tick();
+    expect(props().at(-1)).toEqual({ arm_L: false, arm_R: true, arm_L_open: true, arm_R_open: false });
+    // Rest arms only: open shows the clasped arms, rest the rest ones.
+    store.selectCharacter("f2r-rest");
+    store.setArms(rest, ["open", "rest"]);
+    await tick(store.PROPS_MS);
+    expect(props().at(-1)).toEqual({ arm_L: true, arm_R: false, arm_L_rest: false, arm_R_rest: true });
+  });
+
+  it("sends a pack with rest arms its rest drawings at once, not only after a change", async () => {
+    store.selectCharacter("f2r-three");
+    store.setArms(rest, [...still]);
+    await tick();
+    expect(props().at(-1)).toMatchObject({ arm_L_rest: true, arm_R_rest: true, arm_L: false });
+  });
+
+  it("puts the clasped arms back when following stops, whatever drawing was shown", async () => {
+    store.selectCharacter("f2r-three");
+    store.setArms(rest, [...still]);
+    await tick();
+    store.setArms(null);
     await tick(store.PROPS_MS * 2);
-    store.setArms(rest, false);
+    expect(props().at(-1)).toEqual({
+      arm_L: true, arm_R: true, arm_L_open: false, arm_R_open: false, arm_L_rest: false, arm_R_rest: false,
+    });
+  });
+
+  it("never sends props for a character without extra arm drawings", async () => {
+    store.selectCharacter("f2r-plain");
+    store.setArms(rest, [...opened]);
+    await tick(store.PROPS_MS * 2);
+    store.setArms(rest, [...still]);
     store.setArms(null);
     await tick();
     await store.castCharacter("f2r-plain");
