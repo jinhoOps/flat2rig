@@ -23,7 +23,7 @@ LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 MARK = (slice(2184, 2248), slice(1600, 1664))  # the sparkle every layer carries
 # The owner's sheets every build reads (ref/ritteang, see its NAMES.md), in the order they are stacked at rest.
 # The smiling eyes, lower body, glasses and open-mouth line are named by the configs.
-SHEETS = ["hood_back_ears", "hair_rear_strands", "body_neck", "body_hoodie", "face_head_base", "face_ears_l_r", "eye_white",
+SHEETS = ["hood_back_ears", "hair_rear_strands", "body_neck_base", "body_hoodie", "face_head_base", "face_ears_l_r", "eye_white",
           "eye_iris", "eye_sparkle", "eye_lids", "mouth_default", "hair_bangs_side_r", "hair_bangs_side_l_r",
           "hair_bangs_center", "hood_front", "acc_ribbon_bow", "acc_hair_clip", "body_arms_toward", "body_hoodie_arms"]
 EXTRA_SHEETS = ["hair_rear", "mouth_interior", "mouth_tongue"]  # read by build, not part of the rest picture
@@ -517,7 +517,7 @@ def build(cfg, original, fg, fused, crops, shape):
         # hanging stays as a spare the build cuts the per-side sleeve layers from.
         parts["jacket_torso_down"] = parts["jacket_torso"]
         parts["jacket_torso"] = dressed(cutout(src, cfg["raisedTorso"]))
-    parts["body_inner"] = only(read(src, "body_neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
+    parts["body_inner"] = only(read(src, "body_neck_base"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
     if "bodyUnderTorso" in cfg:
         parts["body_inner"] = under_torso(parts["body_inner"], placed["down"][..., 3], mid, cfg["bodyUnderTorso"])
     arms = lib.over(read(src, "body_hoodie_arms"), read(src, "body_arms_toward")).astype(np.float32)
