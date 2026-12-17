@@ -203,6 +203,27 @@ def under_torso(body, torso, mid, spec):
     return only(body, ndimage.gaussian_filter((inside | neck).astype(np.float32), 1))
 
 
+def neck_in_opening(src, torso, spec, shape):
+    """The owner's bare neck drawing, scaled and moved (only), and kept to the inside of the hoodie's neck opening. It
+    draws above the hoodie, so the collar's line stays whole and the chest never shows. The opening is read off the torso
+    sheet, column by column between "columns": below the top rim line, down to the next drawn line (the collar).
+    torso is the config entry of the torso the opening belongs to."""
+    art = loose(src, torso["file"])
+    solid = art[..., 3] > 0.5
+    dark = solid & (art[..., :3] @ LUMA < spec["lum"])
+    opening = np.zeros(solid.shape, np.float32)
+    for x in range(*spec["columns"]):
+        y = int(np.argmax(solid[:, x]))
+        while dark[y, x] or art[y, x, 3] <= 0.99:  # the rim line at the top
+            y += 1
+        end = y + int(np.argmax(dark[y:, x]))
+        opening[y : end + 1, x] = 1  # one row under the line, so no lining shows between the neck and the line
+    inside = lib.layer(np.zeros(art.shape[:2] + (3,), np.float32), opening)
+    inside = place(inside, torso["scale"], torso["offset"], shape)[..., 3]
+    neck = place(loose(src, "body_neck_base"), spec["scale"], spec["offset"], shape)
+    return only(neck, inside)
+
+
 def only(layer, mask):
     out = layer.copy()
     out[..., 3] *= mask
@@ -528,6 +549,8 @@ def build(cfg, original, fg, fused, crops, shape):
     parts["body_inner"] = only(read(src, "body_neck_base"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
     if "bodyUnderTorso" in cfg:
         parts["body_inner"] = under_torso(parts["body_inner"], placed["down"][..., 3], mid, cfg["bodyUnderTorso"])
+    if "neckBase" in cfg:
+        parts["body_inner"] = neck_in_opening(src, cfg["torso"]["down"], cfg["neckBase"], shape)
     arms = lib.over(read(src, "body_hoodie_arms"), read(src, "body_arms_toward")).astype(np.float32)
     for s in "RL":
         parts[f"arm_{s}"] = only(arms, sides[s])
