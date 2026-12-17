@@ -448,3 +448,18 @@ describe("the engine is told Chloe when the saved character is gone", () => {
     expect(store.shownCharacter()).toBe("f2r-mine");
   });
 });
+
+describe("engine samples are hidden by default", () => {
+  const p = (id: string) => ({ id }) as never;
+  it("lists no sample unless shown, except the chosen one", async () => {
+    const { listedSamples } = await import("../src/engine-live/characters");
+    const samples = [p("ai-claude"), p("kuroha")];
+    expect(listedSamples(samples, false, "f2r-chloe")).toEqual([]);
+    expect(listedSamples(samples, false, "kuroha")).toEqual([p("kuroha")]);
+    expect(listedSamples(samples, true, "f2r-chloe")).toEqual(samples);
+  });
+  it("is off in the saved cast settings by default", async () => {
+    const { readSettings } = await import("../src/cast/logic");
+    expect(readSettings({ getItem: () => null }).showSamples).toBe(false);
+  });
+});

@@ -94,5 +94,7 @@ describe("framing", () => {
   it("pins the engine's view only on the framed address", () => {
     expect(stageUrl("http://x")).toBe("http://x/?obs=1&mode=manual");
     expect(stageUrl("http://x", true)).toBe("http://x/?obs=1&mode=manual&zoom=1&panX=0&panY=0");
+    // The engine reads `char` at load, so the first frame already draws that character.
+    expect(stageUrl("http://x", true, "f2r-chloe")).toBe("http://x/?obs=1&mode=manual&zoom=1&panX=0&panY=0&char=f2r-chloe");
   });
 });
