@@ -17,7 +17,7 @@
   }
  },
  "after": {"arm_R": "headdress_main", "arm_L": "headdress_main", "arm_R_rest": "jacket_torso", "arm_L_rest": "jacket_torso"},
- "armPoses": {"open": {"angle": 86, "min": -10, "max": 0}},
+ "armPoses": {"open": {"angle": 84, "min": -10, "max": 0}},
  "arms": {
   "R": {"file": "open-arms/ri 손 모은 오른팔만", "scale": 0.8475, "offset": [429.5, 843.25]},
   "L": {"file": "open-arms/ri 손 모은 오른팔만", "flip": true, "scale": 0.84, "offset": [482, 852.75]},
