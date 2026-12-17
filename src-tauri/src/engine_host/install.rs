@@ -95,7 +95,9 @@ pub(super) fn download(
         }
     });
 
-    let fail = |e: String| format!("엔진을 내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.\n{e}");
+    let fail = |e: String| {
+        format!("엔진을 내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.\n{e}")
+    };
     let mut file = File::create(dest).map_err(|e| fail(e.to_string()))?;
     let mut total = 0u64;
     let mut heard = Instant::now();

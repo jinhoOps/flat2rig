@@ -9,6 +9,7 @@ import { makePackId } from "../src/engine-pack/ids";
 import { folderKind } from "../src/engine-live/folderKind";
 import { packDate, splitPacks } from "../src/engine-live/characters";
 import * as store from "../src/engine-live/store";
+import { useSheets } from "../src/app/useSheets";
 import { requestMode } from "../src/app/mode";
 import WelcomeScreen from "../src/app/panels/WelcomeScreen";
 import WrongFolderModal from "../src/app/modals/WrongFolderModal";
@@ -347,5 +348,35 @@ describe("pack ids", () => {
     enginePack.buildEnginePack.mockResolvedValue({ packId: "f2r-new", files: [{ path: "x", bytes: new Uint8Array() }], issues: [] });
     await store.goLive(project);
     expect(store.getEngineState().live.replaced).toBe(false);
+  });
+});
+
+describe("「파츠 시트 열기」 on a folder without sheets.json", () => {
+  async function pick(files: File[]) {
+    const runner = { setError: vi.fn(), analysisJobSeq: { current: 0 } };
+    const view = { setModal: vi.fn() };
+    let sheets!: ReturnType<typeof useSheets>;
+    function Probe() {
+      sheets = useSheets(runner as never, {} as never, view as never, {} as never);
+      return null;
+    }
+    await show(<Probe />);
+    await act(async () => sheets.openSheets(files));
+    return { error: runner.setError.mock.calls[0][0] as string, modal: view.setModal.mock.calls[0]?.[0], sheets };
+  }
+
+  it.each([
+    ["a result folder", () => [...packFiles("f2r-x", "pack/"), inFolder("x.flat2rig")]],
+    ["the folder above it", () => packFiles("f2r-x", "x/pack/")],
+  ])("points %s to 「캐릭터 폴더 열기」", async (_, files) => {
+    const got = await pick(files());
+    expect(got.error).toContain("캐릭터 폴더 열기");
+    expect(got.modal).toBe("wrongFolder");
+  });
+
+  it("leads any other picture folder to step 1", async () => {
+    const got = await pick([inFolder("a.png", "png")]);
+    expect(got.error).toContain("1단계");
+    expect(got.modal).toBeUndefined();
   });
 });

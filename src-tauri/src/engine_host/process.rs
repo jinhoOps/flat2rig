@@ -399,7 +399,10 @@ impl EngineHost {
             // Give the pipe readers a moment before looking at why it exited.
             std::thread::sleep(Duration::from_millis(200));
             if !log.text().contains("already in use") {
-                return Err(format!("엔진이 켜지다가 멈췄습니다. 다시 시도해 주세요.\n{}", log.text()));
+                return Err(format!(
+                    "엔진이 켜지다가 멈췄습니다. 다시 시도해 주세요.\n{}",
+                    log.text()
+                ));
             }
             first = port + 1;
         }
