@@ -34,6 +34,9 @@ it("hides the preview frame while the window is away and keeps the same frame", 
   await act(async () => root.render(<CastScreen />));
   const frame = host.querySelector(".cast-view iframe");
   expect(frame).not.toBeNull();
+  // Only the app's own preview carries the 30 fps mark, not the address given to OBS.
+  expect(new URL(frame!.getAttribute("src")!).searchParams.get("f2rPreview")).toBe("1");
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="OBS 주소"]')!.value).not.toContain("f2rPreview");
   expect(host.querySelector(".cast-view.is-resting")).toBeNull();
   for (const away of [true, false]) {
     window_.away = away;

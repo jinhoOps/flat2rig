@@ -28,6 +28,7 @@ import {
   OBS_SIZES,
   obsUrl,
   obsView,
+  previewUrl,
   readHotkeys,
   readSettings,
   writeHotkeys,
@@ -274,7 +275,7 @@ export default function CastScreen() {
             <div className={`cast-view${away ? " is-resting" : ""}`} style={{ aspectRatio: `${size.width} / ${size.height}` }}>
               {/* No `allow="camera"`: this page cannot open a camera even if it tried. */}
               {viewing && url && (
-                <iframe key={url} title="방송 화면" src={url} style={{ colorScheme: "light" }} />
+                <iframe key={url} title="방송 화면" src={previewUrl(url)} style={{ colorScheme: "light" }} />
               )}
             </div>
           </div>

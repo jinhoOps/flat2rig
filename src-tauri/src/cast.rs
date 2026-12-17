@@ -43,6 +43,13 @@ fn browser_args() -> String {
     }
 }
 
+/// Keeps the app's own preview of the OBS page at 30 fps; the script picks the frame itself.
+pub fn preview_cap<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("preview-cap")
+        .js_init_script_on_all_frames(include_str!("cast/preview_cap.js"))
+        .build()
+}
+
 /// Every other window of the app is refused the camera and microphone.
 pub fn refuse_capture<R: tauri::Runtime>(
     _: tauri::Webview<R>,

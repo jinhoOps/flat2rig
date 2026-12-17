@@ -165,6 +165,9 @@ export function obsUrl(baseUrl: string, characterId: string | undefined, view: O
   return `${baseUrl}/?${params}`;
 }
 
+/** The app's own preview of that page, marked so that `preview_cap.js` draws it at 30 fps. */
+export const previewUrl = (url: string) => `${url}&f2rPreview=1`;
+
 /** The engine's first choice of port; another one changes the address OBS has to open. */
 export const ENGINE_PORT = 17431;
 
