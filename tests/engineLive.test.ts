@@ -14,6 +14,7 @@ import {
   talkClip,
 } from "../src/engine-live/logic";
 import * as store from "../src/engine-live/store";
+import { ARM_MAX } from "../src/cast/arms";
 
 const host = vi.hoisted(() => ({
   engineStatus: vi.fn(),
@@ -162,10 +163,13 @@ describe("the streamer's arms", () => {
       { ParamArmL: 0.22, ParamArmR: 0.01 },
       { ParamArmL: 0.22, ParamArmR: 0 },
     ]);
-    await set(0.34, 0);
-    await set(0.35, 0);
-    await set(0.34, 0);
-    expect(sent().at(-1)).toEqual({ ParamArmL: 0.35, ParamArmR: 0 });
+    for (const limit of [ARM_MAX, -ARM_MAX]) {
+      const near = limit - Math.sign(limit) * 0.01;
+      await set(near, 0);
+      await set(limit, 0);
+      await set(near, 0);
+      expect(sent().at(-1)).toEqual({ ParamArmL: limit, ParamArmR: 0 });
+    }
     store.setArms(null);
     await vi.advanceTimersByTimeAsync(100);
     expect(sent().at(-1)).toBeNull();

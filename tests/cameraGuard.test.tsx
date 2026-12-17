@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ARM_MAX, LOST_MS } from "../src/cast/arms";
 
 const getUserMedia = vi.fn(async () => fakeStream());
 const fakeStream = () =>
@@ -95,13 +96,92 @@ describe("the raw camera picture is never shown", () => {
     expect(host.textContent).toContain("팔 찾음");
     // This character's arms are drawn into its body.
     expect(host.textContent).toContain("팔이 움직이지 않아요");
-    expect(engineAgentState).toHaveBeenLastCalledWith({ params: { ParamArmL: 0.35, ParamArmR: 0 } });
+    expect(engineAgentState).toHaveBeenLastCalledWith({ params: { ParamArmL: ARM_MAX, ParamArmR: 0 } });
     expect(host.querySelectorAll("video, canvas")).toHaveLength(0);
     expect(getUserMedia).not.toHaveBeenCalled();
     // The camera going off lets the arms go.
     await act(async () => report!({ camera: "off" }));
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     expect(engineAgentState).toHaveBeenLastCalledWith({ params: null });
+    await act(async () => root.unmount());
+    localStorage.clear();
+  });
+
+  it("draws the arms as dots and lines beside the face, only while they are followed", async () => {
+    localStorage.setItem("flat2rig.cast", JSON.stringify({ arms: true }));
+    const { default: CastScreen } = await import("../src/cast/CastScreen");
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    await act(async () => root.render(<CastScreen />));
+    await act(async () => report!({ camera: "on", face: true, fps: 30, points: [[0.25, 0.5]] }));
+    const svg = () => host.querySelector("svg.cast-dots")!;
+    const all = (selector: string) => [...svg().querySelectorAll(selector)];
+    const dots = () => all(".cast-arm circle").map((c) => [+c.getAttribute("cx")!, +c.getAttribute("cy")!]);
+    const whole = [
+      [0.75, 0.5, 1],
+      [0.25, 0.5, 1],
+      [0.8, 0.75, 1],
+      [0.2, 0.75, 1],
+      [0.9, 0.9, 1],
+      [0.1, 0.9, 1],
+    ];
+    const send = (pose: number[][]) => act(async () => report!({ pose, aspect: 4 / 3 }));
+
+    await send(whole);
+    expect(svg().getAttribute("aria-label")).toBe("얼굴·팔 점 그림");
+    // Face and arms share the frame and the mirror: the face dot sits where the right shoulder does.
+    expect(all(":scope > circle").map((c) => [+c.getAttribute("cx")!, +c.getAttribute("cy")!])).toEqual([[240, 120]]);
+    expect(dots()).toHaveLength(6);
+    expect(dots()[0]).toEqual([80, 120]);
+    expect(dots()[1]).toEqual([240, 120]);
+    expect(all(".cast-arm line")).toHaveLength(5);
+
+    // Left elbow unseen, right wrist below the picture.
+    const part = whole.map((p) => [...p]);
+    part[2][2] = 0.4;
+    part[5][1] = 1.2;
+    await send(part);
+    expect(dots()).toHaveLength(4);
+    // Only shoulder–shoulder and the right upper arm have both ends.
+    expect(all(".cast-arm line").map((l) => [l.getAttribute("x1"), l.getAttribute("x2")].map(Number))).toEqual([
+      [80, 240],
+      [240, 256],
+    ]);
+    // A wrist is a guess when its elbow is outside the picture.
+    const off = whole.map((p) => [...p]);
+    off[2][0] = 1.2;
+    await send(off);
+    expect(dots()).toHaveLength(4);
+    expect(host.querySelectorAll("video, canvas, img, image, foreignObject")).toHaveLength(0);
+    expect([...svg().querySelectorAll("*")].every((el) => ["circle", "line", "g"].includes(el.tagName))).toBe(true);
+
+    // No body at all.
+    await send([]);
+    expect(dots()).toHaveLength(0);
+    expect(svg().getAttribute("aria-label")).toBe("얼굴 점 그림");
+
+    // Reports stop: the points go after a moment.
+    await send(whole);
+    expect(dots()).toHaveLength(6);
+    await act(() => new Promise((resolve) => setTimeout(resolve, LOST_MS + 100)));
+    expect(dots()).toHaveLength(0);
+
+    // Elbows gone for longer than the hold: the arm is lost, shoulders go too.
+    await send(whole);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now() + LOST_MS * 4);
+    await send(whole.map((p, i) => (i < 2 ? p : [p[0], p[1], 0])));
+    clock.mockRestore();
+    expect(dots()).toHaveLength(0);
+
+    // Switched off.
+    await send(whole);
+    expect(dots()).toHaveLength(6);
+    await act(async () => host.querySelector<HTMLInputElement>('input[data-setting="arms"]')!.click());
+    // The camera window reopens without the body model.
+    await act(async () => report!({ camera: "on", face: true, fps: 30, points: [[0.25, 0.5]] }));
+    expect(dots()).toHaveLength(0);
+    expect(all(":scope > circle")).toHaveLength(1);
+    expect(getUserMedia).not.toHaveBeenCalled();
     await act(async () => root.unmount());
     localStorage.clear();
   });
