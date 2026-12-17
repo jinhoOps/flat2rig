@@ -13,6 +13,7 @@ import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
 import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "../engine-live/characters";
 import ModeSwitch from "../app/ModeSwitch";
+import { useWindowAway } from "../windowAway";
 import { requestMode } from "../app/mode";
 import { fireFace } from "./faces";
 import { holdHotkeys, releaseHotkeys } from "./hotkeys";
@@ -95,6 +96,10 @@ export default function CastScreen() {
       alive = false;
     };
   }, [ids]);
+
+  // A minimized window still gets animation frames; an undisplayed frame of another origin gets none. The
+  // preview stays loaded (and counted as a page of the engine), and OBS has its own.
+  const away = useWindowAway();
 
   // Nothing is drawn for a window in the tray; OBS has its own page.
   useEffect(() => {
@@ -261,7 +266,7 @@ export default function CastScreen() {
               ))}
           </div>
           <div className="cast-view-area">
-            <div className="cast-view" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
+            <div className={`cast-view${away ? " is-resting" : ""}`} style={{ aspectRatio: `${size.width} / ${size.height}` }}>
               {/* No `allow="camera"`: this page cannot open a camera even if it tried. */}
               {viewing && url && (
                 <iframe key={url} title="방송 화면" src={url} style={{ colorScheme: "light" }} />
