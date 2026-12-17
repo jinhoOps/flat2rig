@@ -23,16 +23,18 @@ LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 MARK = (slice(2184, 2248), slice(1600, 1664))  # the sparkle every layer carries
 # The owner's sheets every build reads (ref/ritteang, see its NAMES.md), in the order they are stacked at rest.
 # The smiling eyes, lower body, glasses and open-mouth line are named by the configs.
-SHEETS = ["hood_back_ears", "hair_rear_strands", "body_neck", "body_hoodie", "face_head_base", "face_ears_l_r", "eye_white",
+SHEETS = ["hood_back_ears", "hair_rear_strands", "body_neck_base", "body_hoodie", "face_head_base", "face_ears_l_r", "eye_white",
           "eye_iris", "eye_sparkle", "eye_lids", "mouth_default", "hair_bangs_side_r", "hair_bangs_side_l_r",
           "hair_bangs_center", "hood_front", "acc_ribbon_bow", "acc_hair_clip", "body_arms_toward", "body_hoodie_arms"]
 EXTRA_SHEETS = ["hair_rear", "mouth_interior", "mouth_tongue"]  # read by build, not part of the rest picture
+# Sheets the owner has since moved aside: older sets still read them from there.
+MOVED = {name: "no-use/side-hair-old" for name in ("hair_bangs_side_l_r", "hair_bangs_side_r")}
 HEIGHT = 2336  # rows the layers are read at: a taller figure (cfg "height") adds empty rows below the parts canvas
 
 
 def read(src, name):
     """One layer without the watermark and without the nearly invisible strays the generator leaves."""
-    path = next(Path(src).glob(f"{name}.*"))
+    path = next(Path(src).glob(f"{name}.*"), None) or next(Path(src, MOVED.get(name, "")).glob(f"{name}.*"))
     a = np.asarray(Image.open(path).convert("RGBA"), np.float32) / 255
     a = a.copy()
     label, _ = ndimage.label(a[..., 3] > 8 / 255)
@@ -199,6 +201,27 @@ def under_torso(body, torso, mid, spec):
     inside = ndimage.binary_erosion(inside, iterations=spec["inset"])
     neck = (np.abs(cols - mid) <= spec["neckHalf"]) & (np.arange(solid.shape[0])[:, None] < spec["neckTo"])
     return only(body, ndimage.gaussian_filter((inside | neck).astype(np.float32), 1))
+
+
+def neck_in_opening(src, torso, spec, shape):
+    """The owner's bare neck drawing, scaled and moved (only), and kept to the inside of the hoodie's neck opening. It
+    draws above the hoodie, so the collar's line stays whole and the chest never shows. The opening is read off the torso
+    sheet, column by column between "columns": below the top rim line, down to the next drawn line (the collar).
+    torso is the config entry of the torso the opening belongs to."""
+    art = loose(src, torso["file"])
+    solid = art[..., 3] > 0.5
+    dark = solid & (art[..., :3] @ LUMA < spec["lum"])
+    opening = np.zeros(solid.shape, np.float32)
+    for x in range(*spec["columns"]):
+        y = int(np.argmax(solid[:, x]))
+        while dark[y, x] or art[y, x, 3] <= 0.99:  # the rim line at the top
+            y += 1
+        end = y + int(np.argmax(dark[y:, x]))
+        opening[y : end + 1, x] = 1  # one row under the line, so no lining shows between the neck and the line
+    inside = lib.layer(np.zeros(art.shape[:2] + (3,), np.float32), opening)
+    inside = place(inside, torso["scale"], torso["offset"], shape)[..., 3]
+    neck = place(loose(src, "body_neck_base"), spec["scale"], spec["offset"], shape)
+    return only(neck, inside)
 
 
 def only(layer, mask):
@@ -478,8 +501,14 @@ def build(cfg, original, fg, fused, crops, shape):
     cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
 
     # The character's right lock (viewer's left) has its own, newer drawing; the left one is the right half of the pair.
-    parts["hair_side_R"] = read(src, "hair_bangs_side_r")
-    parts["hair_side_L"] = only(read(src, "hair_bangs_side_l_r"), sides["L"])
+    if "sideHair" not in cfg:
+        parts["hair_side_R"] = read(src, "hair_bangs_side_r")
+        parts["hair_side_L"] = only(read(src, "hair_bangs_side_l_r"), sides["L"])
+    else:  # one drawn lock for the character's right, mirrored for the left: scale and offsets only
+        lock = cfg["sideHair"]
+        art = arm_art(src, lock["file"])
+        parts["hair_side_R"] = place(art, lock["scale"], lock["offset"]["R"], shape)
+        parts["hair_side_L"] = place(art[:, ::-1].copy(), lock["scale"], lock["offset"]["L"], shape)
     hood = lib.empty(shape)
     for name in ("hood_front", "acc_ribbon_bow", "acc_hair_clip"):
         hood = lib.over(read(src, name), hood)
@@ -517,9 +546,11 @@ def build(cfg, original, fg, fused, crops, shape):
         # hanging stays as a spare the build cuts the per-side sleeve layers from.
         parts["jacket_torso_down"] = parts["jacket_torso"]
         parts["jacket_torso"] = dressed(cutout(src, cfg["raisedTorso"]))
-    parts["body_inner"] = only(read(src, "body_neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
+    parts["body_inner"] = only(read(src, "body_neck_base"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
     if "bodyUnderTorso" in cfg:
         parts["body_inner"] = under_torso(parts["body_inner"], placed["down"][..., 3], mid, cfg["bodyUnderTorso"])
+    if "neckBase" in cfg:
+        parts["body_inner"] = neck_in_opening(src, cfg["torso"]["down"], cfg["neckBase"], shape)
     arms = lib.over(read(src, "body_hoodie_arms"), read(src, "body_arms_toward")).astype(np.float32)
     for s in "RL":
         parts[f"arm_{s}"] = only(arms, sides[s])

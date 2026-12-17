@@ -1,0 +1,29 @@
+{
+ "extends": "rritteang-sd1.json",
+ "id": "f2r-rritteang-sd2",
+ "pad": [0, 0, 0, 0],
+ "torso": {
+  "down": {"file": "sd-v2/cut/torso-down", "scale": 0.9, "offset": [94.0, 282.3]},
+  "up": {"file": "sd-v2/cut/torso-up", "scale": 0.9, "offset": [94.0, 282.3]}
+ },
+ "sleeves": {
+  "overlap": 14,
+  "polygons": {
+   "R": [[300,1300],[882,1300],[882,1960],[300,1960]],
+   "L": [[1454,1300],[882,1300],[882,1960],[1454,1960]]
+  }
+ },
+ "sideHair": {"file": "sd-v2/cut/hair-side-R", "scale": 0.74, "offset": {"R": [-180, 542], "L": [644.3, 542]}},
+ "neckBase": {"scale": 0.7, "offset": [269.2, 405.9], "columns": [668, 1085], "lum": 0.45},
+ "after": {"arm_R": "headdress_main", "arm_L": "headdress_main", "arm_R_rest": "jacket_torso", "arm_L_rest": "jacket_torso", "body_inner": "collar_front"},
+ "overrides": {"face_base": {"file": "sd-v1/owner-edits/face_base", "offset": [406, 496]}},
+ "armPoses": {"open": {"angle": 142, "min": -10, "max": 0}},
+ "arms": {
+  "R": {"file": "sd-v2/cut/arm-clasp-R", "scale": 0.27, "offset": [479.1, 1446.4], "feather": 6},
+  "L": {"file": "sd-v2/cut/arm-clasp-R", "flip": true, "scale": 0.27, "offset": [810.1, 1446.4], "feather": 6},
+  "R_open": {"file": "sd-v2/cut/arm-open-R", "scale": 0.47, "offset": [172.0, 909.5], "feather": 10, "tuck": 45},
+  "L_open": {"file": "sd-v2/cut/arm-open-R", "flip": true, "scale": 0.47, "offset": [767.0, 909.5], "feather": 10, "tuck": 45},
+  "R_rest": {"file": "sd-v1/cut/arm-rest-R", "scale": 0.75, "offset": [119.5, 580], "feather": 10},
+  "L_rest": {"file": "sd-v1/cut/arm-rest-R", "flip": true, "scale": 0.75, "offset": [328.5, 576], "feather": 10}
+ }
+}
