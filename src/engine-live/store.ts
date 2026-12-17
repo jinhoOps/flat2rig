@@ -393,7 +393,7 @@ export async function connectStage(options: { timeoutMs?: number; pollMs?: numbe
   const deadline = Date.now() + timeoutMs;
   // The engine's server stalls while it bundles on the first load, so requests can time out:
   // only a stopped engine or the deadline ends the wait.
-  let failure: unknown = "무대가 엔진에 연결되지 않았습니다. 다시 시도해 주세요.";
+  let failure: unknown = "화면을 엔진에 연결하지 못했습니다. 다시 시도해 주세요.";
   while (mine === run && attempt === connecting) {
     try {
       const reply = await host.engineAgentStatus();
@@ -476,7 +476,7 @@ export async function goLive(project: Project): Promise<GoLiveResult> {
       setLive({
         phase: "failed",
         baseUrl: null,
-        error: { summary: "아직 팩을 만들 수 없습니다. 아래 항목을 먼저 고쳐 주세요.", detail: "" },
+        error: { summary: "아직 캐릭터를 만들 수 없습니다. 아래 항목을 먼저 고쳐 주세요.", detail: "" },
       });
       return "failed";
     }

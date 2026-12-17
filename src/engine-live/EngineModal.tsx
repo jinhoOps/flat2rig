@@ -169,7 +169,7 @@ export default function EngineModal({
         {view === "broken" && (
           <>
             <p className="engine-state is-warn">
-              설치가 완전하지 않아요. 다시 설치해 고칩니다. 넣어 둔 캐릭터는 유지돼요.
+              설치가 끝까지 되지 않았어요. 「복구」를 누르면 다시 설치합니다. 넣어 둔 캐릭터는 그대로예요.
             </p>
             {consentBlock("복구")}
             {folderRow}
@@ -179,8 +179,8 @@ export default function EngineModal({
         {view === "external-broken" && status && (
           <>
             <p className="engine-state is-warn">
-              이 폴더는 실행에 필요한 파일이 빠져 있어요. 폴더에서{" "}
-              <code>npm ci --ignore-scripts</code>를 실행하거나 기본 위치에 설치해 주세요.
+              이 폴더에는 실행에 필요한 파일이 없어요. 「기본 설치 위치로」를 눌러 설치해 주세요. 직접 관리하는
+              폴더라면 그 폴더에서 <code>npm ci --ignore-scripts</code>를 실행하세요.
             </p>
             <p className="engine-path">{status.installDir}</p>
             <div className="engine-row">

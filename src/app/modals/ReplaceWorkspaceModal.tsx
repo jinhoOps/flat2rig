@@ -16,7 +16,7 @@ export default function ReplaceWorkspaceModal({ ws }: { ws: Workspace }) {
     let saved = false;
     if (library.available) saved = await library.saveNow();
     else
-      await task("워크스페이스 저장 중", async () => {
+      await task("저장 중", async () => {
         saved = await writeProjectFile();
         if (saved) setDirty(false);
       });

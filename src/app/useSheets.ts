@@ -33,7 +33,7 @@ function cutInWorker(request: SheetsRequest, signal: AbortSignal) {
   return new Promise<Exclude<SheetsReply, { error: string }>>((resolve, reject) => {
     signal.addEventListener("abort", () => reject(new Error("CANCELLED")), { once: true });
     worker.onmessage = ({ data }: MessageEvent<SheetsReply>) => ("error" in data ? reject(new Error(data.error)) : resolve(data));
-    worker.onerror = (e) => reject(new Error(e.message || "파츠 시트를 자르지 못했습니다."));
+    worker.onerror = (e) => reject(new Error(e.message || "파츠 시트를 자르지 못했습니다. 그림을 확인하고 다시 열어 주세요."));
     worker.postMessage(request);
   }).finally(() => worker.terminate());
 }
@@ -51,9 +51,17 @@ export function useSheets(runner: TaskRunner, store: ProjectStore, view: Workspa
       .filter((f) => f.name === "sheets.json")
       .sort((a, b) => a.webkitRelativePath.length - b.webkitRelativePath.length)[0];
     if (!own) {
-      runner.setError("고른 폴더에 sheets.json이 없습니다. AI 에이전트가 만든 캐릭터 폴더를 골라 주세요.");
       const kind = folderKind(files);
-      if (kind.packs.length || kind.psd.length) {
+      const character = kind.packs.length > 0 || !!kind.nested;
+      const other = character || kind.projects.length > 0 || kind.psd.length > 0;
+      runner.setError(
+        character
+          ? "완성된 캐릭터 폴더는 「캐릭터 폴더 열기」로 여세요."
+          : other
+            ? "파츠 그림 폴더가 아닙니다. 안내 창에서 여는 방법을 확인하세요."
+            : "파츠 그림 폴더가 아닙니다. 「AI로 파츠 그림 만들기」(1단계)로 만든 폴더를 고르세요.",
+      );
+      if (other) {
         setWrongFolder(kind);
         view.setModal("wrongFolder");
       }
@@ -69,7 +77,7 @@ export function useSheets(runner: TaskRunner, store: ProjectStore, view: Workspa
       const pictures: Pictures = {};
       for (const [name, sheet] of Object.entries(spec.sheets)) {
         const file = files.find((f) => f.name === sheet.file && f.webkitRelativePath === folder + sheet.file);
-        if (!file) throw new Error(`폴더에 ${sheet.file} 그림이 없습니다.`);
+        if (!file) throw new Error(`폴더에 ${sheet.file} 그림이 없습니다. 그림을 만든 AI에게 빠진 그림을 받아 주세요.`);
         pictures[name as SheetName] = await rasterOf(file);
       }
       report(1, 3, "앞 그림에서 얼굴 찾기");

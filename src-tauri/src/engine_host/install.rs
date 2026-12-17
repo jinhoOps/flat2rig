@@ -95,7 +95,9 @@ pub(super) fn download(
         }
     });
 
-    let fail = |e: String| format!("엔진을 내려받지 못했습니다: {e}");
+    let fail = |e: String| {
+        format!("엔진을 내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.\n{e}")
+    };
     let mut file = File::create(dest).map_err(|e| fail(e.to_string()))?;
     let mut total = 0u64;
     let mut heard = Instant::now();
@@ -140,7 +142,7 @@ pub(super) fn extract(
     commit: &str,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
-    let bad = |e: String| format!("내려받은 압축 파일이 올바르지 않습니다: {e}");
+    let bad = |e: String| format!("내려받은 파일이 올바르지 않습니다. 다시 설치해 주세요.\n{e}");
     let file = File::open(archive).map_err(|e| bad(e.to_string()))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| bad(e.to_string()))?;
     if zip.comment() != commit.as_bytes() {
@@ -240,11 +242,11 @@ pub(super) fn npm_ci(dir: &Path, cancel: &AtomicBool) -> Result<(), String> {
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(200));
-            return Err(format!("npm ci가 실패했습니다.\n{}", tree.log.text()));
+            return Err(format!("실행에 필요한 부품을 설치하지 못했습니다(npm ci). 인터넷 연결을 확인하고 다시 시도해 주세요.\n{}", tree.log.text()));
         }
         if started.elapsed() > NPM_TIMEOUT {
             return Err(format!(
-                "npm ci가 20분 안에 끝나지 않았습니다.\n{}",
+                "부품 설치가 20분 안에 끝나지 않았습니다(npm ci). 인터넷 연결을 확인하고 다시 시도해 주세요.\n{}",
                 tree.log.text()
             ));
         }
@@ -367,7 +369,7 @@ impl EngineHost {
                 .is_none();
             if !empty {
                 return Err(format!(
-                    "비어 있지 않은 폴더에는 설치하지 않습니다: {}",
+                    "비어 있지 않은 폴더에는 설치할 수 없습니다. 빈 폴더를 골라 주세요: {}",
                     dir.display()
                 ));
             }

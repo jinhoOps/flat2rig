@@ -133,7 +133,10 @@ fn require_engine(dir: &Path) -> Result<(), String> {
     if has_engine_package(dir) {
         Ok(())
     } else {
-        Err(format!("엔진이 설치되어 있지 않습니다: {}", dir.display()))
+        Err(format!(
+            "엔진이 설치되어 있지 않습니다. 「엔진 설정」에서 설치해 주세요: {}",
+            dir.display()
+        ))
     }
 }
 
@@ -231,10 +234,11 @@ fn read_pack(folder: &Path, id: &str) -> Result<Vec<PackFile>, String> {
             || total > MAX_PACK_BYTES as u64
             || files.len() >= MAX_FILES
         {
-            return Err(format!("팩이 너무 큽니다: {id}"));
+            return Err(format!("캐릭터 파일이 너무 큽니다: {id}"));
         }
-        let bytes = std::fs::read(folder.join(&path))
-            .map_err(|e| format!("팩 파일을 읽을 수 없습니다({path}): {e}"))?;
+        let bytes = std::fs::read(folder.join(&path)).map_err(|e| {
+            format!("캐릭터 파일을 읽을 수 없습니다. 폴더를 다시 받아 주세요.\n{path}: {e}")
+        })?;
         files.push(PackFile {
             base64: STANDARD.encode(bytes),
             path,
@@ -373,8 +377,9 @@ pub(super) fn carry_over(old: &Path, new: &Path) -> Result<(), String> {
         for root in ROOTS {
             let from = old.join(root).join(&pack.id);
             if from.is_dir() {
-                copy_tree(&from, &new.join(root).join(&pack.id))
-                    .map_err(|e| format!("기존 팩을 옮길 수 없습니다({}): {e}", pack.id))?;
+                copy_tree(&from, &new.join(root).join(&pack.id)).map_err(|e| {
+                    format!("이전 캐릭터 파일을 바꾸지 못했습니다({}).\n{e}", pack.id)
+                })?;
             }
         }
     }
@@ -415,7 +420,9 @@ impl EngineHost {
         {
             let _ops = lock(&self.ops);
             require_engine(&dir)?;
-            let fail = |e: std::io::Error| format!("팩을 저장할 수 없습니다: {e}");
+            let fail = |e: std::io::Error| {
+                format!("캐릭터를 저장하지 못했습니다. 디스크 공간을 확인해 주세요.\n{e}")
+            };
             let staging = write_pack(&dir, id, &decoded).map_err(fail)?;
             let result = self.with_engine_stopped(&dir, || swap(&dir, &staging, id).map_err(fail));
             remove_staging(&dir, &staging);
@@ -438,8 +445,9 @@ impl EngineHost {
                     for root in ROOTS {
                         let target = dir.join(root).join(id);
                         if target.exists() {
-                            std::fs::remove_dir_all(&target)
-                                .map_err(|e| format!("팩을 삭제할 수 없습니다: {e}"))?;
+                            std::fs::remove_dir_all(&target).map_err(|e| {
+                                format!("캐릭터를 지우지 못했습니다. 다시 시도해 주세요.\n{e}")
+                            })?;
                         }
                     }
                     Ok(())

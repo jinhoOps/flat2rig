@@ -910,7 +910,7 @@ export async function detectLandmarksForFace(
   signal: AbortSignal,
 ): Promise<FaceAnalysisResponse> {
   if (!desktop) {
-    throw new Error("ONNX 랜드마크 재추출은 데스크톱 앱에서 지원됩니다.");
+    throw new Error("얼굴 다시 찾기는 데스크톱 앱에서 할 수 있습니다.");
   }
   const result = await invoke<FaceAnalysisResponse>(
     "detect_landmarks_for_face",
@@ -946,7 +946,7 @@ export async function chooseImagePath(title = "일러스트 이미지 선택"): 
 
 export async function readFileFromPath(path: string): Promise<{ name: string; bytes: Uint8Array }> {
   if (!desktop) {
-    throw new Error("로컬 파일 읽기는 데스크톱 앱에서 실행됩니다.");
+    throw new Error("이 PC의 파일은 데스크톱 앱에서 읽을 수 있습니다.");
   }
   const file = await invoke<{ name: string; bytes: string }>("read_pasted_path", { path });
   return { name: file.name, bytes: unbase64(file.bytes) };
@@ -960,7 +960,7 @@ export async function checkSeeThroughInstall(installDir: string): Promise<SeeThr
       pythonPath: null,
       scriptPath: null,
       hfHome: null,
-      message: "외부 See-through 실행은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.",
+      message: "See-through 분해는 데스크톱 앱에서 쓸 수 있습니다.",
       license: SEE_THROUGH_LICENSE_NOTE,
       limitations: SEE_THROUGH_LIMITATIONS.map((l) => l.detail),
     };
@@ -974,7 +974,7 @@ export async function decomposeWithSeeThrough(
   options?: { outputDir?: string; seed?: number; jobId?: number },
 ): Promise<SeeThroughDecomposeResult> {
   if (!desktop) {
-    throw new Error("외부 See-through 실행은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.");
+    throw new Error("See-through 분해는 데스크톱 앱에서 쓸 수 있습니다.");
   }
   return invoke<SeeThroughDecomposeResult>("seethrough_decompose", {
     installDir,
@@ -995,14 +995,14 @@ export async function checkMingServer(serverUrl: string): Promise<MingServerStat
       dit: null,
       textEncoder: null,
       vae: null,
-      message: "Ming(ComfyUI) 연동은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.",
+      message: "Ming 분해는 데스크톱 앱에서 쓸 수 있습니다.",
     };
   }
   return invoke<MingServerStatus>("ming_check_server", { serverUrl });
 }
 
 export async function decomposeWithMing(request: MingRunRequest, jobId?: number): Promise<MingRunResult> {
-  if (!desktop) throw new Error("Ming(ComfyUI) 연동은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.");
+  if (!desktop) throw new Error("Ming 분해는 데스크톱 앱에서 쓸 수 있습니다.");
   return invoke<MingRunResult>("ming_decompose", { request, jobId: jobId ?? null });
 }
 

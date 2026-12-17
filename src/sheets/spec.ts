@@ -54,7 +54,7 @@ export function parseSpec(text: string): Spec {
   try {
     raw = JSON.parse(text.replace(/^﻿/, ""));
   } catch {
-    throw new Error("sheets.json을 읽지 못했습니다. JSON 형식을 확인해 주세요.");
+    throw new Error("파츠 설명 파일(sheets.json)을 읽지 못했습니다. 그림을 만든 AI에게 고쳐 달라고 하세요.");
   }
   if (raw.schema !== SCHEMA) throw new Error(`sheets.json의 schema가 ${SCHEMA}이 아닙니다.`);
   const sheets: Partial<Record<SheetName, Sheet>> = {};

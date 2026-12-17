@@ -17,14 +17,14 @@ export default function ModelsModal({ ws }: { ws: Workspace }) {
   } = ws;
   return (
     <>
-      <h2>ONNX 모델 관리 · SHA-256 검증</h2>
-      <p>models/manifest.json 기준으로 무결성을 검증하며 모든 추론은 로컬 기기에서 실행됩니다.</p>
+      <h2>자동 분리 모델 관리</h2>
+      <p>자동 분리에 쓰는 AI 모델입니다. 파일이 맞는지 확인한 뒤 쓰고, 처리는 모두 이 PC에서 합니다.</p>
       <div className="model-list">
         {modelStatus.length === 0 ? (
           <p className="muted tiny">
             {desktop
-              ? "등록된 모델 상태를 불러오는 중입니다."
-              : "데스크톱 앱(tauri) 환경에서 로컬 ONNX 모델을 연결·검증할 수 있습니다."}
+              ? "모델 상태를 불러오는 중입니다."
+              : "모델 연결은 데스크톱 앱에서 할 수 있습니다."}
           </p>
         ) : (
           modelStatus.map((entry) => {
@@ -44,7 +44,7 @@ export default function ModelsModal({ ws }: { ws: Workspace }) {
                       entry.hashMatches ? "prov-manual" : entry.installed ? "prov-estimated" : "prov-danger"
                     }`}
                   >
-                    {entry.hashMatches ? "SHA-256 일치" : entry.installed ? "해시 불일치" : "미설치"}
+                    {entry.hashMatches ? "확인됨" : entry.installed ? "파일이 다름" : "미설치"}
                   </span>
                 </div>
                 <div className="model-row-meta">
@@ -59,7 +59,7 @@ export default function ModelsModal({ ws }: { ws: Workspace }) {
                     onClick={() => void linkModelRole(entry.role)}
                   >
                     <FolderOpen size={12} />
-                    로컬 .onnx 연결
+                    내 파일 연결 (.onnx)
                   </button>
                   {entry.downloadUrl && !entry.hashMatches && (
                     <button
@@ -73,7 +73,7 @@ export default function ModelsModal({ ws }: { ws: Workspace }) {
                   )}
                   {!entry.downloadUrl && !entry.hashMatches && (
                     <span className="tiny muted">
-                      python tools/model-export/export_models.py 실행 또는 파일 연결
+                      파일을 연결하세요 (만드는 법: python tools/model-export/export_models.py)
                     </span>
                   )}
                   {entry.path && (

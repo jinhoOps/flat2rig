@@ -31,7 +31,7 @@ export function nodeProblem(status: EngineStatus): string {
   if (!status.node.found) return `Node.js가 없습니다. ${need}`;
   if (!status.node.supported)
     return `Node.js ${status.node.version ?? ""}은 지원하지 않습니다. 22.18 이상이나 24 LTS가 필요합니다. ${need}`;
-  return `npm을 찾을 수 없습니다. ${need}`;
+  return `Node.js 설치가 온전하지 않습니다(npm 없음). ${need}`;
 }
 
 export interface EngineError {
@@ -61,8 +61,8 @@ export type LiveStep = "check" | "build" | "write" | "start" | "stage";
 
 export const LIVE_STEPS: readonly { id: LiveStep; label: string }[] = [
   { id: "check", label: "엔진 확인" },
-  { id: "build", label: "캐릭터 팩 만들기" },
-  { id: "write", label: "팩 저장" },
+  { id: "build", label: "캐릭터 만들기" },
+  { id: "write", label: "캐릭터 저장" },
   { id: "start", label: "엔진 켜기" },
   { id: "stage", label: "무대 여는 중 (처음에는 30초 넘게 걸릴 수 있어요)" },
 ];

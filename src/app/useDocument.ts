@@ -131,14 +131,14 @@ export function useDocument(
     if (!file || (!force && asksBeforeReplacing(file.name, () => openImage(file, true, source)))) return;
     setPendingDrop(null);
     const jobId = ++analysisJobSeq.current;
-    void task("이미지 준비 · 얼굴 검출 중", async (signal, report) => {
+    void task("그림에서 얼굴 찾는 중", async (signal, report) => {
       report(0, 2, "이미지 준비");
       const p = await readImage(file);
       signal.throwIfAborted();
       reset(p, { source });
       setDirty(true);
       const data = pixels(await loadImage(p.source), p.width, p.height);
-      report(1, 2, "얼굴 검출");
+      report(1, 2, "얼굴 찾기");
       const res = await analyzeFace(data, p.width, p.height, null, jobId, signal);
       signal.throwIfAborted();
       const current = projectRef.current;
@@ -157,7 +157,7 @@ export function useDocument(
       const bytes = new Uint8Array(await file.arrayBuffer());
       signal.throwIfAborted();
       await new Promise((r) => setTimeout(r, 0));
-      report(1, 2, "레이어 → 파츠 제안");
+      report(1, 2, "레이어를 파츠에 맞추기");
       const session = await openPsdSession(bytes, file.name);
       signal.throwIfAborted();
       setPsdSession(session);
@@ -174,7 +174,7 @@ export function useDocument(
     const jobId = ++analysisJobSeq.current;
     void task("레이어 파츠 생성 중", async (signal, report) => {
       const steps = 3;
-      report(0, steps, "레이어 합성 · 가시/숨은 분리");
+      report(0, steps, "레이어 합치고 가려진 곳 나누기");
       await new Promise((r) => setTimeout(r, 0));
       let build = buildPsdParts(session);
       signal.throwIfAborted();
@@ -183,7 +183,7 @@ export function useDocument(
       if (library.available) await library.flush();
       reset(next, { source: "psd" });
       setDirty(true);
-      report(1, steps, "얼굴 검출 (합성 이미지)");
+      report(1, steps, "얼굴 찾기");
       const res = await analyzeFace(build.composite, build.width, build.height, null, jobId, signal);
       signal.throwIfAborted();
       if (jobId !== analysisJobSeq.current) return;
@@ -195,7 +195,7 @@ export function useDocument(
       // Re-split one-layer L/R pairs around the landmark midline when it moves a component.
       const mid = landmarkMidlinePsd(next, build.sx);
       if (mid !== null && build.splits.length && splitChangesWithMidline(session, build, mid)) {
-        report(2, steps, "좌우 분리 다시 계산 (랜드마크 중심선)");
+        report(2, steps, "좌우 다시 나누기");
         const resplit = { ...session, midlineX: mid };
         build = buildPsdParts(resplit);
         next = withRebuiltLayerParts(next, resplit, build);
