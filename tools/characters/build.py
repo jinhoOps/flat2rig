@@ -133,12 +133,12 @@ def extend_canvas(l, pad, ext, dome):
     return big
 
 
-def split_sleeves(full, cfg):
+def split_sleeves(full, cfg, at=(0, 0)):
     """Torso for raised arms, per side. The base layer "jacket_torso" is the owner's torso drawn with the arms raised
     (no sleeves); the drawing with the sleeves hanging is cut into one layer per side. The app shows a sleeve layer
     only while that arm hangs, so a raised arm leaves no forearm behind and one arm can be up while the other is down.
 
-    cfg["sleeves"]["polygons"][side] holds the sleeve in canvas pixels; the layer reaches "overlap" px past it with a
+    cfg["sleeves"]["polygons"][side] holds the sleeve in parts-canvas pixels (`at` is where that canvas sits); the layer reaches "overlap" px past it with a
     soft edge and draws above the base, so with both shown the old drawing is back and the base's own outline at the
     side lies under the sleeve."""
     from PIL import Image, ImageDraw
@@ -150,7 +150,7 @@ def split_sleeves(full, cfg):
     overlap = conf.get("overlap", 14)
     for side, poly in conf["polygons"].items():
         img = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(img).polygon([tuple(p) for p in poly], fill=255)
+        ImageDraw.Draw(img).polygon([(p[0] + at[0], p[1] + at[1]) for p in poly], fill=255)
         inside = np.asarray(img) > 127
         reach = ndimage.distance_transform_edt(~inside)
         weight = np.clip(1 - reach / overlap, 0, 1).astype(np.float32)
@@ -353,7 +353,7 @@ def main():
         # A builder may hand over a layer that already spans the padded canvas (Rritteang's hair reaches past the figure).
         full[name] = l if l.shape[:2] == canvas[::-1] and pad[0] + pad[2] else extend_canvas(l, pad, cfg["extend"], dome=name in hair_layers and "crown" in cfg["extend"])
 
-    split_sleeves(full, cfg)
+    split_sleeves(full, cfg, (pad[0], pad[1]))
     out = Path(args.out)
     cfg.setdefault("pivots", {})
     rig = write_pack(out, cfg, full, canvas, (pad[0], pad[1]))

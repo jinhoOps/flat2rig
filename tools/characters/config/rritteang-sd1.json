@@ -1,0 +1,30 @@
+{
+ "extends": "rritteang-v12.json",
+ "id": "f2r-rritteang-sd1",
+ "height": 3400,
+ "pad": [100, 0, 100, 0],
+ "sheetPatches": {"torso-down": [535, 1405, 620, 1451], "torso-up": [495, 1470, 576, 1590]},
+ "lower": {"file": "sd-v1/cut/lower", "scale": 0.72, "offset": [246.6, 1703.4]},
+ "torso": {
+  "down": {"file": "sd-v1/cut/torso-down", "scale": 0.74, "offset": [228.4, 370.9]},
+  "up": {"file": "sd-v1/cut/torso-up", "scale": 0.74, "offset": [228.4, 370.9]}
+ },
+ "bodyUnderTorso": {"inset": 10, "neckHalf": 90, "neckTo": 1600},
+ "sleeves": {
+  "overlap": 14,
+  "polygons": {
+   "R": [[300,1350],[877,1350],[877,1920],[300,1920]],
+   "L": [[1454,1350],[877,1350],[877,1920],[1454,1920]]
+  }
+ },
+ "after": {"arm_R": "headdress_main", "arm_L": "headdress_main", "arm_R_rest": "jacket_torso", "arm_L_rest": "jacket_torso"},
+ "armPoses": {"open": {"angle": 86, "min": -10, "max": 0}},
+ "arms": {
+  "R": {"file": "open-arms/ri 손 모은 오른팔만", "scale": 0.8475, "offset": [429.5, 843.25]},
+  "L": {"file": "open-arms/ri 손 모은 오른팔만", "flip": true, "scale": 0.84, "offset": [482, 852.75]},
+  "R_open": {"file": "sd-v1/cut/arm-open-R", "scale": 0.74, "offset": [-142.6, 460.8], "feather": 10, "tuck": 10},
+  "L_open": {"file": "sd-v1/cut/arm-open-R", "flip": true, "scale": 0.74, "offset": [608.9, 456.8], "feather": 10, "tuck": 10},
+  "R_rest": {"file": "sd-v1/cut/arm-rest-R", "scale": 0.75, "offset": [154.5, 580], "feather": 10},
+  "L_rest": {"file": "sd-v1/cut/arm-rest-R", "flip": true, "scale": 0.75, "offset": [293.5, 576], "feather": 10}
+ }
+}
