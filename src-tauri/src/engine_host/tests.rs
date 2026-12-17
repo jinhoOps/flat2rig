@@ -619,6 +619,8 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             smile: false,
             blush: false,
             arms: false,
+            open_arms: false,
+            arm_max: None,
             modified: Some(written),
         }]
     );
@@ -947,4 +949,43 @@ fn real_result_folders_install() {
             .iter()
             .all(|id| listed.iter().any(|p| &p.id == id && p.has_rig)));
     }
+}
+
+#[test]
+fn packs_tell_their_arm_limit_and_open_arms() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let pack = |id: &str, manifest: &str, parts: &[&str]| {
+        write(dir, &format!("src/characters/{id}/pack.json"), manifest);
+        let parts: Vec<String> = parts.iter().map(|p| format!(r#"{{"id":"{p}"}}"#)).collect();
+        write(
+            dir,
+            &format!("public/characters/{id}/rig.json"),
+            &format!(r#"{{"parts":[{}]}}"#, parts.join(",")),
+        );
+    };
+    let pair = ["arm_L", "arm_R", "arm_L_open", "arm_R_open"];
+    pack("f2r-a", r#"{"flat2rig":{"armMax":0.8}}"#, &pair);
+    pack("f2r-b", r#"{"flat2rig":{"armMax":3}}"#, &pair[..3]);
+    pack("f2r-c", r#"{"flat2rig":{"armMax":-1}}"#, &[]);
+    pack("f2r-d", r#"{"flat2rig":{"armMax":"0.8"}}"#, &[]);
+    pack("f2r-e", "not json", &[]);
+    let listed: Vec<_> = super::pack::list(dir)
+        .into_iter()
+        .map(|p| (p.arm_max, p.open_arms))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (Some(0.8), true),
+            (Some(1.0), false),
+            (Some(0.0), false),
+            (None, false),
+            (None, false),
+        ]
+    );
+    let json = serde_json::to_value(super::pack::list(dir)).unwrap();
+    assert_eq!(json[0]["armMax"], 0.8);
+    assert_eq!(json[0]["openArms"], true);
+    assert!(json[3].get("armMax").is_none());
 }

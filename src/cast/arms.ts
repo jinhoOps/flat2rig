@@ -18,6 +18,19 @@ export interface ArmValues {
 
 /** Full swing of each parameter. The engine turns an arm by value × 0.25 rad: about 8.6 degrees. */
 export const ARM_MAX = 0.6;
+/** A character's own limit, or the default, in the steps the values are sent in. */
+export const armLimit = (max = ARM_MAX) => Math.round(max * 100) / 100;
+
+/*
+ * Open arms (a drawing with the hands apart, in place of the clasped one). To be tuned with a real
+ * camera.
+ */
+/** Wrists farther apart than this many shoulder widths. */
+export const OPEN_APART = 0.8;
+/** How long the pose has to hold before the arms open, and fail before they close. */
+export const OPEN_ON_MS = 300;
+export const OPEN_OFF_MS = 300;
+
 /** Upper arm away from straight down, in degrees, for someone sitting at rest. */
 export const REST_DEG = 25;
 /** Movement around the rest that is ignored. */
@@ -80,6 +93,26 @@ export function armElevation(pose: Pose, side: "left" | "right", aspect = 4 / 3)
   return angles.length ? angles.reduce((a, b) => a + b) / angles.length : null;
 }
 
+/**
+ * Whether the hands are apart and raised: both wrists seen, farther apart than the shoulders
+ * nearly are, and at least one above its elbow (both measured along the shoulder line).
+ */
+export function handsOpen(pose: Pose, aspect = 4 / 3): boolean {
+  if (pose.length < 6) return false;
+  const seen = drawnPoints(pose);
+  const [left, right, leftElbow, rightElbow, leftWrist, rightWrist] = seen;
+  if (!left || !right || !leftWrist || !rightWrist) return false;
+  const ux = (left[0] - right[0]) * aspect;
+  const uy = left[1] - right[1];
+  const width = Math.hypot(ux, uy);
+  if (width < MIN_SHOULDERS) return false;
+  const apart = Math.hypot((leftWrist[0] - rightWrist[0]) * aspect, leftWrist[1] - rightWrist[1]);
+  if (apart <= OPEN_APART * width) return false;
+  const down = (p: PosePoint) => (p[1] * ux - p[0] * aspect * uy) / width;
+  const raised = (wrist: PosePoint, elbow: PosePoint | null) => !!elbow && down(wrist) < down(elbow);
+  return raised(leftWrist, leftElbow) || raised(rightWrist, rightElbow);
+}
+
 export function elevationToValue(degrees: number, max = ARM_MAX): number {
   const delta = degrees - REST_DEG;
   const beyond = Math.sign(delta) * Math.max(0, Math.abs(delta) - DEAD_DEG);
@@ -112,6 +145,8 @@ class Arm {
   private at: number | null = null;
   value = 0;
 
+  constructor(private max: number) {}
+
   step(degrees: number | null, now: number): number {
     const ms = this.at === null ? 80 : Math.max(1, Math.min(now - this.at, 500));
     this.at = now;
@@ -119,7 +154,7 @@ class Arm {
       // Back after a loss: start from where the arm is drawn, not from where it was.
       if (now - this.seenAt > LOST_MS) this.filter.reset(this.value);
       this.seenAt = now;
-      this.value = this.filter.next(elevationToValue(degrees), ms / 1000);
+      this.value = this.filter.next(elevationToValue(degrees, this.max), ms / 1000);
     } else if (now - this.seenAt > LOST_MS) {
       this.value *= Math.exp(-ms / EASE_MS);
       if (Math.abs(this.value) < 0.005) this.value = 0;
@@ -132,16 +167,30 @@ class Arm {
   }
 }
 
-export function createArms() {
-  const left = new Arm();
-  const right = new Arm();
+export function createArms(max = ARM_MAX) {
+  const limit = armLimit(max);
+  const left = new Arm(limit);
+  const right = new Arm(limit);
+  let open = false;
+  /** Since when the pose has disagreed with `open`. */
+  let differs: number | null = null;
   const round = (v: number) => Math.round(v * 100) / 100 || 0;
   return {
-    step(pose: Pose, now: number, aspect?: number): { values: ArmValues; seen: boolean } {
+    step(pose: Pose, now: number, aspect?: number): { values: ArmValues; seen: boolean; open: boolean } {
       // Mirrored: the person's right arm drives the character's left one.
       const l = left.step(armElevation(pose, "right", aspect), now);
       const r = right.step(armElevation(pose, "left", aspect), now);
-      return { values: { ParamArmL: round(l), ParamArmR: round(r) }, seen: left.seen(now) || right.seen(now) };
+      const seen = left.seen(now) || right.seen(now);
+      if (handsOpen(pose, aspect) === open) differs = null;
+      else {
+        differs ??= now;
+        if (now - differs >= (open ? OPEN_OFF_MS : OPEN_ON_MS)) {
+          open = !open;
+          differs = null;
+        }
+      }
+      if (!seen) open = false;
+      return { values: { ParamArmL: round(l), ParamArmR: round(r) }, seen, open };
     },
   };
 }

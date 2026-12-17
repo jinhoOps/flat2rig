@@ -186,6 +186,7 @@ export default function CastScreen() {
   const obsConnected = obsPages - (viewing ? 1 : 0) > 0;
 
   const installed = status?.state === "installed" || running;
+  const shown = packs.find((p) => p.id === current);
   const hasSmile = !!packs.find((p) => p.id === current)?.smile;
   const faces = FACES.filter((f) => hasSmile || (f.id !== "smile" && f.id !== "laugh"));
 
@@ -276,7 +277,16 @@ export default function CastScreen() {
         </section>
 
         <div className="cast-side">
-          <TrackingPanel running={running} character={current} fixedArms={packs.find((p) => p.id === current)?.arms === false} settings={settings} save={save} onError={report} />
+          <TrackingPanel
+            running={running}
+            character={current}
+            fixedArms={shown?.arms === false}
+            openArms={shown?.openArms}
+            armMax={shown?.armMax}
+            settings={settings}
+            save={save}
+            onError={report}
+          />
 
           <section className="cast-card" aria-label="표정">
             <div className="cast-faces">

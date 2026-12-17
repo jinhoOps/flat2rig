@@ -1,0 +1,11 @@
+{
+ "extends": "rritteang-v10.json",
+ "id": "f2r-rritteang-v11",
+ "armMax": 0.8,
+ "arms": {
+  "R": {"file": "open-arms/ri 손 모은 오른팔만", "scale": 1.13, "offset": [297, 581]},
+  "L": {"file": "open-arms/ri 손 모은 오른팔만", "flip": true, "scale": 1.12, "offset": [331, 595]},
+  "R_open": {"file": "open-arms/ri 손 벌리고 든 양팔", "half": "left", "scale": 0.9, "angle": -2, "anchor": [640, 1730], "feather": 70},
+  "L_open": {"file": "open-arms/ri 손 벌리고 든 양팔", "half": "right", "scale": 0.9, "angle": 2, "anchor": [1126, 1730], "feather": 70}
+ }
+}
