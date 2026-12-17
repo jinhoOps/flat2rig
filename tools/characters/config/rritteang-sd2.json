@@ -19,8 +19,8 @@
  "overrides": {"face_base": {"file": "sd-v1/owner-edits/face_base", "offset": [406, 496]}},
  "armPoses": {"open": {"angle": 142, "min": -10, "max": 0}},
  "arms": {
-  "R": {"file": "sd-v2/cut/arm-clasp-R", "scale": 0.27, "offset": [479.1, 1446.4], "feather": 6},
-  "L": {"file": "sd-v2/cut/arm-clasp-R", "flip": true, "scale": 0.27, "offset": [810.1, 1446.4], "feather": 6},
+  "R": {"file": "sd-v2/cut/arm-clasp-R", "scale": 0.275, "anchor": [681, 1850], "angle": -8, "feather": 6},
+  "L": {"file": "sd-v2/cut/arm-clasp-R", "flip": true, "scale": 0.275, "anchor": [1081, 1850], "angle": 8, "feather": 6},
   "R_open": {"file": "sd-v2/cut/arm-open-R", "scale": 0.47, "offset": [172.0, 909.5], "feather": 10, "tuck": 45},
   "L_open": {"file": "sd-v2/cut/arm-open-R", "flip": true, "scale": 0.47, "offset": [767.0, 909.5], "feather": 10, "tuck": 45},
   "R_rest": {"file": "sd-v1/cut/arm-rest-R", "scale": 0.75, "offset": [119.5, 580], "feather": 10},
