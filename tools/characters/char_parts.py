@@ -27,12 +27,14 @@ SHEETS = ["hood_back_ears", "hair_rear_strands", "body_neck_base", "body_hoodie"
           "eye_iris", "eye_sparkle", "eye_lids", "mouth_default", "hair_bangs_side_r", "hair_bangs_side_l_r",
           "hair_bangs_center", "hood_front", "acc_ribbon_bow", "acc_hair_clip", "body_arms_toward", "body_hoodie_arms"]
 EXTRA_SHEETS = ["hair_rear", "mouth_interior", "mouth_tongue"]  # read by build, not part of the rest picture
+# Sheets the owner has since moved aside: older sets still read them from there.
+MOVED = {name: "no-use/side-hair-old" for name in ("hair_bangs_side_l_r", "hair_bangs_side_r")}
 HEIGHT = 2336  # rows the layers are read at: a taller figure (cfg "height") adds empty rows below the parts canvas
 
 
 def read(src, name):
     """One layer without the watermark and without the nearly invisible strays the generator leaves."""
-    path = next(Path(src).glob(f"{name}.*"))
+    path = next(Path(src).glob(f"{name}.*"), None) or next(Path(src, MOVED.get(name, "")).glob(f"{name}.*"))
     a = np.asarray(Image.open(path).convert("RGBA"), np.float32) / 255
     a = a.copy()
     label, _ = ndimage.label(a[..., 3] > 8 / 255)
@@ -478,8 +480,14 @@ def build(cfg, original, fg, fused, crops, shape):
     cfg["mouth"] = {"center": [float((xs.min() + xs.max()) / 2), float((ys.min() + ys.max()) / 2)]}
 
     # The character's right lock (viewer's left) has its own, newer drawing; the left one is the right half of the pair.
-    parts["hair_side_R"] = read(src, "hair_bangs_side_r")
-    parts["hair_side_L"] = only(read(src, "hair_bangs_side_l_r"), sides["L"])
+    if "sideHair" not in cfg:
+        parts["hair_side_R"] = read(src, "hair_bangs_side_r")
+        parts["hair_side_L"] = only(read(src, "hair_bangs_side_l_r"), sides["L"])
+    else:  # one drawn lock for the character's right, mirrored for the left: scale and offsets only
+        lock = cfg["sideHair"]
+        art = arm_art(src, lock["file"])
+        parts["hair_side_R"] = place(art, lock["scale"], lock["offset"]["R"], shape)
+        parts["hair_side_L"] = place(art[:, ::-1].copy(), lock["scale"], lock["offset"]["L"], shape)
     hood = lib.empty(shape)
     for name in ("hood_front", "acc_ribbon_bow", "acc_hair_clip"):
         hood = lib.over(read(src, name), hood)

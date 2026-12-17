@@ -174,6 +174,23 @@ def split_sleeves(full, cfg, at=(0, 0)):
         full["body_inner"] = body
 
 
+def apply_overrides(cfg, full, source, canvas, offset):
+    """cfg["overrides"] = {part: {"file": ..., "offset": [x, y]}}: the owner's finished picture of a part takes the
+    built one's place, pixel for pixel. "offset" is its top left corner on the parts canvas. Returns the rectangle of
+    each, which the pack keeps as the part's bounds, transparent rows and columns included."""
+    rects = {}
+    for name, spec in cfg.get("overrides", {}).items():
+        art = lib.load(next(Path(source).glob(f"{spec['file']}.*")))
+        x, y = spec["offset"][0] + offset[0], spec["offset"][1] + offset[1]
+        h, w = art.shape[:2]
+        if name not in full or x < 0 or y < 0 or x + w > canvas[0] or y + h > canvas[1]:
+            raise ValueError(f"override {name}: no such part, or it leaves the canvas")
+        full[name] = np.zeros((canvas[1], canvas[0], 4), np.float32)
+        full[name][y : y + h, x : x + w] = art
+        rects[name] = (np.array([y + 2, y + h - 3]), np.array([x + 2, x + w - 3]))
+    return rects
+
+
 def raster_line(points, width, size):
     from PIL import Image, ImageDraw
     img = Image.new("L", size, 0)
@@ -203,7 +220,7 @@ def soft_edge_once(parts, fg, order):
         covered |= solid
 
 
-def write_pack(out_dir, cfg, parts, canvas, offset):
+def write_pack(out_dir, cfg, parts, canvas, offset, rects=None):
     pid = cfg["id"]
     pub = out_dir / "packs" / pid / "public" / "characters" / pid
     src = out_dir / "packs" / pid / "src" / "characters" / pid
@@ -231,6 +248,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     for group in groups:
         ys, xs = np.nonzero(np.max([parts[n][..., 3] for n in group], axis=0) > 1.5 / 255)
         extent.update({n: (ys, xs) for n in group})
+    extent.update(rects or {})
 
     rig_parts = []
     z = 0
@@ -354,9 +372,10 @@ def main():
         full[name] = l if l.shape[:2] == canvas[::-1] and pad[0] + pad[2] else extend_canvas(l, pad, cfg["extend"], dome=name in hair_layers and "crown" in cfg["extend"])
 
     split_sleeves(full, cfg, (pad[0], pad[1]))
+    rects = apply_overrides(cfg, full, crops.get("source"), canvas, (pad[0], pad[1]))
     out = Path(args.out)
     cfg.setdefault("pivots", {})
-    rig = write_pack(out, cfg, full, canvas, (pad[0], pad[1]))
+    rig = write_pack(out, cfg, full, canvas, (pad[0], pad[1]), rects)
 
     layers_dir = out / "work" / cfg["id"] / "layers"
     shutil.rmtree(layers_dir, ignore_errors=True)
