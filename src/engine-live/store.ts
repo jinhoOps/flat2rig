@@ -29,6 +29,7 @@ import {
   type SliderValues,
   type Smile,
 } from "./logic";
+import { ARM_MAX } from "../cast/arms";
 
 export const DIR_KEY = "flat2rig.engineDir";
 export const CHARACTER_KEY = "flat2rig.engineCharacter";
@@ -139,6 +140,7 @@ export function resetEngineStore() {
   run++;
   clearTimeout(talkTimer);
   dropFace();
+  arms = null;
   state = initial();
 }
 
@@ -590,11 +592,18 @@ function current() {
   return arms ? { ...params, ...arms } : params;
 }
 
+/** A change of one step (0.14° on screen) is the pose model trembling, not an arm moving. */
+const ARM_STEP = 0.015;
+/** Rest and both limits are reached exactly. */
+const trembling = (to: number, from: number) =>
+  to === from || (Math.abs(to - from) < ARM_STEP && to !== 0 && Math.abs(to) !== ARM_MAX);
+
 /** The streamer's arms, over whatever else is held; null lets them go. */
 let arms: Record<string, number> | null = null;
 
 export function setArms(values: { ParamArmL: number; ParamArmR: number } | null) {
   if (!values && !arms) return;
+  if (values && arms && trembling(values.ParamArmL, arms.ParamArmL) && trembling(values.ParamArmR, arms.ParamArmR)) return;
   arms = values && { ...values };
   hold(current());
 }

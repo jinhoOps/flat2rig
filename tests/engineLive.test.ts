@@ -143,6 +143,36 @@ describe("controls", () => {
   });
 });
 
+describe("the streamer's arms", () => {
+  const sent = () => (host.engineAgentState.mock.calls as unknown as [{ params: unknown }][]).map(([body]) => body.params);
+
+  it("sends a movement, not the tremble of a held arm, and always the way back to 0", async () => {
+    vi.useFakeTimers();
+    const set = async (ParamArmL: number, ParamArmR: number) => {
+      store.setArms({ ParamArmL, ParamArmR });
+      await vi.advanceTimersByTimeAsync(100);
+    };
+    await set(0.2, 0.01);
+    await set(0.21, 0.01);
+    await set(0.2, 0.02);
+    expect(sent()).toEqual([{ ParamArmL: 0.2, ParamArmR: 0.01 }]);
+    await set(0.22, 0.01);
+    await set(0.22, 0);
+    expect(sent().slice(1)).toEqual([
+      { ParamArmL: 0.22, ParamArmR: 0.01 },
+      { ParamArmL: 0.22, ParamArmR: 0 },
+    ]);
+    await set(0.34, 0);
+    await set(0.35, 0);
+    await set(0.34, 0);
+    expect(sent().at(-1)).toEqual({ ParamArmL: 0.35, ParamArmR: 0 });
+    store.setArms(null);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent().at(-1)).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
 describe("our smiling faces", () => {
   const shut = { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 3, ParamEyeRSmile: 3 };
   const open = { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamEyeLSmile: 0, ParamEyeRSmile: 0 };
