@@ -51,7 +51,7 @@ export function useExports(runner: TaskRunner, store: ProjectStore, view: Worksp
         partTexMap = buildAllPartTextures(p, pixels(img, p.width, p.height));
       }
       const subTexMap =
-        projectTextures.substituteTextures.size > 0 || !p.shapeAssets
+        projectTextures.substituteTextures.size > 0 || (!p.shapeAssets && !p.stateLayers)
           ? projectTextures.substituteTextures
           : await buildProjectSubstituteTextures(p);
       signal.throwIfAborted();

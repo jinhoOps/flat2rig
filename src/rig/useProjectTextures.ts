@@ -75,7 +75,7 @@ export function useProjectTextures(project: Project | null): ProjectTextureSet {
   }, [project, sourceImage, project?.parts, project?.width, project?.height]);
 
   useEffect(() => {
-    if (!project?.shapeAssets) {
+    if (!project?.shapeAssets && !project?.stateLayers) {
       setSubstituteTextures(new Map());
       return;
     }
@@ -86,7 +86,7 @@ export function useProjectTextures(project: Project | null): ProjectTextureSet {
     return () => {
       active = false;
     };
-  }, [project?.shapeAssets, project?.width, project?.height, project?.landmarks]);
+  }, [project?.shapeAssets, project?.stateLayers, project?.width, project?.height, project?.landmarks]);
 
   return { sourceImage, partTextures, substituteTextures };
 }
