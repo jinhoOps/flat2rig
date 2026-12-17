@@ -43,6 +43,8 @@ export interface EnginePackSummary {
   smile: boolean;
   /** It has cheek colour of its own. */
   blush: boolean;
+  /** Has arm parts of its own, which arm tracking can move. */
+  arms?: boolean;
   /** When the pack was put in (ms since the epoch). */
   modified?: number | null;
 }

@@ -618,6 +618,7 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             part_count: 1,
             smile: false,
             blush: false,
+            arms: false,
             modified: Some(written),
         }]
     );
@@ -627,7 +628,13 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
         r#"{"parts":[{"id":"eye_L_closed"},{"id":"cheek_blush"}]}"#,
     );
     let pack = &host.list_packs(None).unwrap()[0];
-    assert!(pack.smile && pack.blush);
+    assert!(pack.smile && pack.blush && !pack.arms);
+    write(
+        &dir,
+        "public/characters/f2r-a/rig.json",
+        r#"{"parts":[{"id":"arm_L"},{"id":"arm_R"}]}"#,
+    );
+    assert!(host.list_packs(None).unwrap()[0].arms);
     assert!(host.remove_pack("upstream", None).is_err());
 
     // Import from a folder in the engine layout; anything outside the pack paths is ignored.

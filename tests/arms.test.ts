@@ -53,6 +53,24 @@ describe("arm angle", () => {
     expect(armElevation(pose(70, 0, { elbow: false, wrist: false }), "left", ASPECT)).toBeNull();
     expect(armElevation([], "left", ASPECT)).toBeNull();
   });
+
+  it("does not trust points the model guessed outside the picture", () => {
+    // As PoseLandmarker reports someone leaning in: elbows off both sides, still "visible".
+    const close: Pose = [
+      [0.78, 0.83, 0.99],
+      [0.24, 0.83, 0.98],
+      [1.22, 0.64, 0.95],
+      [-0.16, 0.69, 0.92],
+      [1.24, 0.61, 0.78],
+      [0.1, 0.64, 0.64],
+    ];
+    expect(armElevation(close, "left", ASPECT)).toBeNull();
+    expect(armElevation(close, "right", ASPECT)).toBeNull();
+    // A hand above the picture leaves the elbow to speak for the arm.
+    const high = pose(70, 0);
+    high[4] = [high[4][0], -0.3, 0.95];
+    expect(armElevation(high, "left", ASPECT)).toBeCloseTo(70, 0);
+  });
 });
 
 describe("arm values", () => {
