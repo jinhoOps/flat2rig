@@ -21,17 +21,47 @@ export type FaceId = (typeof FACES)[number]["id"];
 export type Hotkeys = Record<FaceId, string>;
 export const HOTKEY_KEY = "flat2rig.castHotkeys";
 
+/** Alt+Shift+Q W E R T Y U for the first seven faces and I for clear: Ctrl+letter/digit clashes with too many apps. */
+const DEFAULT_CODES = ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU"];
+
 export function defaultHotkeys(): Hotkeys {
-  const keys = Object.fromEntries(FACES.map((f, i) => [f.id, i < 7 ? `Control+Digit${i + 1}` : ""])) as Hotkeys;
-  keys.clear = "Control+Digit0";
+  const keys = Object.fromEntries(
+    FACES.map((f, i) => [f.id, i < DEFAULT_CODES.length ? `Alt+Shift+${DEFAULT_CODES[i]}` : ""]),
+  ) as Hotkeys;
+  keys.clear = "Alt+Shift+KeyI";
   return keys;
 }
+
+/** The defaults before the Alt+Shift keys: Ctrl+1..7 and Ctrl+0 for clear. */
+function legacyDefault(id: FaceId): string {
+  if (id === "clear") return "Control+Digit0";
+  const i = FACES.findIndex((f) => f.id === id);
+  return i >= 0 && i < DEFAULT_CODES.length ? `Control+Digit${i + 1}` : "";
+}
+
+/** Marks a saved record that already went through the move to the Alt+Shift defaults. */
+const HOTKEY_VERSION = 2;
 
 export function readHotkeys(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): Hotkeys {
   const keys = defaultHotkeys();
   try {
     const saved = JSON.parse(storage?.getItem(HOTKEY_KEY) ?? "{}") as Record<string, unknown>;
-    for (const { id } of FACES) if (typeof saved[id] === "string") keys[id] = saved[id] as string;
+    const migrate = saved.v !== HOTKEY_VERSION;
+    const fromDefault = new Set<FaceId>(); // slots that follow a default, not the user's own choice
+    for (const { id } of FACES) {
+      if (typeof saved[id] !== "string") {
+        fromDefault.add(id);
+        continue;
+      }
+      if (migrate && saved[id] === legacyDefault(id) && saved[id] !== "") {
+        fromDefault.add(id); // an untouched old default becomes the new one
+        continue;
+      }
+      keys[id] = saved[id] as string;
+    }
+    // The user's own key beats a default: the default slot stays empty rather than doubling up.
+    const own = new Set(FACES.filter((f) => !fromDefault.has(f.id)).map((f) => keys[f.id]));
+    for (const id of fromDefault) if (keys[id] && own.has(keys[id])) keys[id] = "";
   } catch {
     /* the defaults */
   }
@@ -40,7 +70,7 @@ export function readHotkeys(storage: Pick<Storage, "getItem"> | undefined = glob
 
 export function writeHotkeys(keys: Hotkeys, storage: Pick<Storage, "setItem"> | undefined = globalThis.localStorage) {
   try {
-    storage?.setItem(HOTKEY_KEY, JSON.stringify(keys));
+    storage?.setItem(HOTKEY_KEY, JSON.stringify({ ...keys, v: HOTKEY_VERSION }));
   } catch {
     /* kept for this run only */
   }

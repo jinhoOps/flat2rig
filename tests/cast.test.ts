@@ -39,24 +39,68 @@ describe("mode memory", () => {
 });
 
 describe("hotkeys", () => {
-  it("defaults to Ctrl+1..7 in button order and Ctrl+0 to clear", () => {
+  it("defaults to Alt+Shift+Q..U in button order and Alt+Shift+I to clear", () => {
     const keys = defaultHotkeys();
     expect([keys.smile, keys.laugh, keys.happy, keys.shy, keys.surprised, keys.clear]).toEqual([
-      "Control+Digit1",
-      "Control+Digit2",
-      "Control+Digit3",
-      "Control+Digit7",
+      "Alt+Shift+KeyQ",
+      "Alt+Shift+KeyW",
+      "Alt+Shift+KeyE",
+      "Alt+Shift+KeyU",
       "",
-      "Control+Digit0",
+      "Alt+Shift+KeyI",
     ]);
+    expect(hotkeyText(keys.smile)).toBe("Alt+Shift+Q");
+  });
+
+  it("round-trips a pressed Alt+Shift letter", () => {
+    const press = acceleratorFromKey({ code: "KeyQ", ctrlKey: false, altKey: true, shiftKey: true, metaKey: false });
+    expect(press).toBe(defaultHotkeys().smile);
   });
 
   it("persists a change, giving a taken key to its new face only", () => {
-    writeHotkeys(assignHotkey(readHotkeys(storage), "smug", "Control+Digit1"), storage);
+    writeHotkeys(assignHotkey(readHotkeys(storage), "smug", "Alt+Shift+KeyQ"), storage);
     const keys = readHotkeys(storage);
-    expect(keys.smug).toBe("Control+Digit1");
+    expect(keys.smug).toBe("Alt+Shift+KeyQ");
     expect(keys.smile).toBe("");
-    expect(keys.laugh).toBe("Control+Digit2");
+    expect(keys.laugh).toBe("Alt+Shift+KeyW");
+  });
+
+  describe("moving from the old Ctrl+digit defaults", () => {
+    const old = { smile: "Control+Digit1", laugh: "Control+Digit2", happy: "Control+Digit3", focused: "Control+Digit4", amused: "Control+Digit5", sleepy: "Control+Digit6", shy: "Control+Digit7", surprised: "", smug: "", clear: "Control+Digit0" };
+    const from = (record: object) => readHotkeys({ getItem: () => JSON.stringify(record) });
+
+    it("starts fresh with the new defaults", () => {
+      expect(readHotkeys({ getItem: () => null })).toEqual(defaultHotkeys());
+    });
+
+    it("moves saved old defaults to the new ones", () => {
+      expect(from(old)).toEqual(defaultHotkeys());
+    });
+
+    it("keeps custom keys and moves only slots still on their own old default", () => {
+      const keys = from({ ...old, smile: "F9", laugh: "Control+Digit5", clear: "" });
+      expect(keys.smile).toBe("F9");
+      expect(keys.laugh).toBe("Control+Digit5");
+      expect(keys.clear).toBe("");
+      expect(keys.happy).toBe("Alt+Shift+KeyE");
+    });
+
+    it("leaves a default slot empty when the user already uses that key elsewhere", () => {
+      const keys = from({ ...old, smug: "Alt+Shift+KeyQ" });
+      expect(keys.smug).toBe("Alt+Shift+KeyQ");
+      expect(keys.smile).toBe("");
+      expect(Object.values(keys).filter((k) => k === "Alt+Shift+KeyQ")).toHaveLength(1);
+    });
+
+    it("is idempotent, and a later pick of an old key sticks", () => {
+      const once = from(old);
+      const store: Record<string, string> = {};
+      writeHotkeys(once, { setItem: (k, v) => void (store[k] = v) });
+      const again = readHotkeys({ getItem: (k) => store[k] ?? null });
+      expect(again).toEqual(once);
+      writeHotkeys(assignHotkey(again, "smile", "Control+Digit1"), { setItem: (k, v) => void (store[k] = v) });
+      expect(readHotkeys({ getItem: (k) => store[k] ?? null }).smile).toBe("Control+Digit1");
+    });
   });
 
   it("falls back to the defaults on a broken record", () => {
