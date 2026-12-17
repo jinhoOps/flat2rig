@@ -26,6 +26,8 @@ PART_INFO = {
     "collar_front": ("accessory", 10, 6, "카라"),
     "arm_R": ("body", 8, 10, "팔 R"),
     "arm_L": ("body", 8, 10, "팔 L"),
+    "arm_R_open": ("body", 8, 10, "팔 R 벌림"),
+    "arm_L_open": ("body", 8, 10, "팔 L 벌림"),
     "back_hair_low": ("body", 14, 12, "뒷머리 아래"),
     "back_hair": ("hair", 16, 14, "뒷머리"),
     "body_inner": ("body", 16, 36, "목"),
@@ -60,10 +62,13 @@ for side in "RL":
     for k, (cols, rows, name) in EYE_INFO.items():
         PART_INFO[f"eye_{side}_{k}"] = ("face", cols, rows, f"{name} {side}")
 
+# Drawn on top and off at rest: the app swaps them in for arm_R/arm_L when the hands are raised apart.
+OPEN_ARMS = ("arm_R_open", "arm_L_open")
 ORDER = (
     ["headdress_back", "back_hair_low", "back_hair", "body_inner", "jacket_torso", "arm_R", "arm_L", "collar_front", "ear_R", "ear_L", "face_base", "nose"]
     + [f"eye_{s}_{k}" for s in "RL" for k in EYE_INFO]
     + ["mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_closed", "mouth_pout", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs", "glasses", "headdress_main"]
+    + list(OPEN_ARMS)
 )
 
 
@@ -135,7 +140,7 @@ def soft_edge_once(parts, fg, order):
     edge = (fg > 0) & (fg < 0.98)
     covered = np.zeros(fg.shape, bool)
     for name in reversed([n for n in order if n in parts]):
-        if name.endswith("_closed") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout"):
+        if name.endswith("_closed") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout") + OPEN_ARMS:
             continue
         l = parts[name]
         solid = l[..., 3] > 0.5 * np.maximum(fg, 1e-3)
@@ -186,7 +191,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
         pivot = cfg["pivots"].get(name)
         pivot = shift(pivot) if pivot else [bounds["x"] + bounds["w"] / 2, bounds["y"] + bounds["h"] / 2]
         part = {"id": name, "name": name, "group": group, "zIndex": z, "pivot": pivot, "meshCols": cols, "meshRows": rows,
-                "src": f"./characters/{pid}/parts/{name}.png", "bounds": bounds, "visible": True, "opacity": 1}
+                "src": f"./characters/{pid}/parts/{name}.png", "bounds": bounds, "visible": name not in OPEN_ARMS, "opacity": 1}
         if name.endswith("_iris") or name.endswith("highlight_main") or name.endswith("_starry"):
             part["clipBy"] = f"eye_{name.split('_')[1]}_sclera"
         if name in ("mouth_tongue", "mouth_teeth"):
@@ -221,7 +226,7 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
     cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
     r = int(max(xs.max() - xs.min(), ys.max() - ys.min()) * 0.65)
     flat = lib.composite([parts[n] for n in draw_order(cfg) if n in parts and not n.startswith("mouth_c") and n not in
-                          ("mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout") and not n.endswith(("_closed", "_starry"))] + [parts["mouth_closed"]], canvas[::-1])
+                          ("mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout") + OPEN_ARMS and not n.endswith(("_closed", "_starry"))] + [parts["mouth_closed"]], canvas[::-1])
     a = flat[max(cy - r, 0) : cy + r, max(cx - r, 0) : cx + r]
     lib.Image.fromarray((a * 255).astype(np.uint8), "RGBA").resize((256, 256), lib.Image.LANCZOS).save(pub / "avatar.png")
 
@@ -298,7 +303,7 @@ def main():
     for part in rig["parts"]:
         name = part["id"]
         lib.save(layers_dir / f"{name}.png", full[name])
-        hidden = name.endswith("_closed") and not name.startswith("mouth") or name.endswith("_starry") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout")
+        hidden = name.endswith("_closed") and not name.startswith("mouth") or name.endswith("_starry") or name in ("mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_pout") + OPEN_ARMS
         listing.append({"name": PART_INFO[name][3], "png": f"layers/{name}.png", "hidden": hidden})
     (out / "work" / cfg["id"] / "psd.json").write_text(
         json.dumps({"width": canvas[0], "height": canvas[1], "layers": listing}, ensure_ascii=False), encoding="utf-8")

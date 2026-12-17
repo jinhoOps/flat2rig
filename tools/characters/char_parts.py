@@ -70,6 +70,64 @@ def place(layer, scale, offset, shape, angle=0.0):
     return np.asarray(out, np.float32) / 255
 
 
+def arm_art(src, name):
+    """An arm drawing cut from the owner's sheet: its own transparent canvas, without the sparkle in the corner."""
+    a = np.asarray(Image.open(next(Path(src).glob(f"{name}.*"))).convert("RGBA"), np.float32) / 255
+    a = a.copy()
+    a[..., 3] *= a[..., 3] > 8 / 255
+    label, _ = ndimage.label(a[..., 3] > 0)
+    for i, sl in enumerate(ndimage.find_objects(label), 1):
+        if sl[0].start >= a.shape[0] - 400 and sl[1].start >= a.shape[1] - 400:  # wholly in the corner: the mark
+            a[..., 3][label == i] = 0
+    return a
+
+
+def place_about(layer, scale, angle, anchor_src, anchor_dst, shape):
+    """canvas = anchor_dst + scale * R(angle) (source - anchor_src); angle in degrees, counter-clockwise on screen."""
+    im = Image.fromarray((layer * 255 + 0.5).astype(np.uint8), "RGBA").convert("RGBa")
+    t = np.deg2rad(angle)
+    m = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]]) / scale
+    off = np.array(anchor_src) - m @ np.array(anchor_dst)
+    out = im.transform((shape[1], shape[0]), Image.AFFINE, (m[0, 0], m[0, 1], off[0], m[1, 0], m[1, 1], off[1]), Image.BICUBIC)
+    return np.asarray(out.convert("RGBA"), np.float32) / 255
+
+
+def feather_cut(layer, reach):
+    """Soften the edge where the drawing was cut off (no outline there) so it can lie on the body without a seam."""
+    solid = layer[..., 3] > 0.5
+    edge = solid & ~ndimage.binary_erosion(solid, iterations=2)
+    line = ndimage.binary_dilation(edge & (layer[..., :3] @ LUMA < 0.5), iterations=10)  # the drawn outline, not a cut
+    cut = edge & ~line
+    if not cut.any():
+        return layer
+    out = layer.copy()
+    out[..., 3] *= lib.smoothstep(0, reach, ndimage.distance_transform_edt(~cut))
+    return out
+
+
+def arm_piece(src, spec, shape):
+    """One arm as the config places it: which drawing, which half or flip, then scale, lean and where its anchor lands."""
+    art = arm_art(src, spec["file"])
+    if "half" in spec:
+        keep = np.zeros(art.shape[1], np.float32)
+        mid = art.shape[1] // 2
+        keep[:mid] = spec["half"] == "left"
+        keep[mid:] = spec["half"] == "right"
+        art = only(art, keep[None, :])
+    if spec.get("flip"):
+        art = art[:, ::-1].copy()
+    if "anchor" in spec:  # the lowest rows of the sleeve are its shoulder end
+        ys, xs = np.nonzero(art[..., 3] > 0.5)
+        low = ys > ys.max() - 150
+        anchor_src = [float(xs[low].mean()), float(ys[low].mean())]
+        placed = place_about(art, spec["scale"], spec.get("angle", 0.0), anchor_src, spec["anchor"], shape)
+    else:
+        placed = place_about(art, spec["scale"], 0.0, [0, 0], spec["offset"], shape)
+    if "feather" in spec:
+        placed = feather_cut(placed, spec["feather"])
+    return placed.astype(np.float32)
+
+
 def smile_eyes(src, parts, centres, mid, shape, cfg):
     """The owner's shut smiling eyes, each set on its own eye: centred across on the open upper lash, the arch centred on
     the iris. One scale for both; returns where each went."""
@@ -399,6 +457,7 @@ def build(cfg, original, fg, fused, crops, shape):
     arms = lib.over(read(src, "body_hoodie_arms"), read(src, "body_arms_toward")).astype(np.float32)
     for s in "RL":
         parts[f"arm_{s}"] = only(arms, sides[s])
+    shoulder_art = cfg.get("arms", {})
 
     root = [mid, eye_y - gap * 1.1]
     cfg["chin"] = chin
@@ -409,9 +468,15 @@ def build(cfg, original, fg, fused, crops, shape):
         ys, xs = np.nonzero(parts[f"arm_{s}"][..., 3] > 0.5)
         outer = xs.min() if s == "R" else xs.max()
         shoulder[s] = [float((outer + mid) / 2), float(ys.min() + (ys.max() - ys.min()) * 0.25)]
+    # The owner's newer arm drawings replace the cut of the old sheet; the shoulders (turn points) stay where they were.
+    for key, spec in shoulder_art.items():
+        parts[f"arm_{key}"] = arm_piece(src, spec, (height, width))
     cfg["pivots"] = {"hair_bangs": root, "hair_side_R": [mid - gap * 0.6, root[1]], "hair_side_L": [mid + gap * 0.6, root[1]],
                      "back_hair": [mid, eye_y], "face_base": cfg["headPivot"], "glasses": [mid, eye_y],
                      "headdress_back": cfg["headPivot"], "body_inner": cfg["neckPivot"], "arm_R": shoulder["R"], "arm_L": shoulder["L"]}
+    for s in "RL":
+        if f"arm_{s}_open" in parts:
+            cfg["pivots"][f"arm_{s}_open"] = shoulder[s]
     return parts
 
 
