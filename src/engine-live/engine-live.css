@@ -9,7 +9,7 @@
   margin: 0;
   padding: 10px 12px 10px 26px;
   border: 1px solid var(--line-subtle);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   display: grid;
   gap: 4px;
   font-size: 13px;
@@ -68,7 +68,7 @@ button.engine-link {
 }
 .engine-error {
   border: 1px solid var(--error);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 8px 12px;
   font-size: 13px;
   text-align: left;
@@ -179,7 +179,7 @@ button.pack-remove:hover:not(:disabled) {
   width: max-content;
   max-width: calc(100% - 20px);
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--ok-border);
   background: var(--surface);
   color: var(--ok);
@@ -187,7 +187,7 @@ button.pack-remove:hover:not(:disabled) {
 }
 .engine-confirm {
   border: 1px solid var(--error);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 8px 12px;
 }
 .engine-confirm p {
@@ -243,7 +243,7 @@ button.engine-cta {
   flex: 1;
   min-height: 0;
   border: 1px solid rgba(15, 23, 42, 0.14);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   /* The same light checkerboard as the artwork canvas. */
   background: repeating-conic-gradient(#eceef2 0% 25%, #fff 0% 50%) 0 0 / 24px 24px;
@@ -344,7 +344,7 @@ button.engine-cta {
   width: max-content;
   max-width: calc(100% - 20px);
   padding: 6px 10px 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--warn-border);
   background: var(--surface);
   color: var(--warn);
@@ -408,7 +408,7 @@ button.engine-cta {
   gap: 8px;
   justify-items: center;
   padding: 16px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid rgba(15, 23, 42, 0.12);
   background: rgba(255, 255, 255, 0.95);
   text-align: center;
@@ -423,7 +423,7 @@ button.engine-cta {
   display: flex;
   gap: 2px;
   padding: 3px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(15, 23, 42, 0.12);
   opacity: 0.25;
@@ -451,7 +451,7 @@ button.engine-cta {
   max-width: calc(100vw - 16px);
   display: grid;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: #fff;
   border: 1px solid rgba(15, 23, 42, 0.14);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);

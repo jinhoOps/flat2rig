@@ -5,7 +5,7 @@
 .start-screen .brand-mark { width: 72px; height: 72px; }
 .start-screen h1 { margin: 0 0 14px; }
 .start-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
-.start-choices button { width: 240px; height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 18px; }
+.start-choices button { width: 240px; height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radius-lg); }
 .start-choices strong { font-size: 22px; }
 .start-choices span { color: var(--ink-muted); font-size: 13px; }
 
@@ -15,7 +15,7 @@
 .cast-bar button { display: inline-flex; align-items: center; gap: 6px; }
 .cast-error { padding: 8px 14px 0; }
 .cast-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 180px minmax(280px, 1fr) 360px; grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 12px; }
-.cast-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: 14px; background: var(--glass-t1); }
+.cast-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: var(--radius-sm); background: var(--glass-t1); }
 .cast-card p { margin: 0; overflow-wrap: anywhere; }
 .cast-card button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .cast-card .seg button { flex: 1; }
@@ -29,12 +29,12 @@
 .cast-characters img, .cast-noavatar { width: 96px; height: 96px; object-fit: contain; }
 .cast-stage { min-height: 0; }
 .cast-view-area { flex: 1; min-height: 0; display: flex; justify-content: center; }
-.cast-view { height: 100%; max-width: 100%; border-radius: 10px; overflow: hidden; /* Checks stand for the transparency OBS sees through. */ background: repeating-conic-gradient(#dfe3ea 0 25%, #f4f6f9 0 50%) 0 0 / 24px 24px; }
+.cast-view { height: 100%; max-width: 100%; border-radius: var(--radius-sm); overflow: hidden; /* Checks stand for the transparency OBS sees through. */ background: repeating-conic-gradient(#dfe3ea 0 25%, #f4f6f9 0 50%) 0 0 / 24px 24px; }
 .cast-view iframe { width: 100%; height: 100%; border: 0; }
 .cast-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
 .cast-side > .cast-card { flex-shrink: 0; }
 .cast-track { display: grid; gap: 6px; }
-.cast-dots { width: 100%; max-width: 200px; justify-self: center; aspect-ratio: 4 / 3; border-radius: 10px; background: #101318; fill: #6ef24c; }
+.cast-dots { width: 100%; max-width: 200px; justify-self: center; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); background: #101318; fill: #6ef24c; }
 .cast-arm { fill: none; stroke: var(--warn-strong); stroke-width: 2; }
 .cast-faces { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cast-face { display: flex; flex-direction: column; gap: 2px; }
@@ -45,7 +45,7 @@
 .cast-dot.is-on::before { color: var(--ok); }
 
 .guide-scrim { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--glass-scrim); }
-.guide { width: min(400px, 90vw); max-height: 90vh; overflow-y: auto; padding: 20px; border-radius: 16px; background: #fff; box-shadow: var(--shadow-modal); }
+.guide { width: min(400px, 90vw); max-height: 90vh; overflow-y: auto; padding: 20px; border-radius: var(--radius-lg); background: #fff; box-shadow: var(--shadow-modal); }
 .guide-wide { width: min(520px, 90vw); }
 .guide h2 { margin: 0 0 10px; font-size: 17px; }
 .guide-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }

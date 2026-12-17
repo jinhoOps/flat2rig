@@ -97,7 +97,7 @@ export default function StagePipeline({ ws }: { ws: Workspace }) {
                   style={{
                     textAlign: "center",
                     padding: "2px 3px",
-                    borderRadius: 4,
+                    borderRadius: "var(--radius-xs)",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",

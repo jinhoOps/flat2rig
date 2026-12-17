@@ -66,6 +66,9 @@
   - Sans: `'Pretendard Variable', 'Pretendard', 'Inter', 'Segoe UI', 'Malgun Gothic', sans-serif`
   - Mono: `'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace` (`tabular-nums`)
 - **레이아웃 지오메트리**: [src/style.css](file:///C:/Users/kjh/orca/flat2rig/src/style.css)의 3단 워크벤치(`64px` 헤더 + `240px / 1fr / 292px` 작업 공간 + `32px` 푸터 및 반응형 브레이크포인트)를 유지한다.
+- **모서리 반경(`src/design.css` `:root`)**: 값은 네 개뿐이다. `--radius-xs: 2px`(칩·배지·진행 막대·색 견본), `--radius-sm: 4px`(기본: 버튼·입력·카드·패널·썸네일), `--radius-lg: 6px`(모달·큰 시작 카드), `--radius-pill: 999px`. 점·원형은 `50%`, 서로 맞닿은 분할 버튼은 `0`.
+  - 안쪽 도형의 반경 = 바깥 반경 − (바깥과 안쪽 사이 여백·테두리), 0 아래로는 내리지 않는다. 여백이 바깥 반경 이상이면 안쪽은 역할에 맞는 토큰(버튼이면 `--radius-sm`)을 쓴다.
+  - CSS와 인라인 스타일에 px 반경을 직접 쓰지 않는다.
 
 ---
 
@@ -88,7 +91,7 @@
 - **`.stage`**: 배경은 투명(루트 채광 그라데이션 투과), 아주 옅은 제도판 도트(`rgba(15, 23, 42, 0.065)` / `20px`).
 - **`.canvas-frame`**: 불투명 라이트 체커보드(`#FFFFFF` / `#ECEEF2`), `1px` 테두리(`rgba(15, 23, 42, 0.14)`), 코너 조준선(`.corner`)은 `rgba(15, 23, 42, 0.35)`.
 - **`.canvas-caption`, `.stage-bottom`**: `Layer 2` 플로팅 프로스티드 캡슐로 캔버스 경계 위에서도 선명한 가독성 유지.
-- **`.welcome-drop-zone`**: 점선(`rgba(15, 23, 42, 0.16)`)을 두른 반투명 화이트 아크릴 카드, `.welcome-icon`은 깨끗한 `#FFFFFF` 입체 타일(`border-radius: 18px`), `.welcome-features`는 과한 테두리 배지 대신 은은한 메타 필로 정돈.
+- **`.welcome-drop-zone`**: 점선(`rgba(15, 23, 42, 0.16)`)을 두른 반투명 화이트 아크릴 카드, `.welcome-icon`은 깨끗한 `#FFFFFF` 입체 타일(`border-radius: var(--radius-sm)`), `.welcome-features`는 과한 테두리 배지 대신 은은한 메타 필로 정돈.
 
 ### 5.4 우측 인스펙터 & 모달 (`.inspector`, `.modal`)
 - **`.section-title > span`**: 박스·테두리 없는 담백한 모노스페이스 인덱스(`01`, `02`, `03`).
