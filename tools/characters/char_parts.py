@@ -126,8 +126,9 @@ def feather_cut(layer, reach):
     return out
 
 
-def arm_piece(src, spec, shape):
-    """One arm as the config places it: which drawing, which half or flip, then scale, lean and where its anchor lands."""
+def arm_piece(src, spec, shape, pad=(0, 0, 0, 0)):
+    """One arm as the config places it: which drawing, which half or flip, then scale, lean and where its anchor lands.
+    With "pad" the layer spans the padded canvas, so a hand that reaches past the parts canvas is not cut off."""
     art = arm_art(src, spec["file"])
     if "half" in spec:
         keep = np.zeros(art.shape[1], np.float32)
@@ -141,9 +142,13 @@ def arm_piece(src, spec, shape):
         ys, xs = np.nonzero(art[..., 3] > 0.5)
         low = ys > ys.max() - 150
         anchor_src = [float(xs[low].mean()), float(ys[low].mean())]
-        placed = place_about(art, spec["scale"], spec.get("angle", 0.0), anchor_src, spec["anchor"], shape)
+        anchor_dst, angle = spec["anchor"], spec.get("angle", 0.0)
     else:
-        placed = place_about(art, spec["scale"], 0.0, [0, 0], spec["offset"], shape)
+        anchor_src, anchor_dst, angle = [0, 0], spec["offset"], 0.0
+    if pad[0] or pad[2]:
+        shape = (shape[0] + pad[1] + pad[3], shape[1] + pad[0] + pad[2])
+        anchor_dst = [anchor_dst[0] + pad[0], anchor_dst[1] + pad[1]]
+    placed = place_about(art, spec["scale"], angle, anchor_src, anchor_dst, shape)
     if "feather" in spec:
         placed = feather_cut(placed, spec["feather"])
     return placed.astype(np.float32)
@@ -169,6 +174,31 @@ def smile_eyes(src, parts, centres, mid, shape, cfg):
         parts[f"eye_{s}_closed"] = place(piece, k, offset, shape)
         placed[s] = [round(float(v), 1) for v in offset]
     return placed
+
+
+def tuck(arm, torso, overlap, pad):
+    """An arm that has to draw above the hair but should look to come out from behind the hoodie: its shoulder end is cut
+    away where the hoodie is, except for "overlap" px along the hoodie's edge so that a tilt opens no gap."""
+    deep = ndimage.binary_erosion(torso > 0.5, iterations=overlap)
+    keep = 1 - ndimage.gaussian_filter(deep.astype(np.float32), 1.5)
+    h, w = torso.shape
+    full = np.ones(arm.shape[:2], np.float32)
+    full[pad[1] : pad[1] + h, pad[0] : pad[0] + w] = keep
+    return only(arm, full)
+
+
+def under_torso(body, torso, mid, spec):
+    """The bare body kept to what the hoodie covers: a torso narrower than the body it was drawn over would let bare
+    shoulders and arms stick out. The neck above the collar stays."""
+    solid = torso > 0.5
+    cols = np.arange(solid.shape[1])[None, :]
+    any_row = solid.any(1)
+    left = np.where(any_row, solid.argmax(1), solid.shape[1])
+    right = np.where(any_row, solid.shape[1] - 1 - solid[:, ::-1].argmax(1), -1)
+    inside = (cols >= left[:, None]) & (cols <= right[:, None])  # spans the collar's V notch too
+    inside = ndimage.binary_erosion(inside, iterations=spec["inset"])
+    neck = (np.abs(cols - mid) <= spec["neckHalf"]) & (np.arange(solid.shape[0])[:, None] < spec["neckTo"])
+    return only(body, ndimage.gaussian_filter((inside | neck).astype(np.float32), 1))
 
 
 def only(layer, mask):
@@ -476,13 +506,20 @@ def build(cfg, original, fg, fused, crops, shape):
         low = cfg["lower"]  # skirt and legs under the hoodie's hem, one layer with it so a sway cannot part them
         return lib.over(top, place(loose(src, low["file"]), low["scale"], low["offset"], shape)).astype(np.float32)
 
-    parts["jacket_torso"] = dressed(body)
-    if cfg.get("raisedTorso"):
+    if "torso" in cfg:  # a set of its own torsos (arms down, arms raised), each placed by one scale and offset
+        placed = {k: place(loose(src, v["file"]), v["scale"], v["offset"], shape) for k, v in cfg["torso"].items()}
+        parts["jacket_torso_down"] = dressed(placed["down"])
+        parts["jacket_torso"] = dressed(placed["up"])
+    else:
+        parts["jacket_torso"] = dressed(body)
+    if cfg.get("raisedTorso") and "torso" not in cfg:
         # The owner's torso with both arms raised (no sleeves at the sides) is the base; the drawing with the sleeves
         # hanging stays as a spare the build cuts the per-side sleeve layers from.
         parts["jacket_torso_down"] = parts["jacket_torso"]
         parts["jacket_torso"] = dressed(cutout(src, cfg["raisedTorso"]))
     parts["body_inner"] = only(read(src, "body_neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
+    if "bodyUnderTorso" in cfg:
+        parts["body_inner"] = under_torso(parts["body_inner"], placed["down"][..., 3], mid, cfg["bodyUnderTorso"])
     arms = lib.over(read(src, "body_hoodie_arms"), read(src, "body_arms_toward")).astype(np.float32)
     for s in "RL":
         parts[f"arm_{s}"] = only(arms, sides[s])
@@ -499,7 +536,9 @@ def build(cfg, original, fg, fused, crops, shape):
         shoulder[s] = [float((outer + mid) / 2), float(ys.min() + (ys.max() - ys.min()) * 0.25)]
     # The owner's newer arm drawings replace the cut of the old sheet; the shoulders (turn points) stay where they were.
     for key, spec in shoulder_art.items():
-        parts[f"arm_{key}"] = arm_piece(src, spec, (height, width))
+        parts[f"arm_{key}"] = arm_piece(src, spec, (height, width), cfg["pad"])
+        if "tuck" in spec:  # behind the raised torso: that is what shows while the arm is up
+            parts[f"arm_{key}"] = tuck(parts[f"arm_{key}"], placed["up"][..., 3], spec["tuck"], cfg["pad"])
     cfg["pivots"] = {"hair_bangs": root, "hair_side_R": [mid - gap * 0.6, root[1]], "hair_side_L": [mid + gap * 0.6, root[1]],
                      "back_hair": [mid, eye_y], "face_base": cfg["headPivot"], "glasses": [mid, eye_y],
                      "headdress_back": cfg["headPivot"], "body_inner": cfg["neckPivot"], "arm_R": shoulder["R"], "arm_L": shoulder["L"]}
