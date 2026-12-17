@@ -1,9 +1,9 @@
 name: Release Desktop Build
 
+# Releases are built and signed on the owner's PC (tools/release/build-local.mjs); the signing
+# key is not in this repository's secrets. Run by hand only once those secrets exist.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 jobs:
   release:
