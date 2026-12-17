@@ -7,6 +7,8 @@
 //        E  C with the app window minimized
 //        H  C with the app window covered by another window
 //        F  C with the pet window up and the main window minimized
+//        after C: P preview capped at 30 fps, O preview switched off, Q camera window capped at 30 fps,
+//        R camera at 15 fps
 // The app's own window is read through WebView2's debugging port (own port, own profile folder); the
 // OBS stand-in is a separate Edge started here that loads the address `OBS에 추가` gives, at 720x1080.
 // No camera picture is read or saved: only counters of animation frames and process load.
@@ -154,8 +156,26 @@ try {
     for (const f of main.frames()) await f.evaluate(countFrames).catch(() => {});
   };
 
+  // Choices left to the owner, tried on the running pages without a rebuild (cases P, O, Q, R).
+  const capFrames = (fps) => {
+    window.__f2rRaf ??= window.requestAnimationFrame;
+    const raf = window.__f2rRaf.bind(window), gap = 1000 / fps;
+    let next = 0, frame = -1, run = false;
+    window.requestAnimationFrame = fps ? (cb) => raf(function tick(now) {
+      if (now !== frame) { frame = now; run = now >= next - 2; if (run) next = Math.max(next + gap, now); }
+      if (run) cb(now); else raf(tick);
+    }) : raf;
+  };
+  const previewFrame = () => main.frames().find((f) => /127\.0\.0\.1/.test(f.url()));
+  const cameraRate = (frameRate) => trackerPage().evaluate((r) => document.querySelector("video").srcObject.getVideoTracks()[0].applyConstraints({ width: { ideal: 640 }, height: { ideal: 480 }, frameRate: r }), frameRate);
   for (const c of caseList.split(",").filter((x) => x !== "A")) {
     let cover;
+    const shown = main.getByLabel("캐릭터 보기");
+    if (c === "P") await previewFrame().evaluate(capFrames, 30);
+    if (c === "O") await shown.click();
+    if (c === "Q") await trackerPage().evaluate(capFrames, 30);
+    if (c === "R") await cameraRate(15);
+    if ("POQR".includes(c)) await sleep(5000);
     if (c === "C" || c === "D") {
       const camera = main.locator('[data-action="cast-camera"]');
       const arms = main.locator('[data-setting="arms"]');
@@ -201,6 +221,14 @@ try {
       obs: await frameCount(obsPage),
       tracker: trackerPage() ? await frameCount(trackerPage()) : {},
     };
+    // Utilization in percent says little without the card's clock: log both, where there is nvidia-smi.
+    const card = [];
+    const smi = spawn("nvidia-smi", ["--query-gpu=utilization.gpu,clocks.sm,power.draw", "--format=csv,noheader,nounits", "-l", "2"]);
+    smi.on("error", () => {});
+    smi.stdout.on("data", (d) => card.push(...String(d).trim().split("\n").map((l) => l.split(",").map(Number))));
+    // The preview before it is put away and after it is back: the character only, never the camera.
+    const shot = (name) => main.locator(".cast-view").screenshot({ path: path.join(outDir, `preview-${name}-${suffix}.png`) }).catch(() => {});
+    if (c === "C") await shot("before-rest");
     const t0 = Date.now();
     const out = path.join(outDir, `bc-${c}-${suffix}.json`);
     execFileSync("powershell", ["-NoProfile", "-File", path.join(here, "measure.ps1"), "-Case", `${c}-${suffix}`,
@@ -212,17 +240,25 @@ try {
       tracker: trackerPage() ? await frameCount(trackerPage()) : {},
     };
     const result = JSON.parse(fs.readFileSync(out, "utf8").replace(/^\uFEFF/, ""));
+    smi.kill();
+    const mean = (i) => (card.length ? Math.round(card.reduce((n, r) => n + r[i], 0) / card.length) : null);
+    result.card = { utilPct: mean(0), clockMHz: mean(1), watts: mean(2) };
     result.fps = { main: diff(before.main, after.main, s), obs: diff(before.obs, after.obs, s), tracker: diff(before.tracker, after.tracker, s) };
     result.camera = await trackerState();
     result.socketPerSecond = Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, { n: Math.round((v.n / s) * 10) / 10, kB: Math.round(v.bytes / s / 1024) }]));
     result.trackerText = await main.locator('[data-camera]').first().textContent().catch(() => "");
     fs.writeFileSync(out, JSON.stringify(result, null, 2));
     console.log("done", c, JSON.stringify(result.fps), "cpu", result.cpuTotalPct, "gpu", result.gpuTotalPct);
+    if (c === "P") await previewFrame().evaluate(capFrames, 0);
+    if (c === "O") { await shown.click(); await sleep(5000); }
+    if (c === "Q") await trackerPage().evaluate(capFrames, 0);
+    if (c === "R") await cameraRate(30);
     cover?.kill();
     if (c === "F") await main.evaluate(() => window.__TAURI_INTERNALS__.invoke("close_pet_window"));
     if (c === "E" || c === "F") {
       ps("minimize.ps1", "-Id", String(app.pid), "-Restore");
       await sleep(5000);
+      if (c === "E") await shot("after-rest");
     }
   }
   await obsBrowser.close().catch(() => {});
