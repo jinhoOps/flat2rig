@@ -13,6 +13,8 @@ const NODE_URL: &str = if cfg!(windows) {
 };
 const GUIDE_URL: &str = "https://jinhoops.github.io/flat2rig/start.html";
 const GUIDE_ANCHORS: [&str; 4] = ["node", "engine", "broadcast", "faq"];
+/// Where a new version can be downloaded by hand when the in-app update cannot install it.
+const RELEASES_URL: &str = "https://github.com/jinhoOps/flat2rig/releases/latest";
 
 impl EngineHost {
     pub(super) fn link(&self, target: &str, anchor: Option<&str>) -> Result<String, String> {
@@ -24,6 +26,7 @@ impl EngineHost {
                 Some(_) => Err("열 수 없는 링크입니다.".into()),
             },
             "source" => Ok(SOURCE_URL.into()),
+            "releases" => Ok(RELEASES_URL.into()),
             "studio" => self
                 .running_info()
                 .filter(|(_, _, ready)| *ready)

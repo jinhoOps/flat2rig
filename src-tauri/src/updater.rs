@@ -149,7 +149,7 @@ pub async fn check_app_update(
                 signed: true,
                 endpoint_used: endpoint,
                 release_url: GITHUB_RELEASES_PAGE.into(),
-                message: format!("서명 검증이 가능한 새 버전 v{latest}을(를) 찾았습니다."),
+                message: format!("v{latest}을 바로 설치할 수 있습니다."),
             })
         }
         Ok(None) => {
@@ -165,7 +165,7 @@ pub async fn check_app_update(
                 signed: true,
                 endpoint_used: endpoint,
                 release_url: GITHUB_RELEASES_PAGE.into(),
-                message: format!("현재 최신 버전(v{current_version})을 사용 중입니다."),
+                message: "새로 나온 버전이 없습니다.".to_string(),
             })
         }
         Err(updater_err) => {
@@ -195,7 +195,7 @@ pub async fn check_app_update(
                                 endpoint_used: endpoint,
                                 release_url,
                                 message: format!(
-                                    "릴리스 v{clean_latest}이(가) 있지만 서명 매니페스트(latest.json)가 없어 자동 설치를 건너뛰었습니다. 릴리스 페이지에서 직접 확인해 주세요."
+                                    "v{clean_latest}은 앱에서 바로 설치할 수 없습니다. 다운로드 페이지에서 설치 파일을 받아 실행해 주세요."
                                 ),
                             });
                         }
@@ -208,7 +208,7 @@ pub async fn check_app_update(
                             signed: false,
                             endpoint_used: endpoint,
                             release_url,
-                            message: format!("현재 최신 버전(v{current_version})입니다."),
+                            message: "새로 나온 버전이 없습니다.".to_string(),
                         });
                     }
                 }
@@ -224,7 +224,7 @@ pub async fn check_app_update(
                 endpoint_used: endpoint,
                 release_url: GITHUB_RELEASES_PAGE.into(),
                 message: format!(
-                    "업데이트 피드에 연결하지 못했습니다(오프라인 또는 릴리스 미배포): {updater_err}"
+                    "새 버전 정보를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 확인해 주세요. ({updater_err})"
                 ),
             })
         }
@@ -242,7 +242,7 @@ pub async fn install_app_update(
         .map_err(|_| "Updater lock poisoned".to_string())?
         .take()
     else {
-        return Err("설치할 업데이트가 없습니다. 먼저 업데이트 확인을 실행하세요.".into());
+        return Err("설치할 새 버전이 없습니다. 「다시 확인」을 먼저 눌러 주세요.".into());
     };
 
     let mut started = false;
@@ -265,7 +265,7 @@ pub async fn install_app_update(
             },
         )
         .await
-        .map_err(|e| format!("업데이트 다운로드 또는 설치 실패: {e}"))?;
+        .map_err(|e| format!("새 버전을 받거나 설치하지 못했습니다. 잠시 뒤 다시 해 보거나 다운로드 페이지에서 직접 받아 주세요. ({e})"))?;
 
     Ok(())
 }

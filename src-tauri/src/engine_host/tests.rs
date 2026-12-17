@@ -798,6 +798,10 @@ fn real_engine() {
 fn only_fixed_links_can_be_opened() {
     let host = EngineHost::new(PathBuf::new());
     assert_eq!(host.link("source", None).unwrap(), SOURCE_URL);
+    assert_eq!(
+        host.link("releases", None).unwrap(),
+        "https://github.com/jinhoOps/flat2rig/releases/latest"
+    );
     assert!(host
         .link("nodejs", None)
         .unwrap()

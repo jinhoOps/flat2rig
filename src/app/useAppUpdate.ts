@@ -3,11 +3,14 @@ import { checkAppUpdate, desktop, getAppVersion, installAppUpdate, type UpdateCh
 import type { TaskRunner } from "./useTaskRunner";
 import type { WorkspaceView } from "./useWorkspaceView";
 
-/** App version, update check and install. */
-export function useAppUpdate(runner: TaskRunner, view: WorkspaceView) {
+/**
+ * App version, update check and install. `saveFirst` writes the open work; on Windows the installer
+ * closes the app as soon as the download is done.
+ */
+export function useAppUpdate(runner: TaskRunner, view: WorkspaceView, saveFirst: () => Promise<boolean> = async () => true) {
   const { notify, setError } = runner;
   const { setModal } = view;
-  const [appVersion, setAppVersion] = useState("0.2.0-3");
+  const [appVersion, setAppVersion] = useState("");
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateCustomUrl, setUpdateCustomUrl] = useState("");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -36,7 +39,7 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView) {
         signed: false,
         endpointUsed: customUrl ?? updateCustomUrl,
         releaseUrl: "https://github.com/jinhoOps/flat2rig/releases",
-        message: String(e),
+        message: `인터넷 연결을 확인한 뒤 다시 눌러 주세요. (${String(e)})`,
       });
     } finally {
       setCheckingUpdate(false);
@@ -46,6 +49,10 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView) {
     setInstallingUpdate(true);
     setUpdateProgressPct(0);
     try {
+      if (!(await saveFirst())) {
+        setError("하던 작업을 저장하지 못해 업데이트를 멈췄습니다. 파일 메뉴에서 저장한 뒤 다시 눌러 주세요.");
+        return;
+      }
       await installAppUpdate((ev) => {
         if (ev.event === "Started") {
           setUpdateProgressPct(0);
@@ -57,7 +64,7 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView) {
         }
       });
       setUpdateDownloaded(true);
-      notify("업데이트 설치 준비가 완료되었습니다. 앱을 재시작하면 적용됩니다.");
+      notify("새 버전을 설치했습니다. 앱을 다시 열면 적용됩니다.");
     } catch (e) {
       setError(String(e));
     } finally {

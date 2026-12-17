@@ -28,7 +28,6 @@ export function useWorkspace() {
   const runner = useTaskRunner();
   const store = useProjectStore(runner);
   const view = useWorkspaceView();
-  const appUpdate = useAppUpdate(runner, view);
   const models = useModels(runner, view);
   const rig = useRigMeshes(runner, store);
   const partList = usePartList(runner, store, view);
@@ -41,6 +40,8 @@ export function useWorkspace() {
   const analysis = useFaceAnalysis(runner, store, view);
   const autoSeparation = useAutoSeparation(runner, store, view, models, prompts);
   const library = useLibrary(runner, store, rig);
+  // Installing closes the app at once on Windows, so the open work is saved first.
+  const appUpdate = useAppUpdate(runner, view, library.flush);
   const doc = useDocument(runner, store, view, rig, prompts, autoSeparation, library);
   const exports = useExports(runner, store, view, rig, library);
   const seeThrough = useSeeThrough(runner, view, doc);

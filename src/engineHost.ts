@@ -126,8 +126,8 @@ export function engineCharacterSources(folder: string): Promise<{ flat2rig: stri
 export const GUIDE_ANCHORS = ["node", "engine", "broadcast", "faq"] as const;
 export type GuideAnchor = (typeof GUIDE_ANCHORS)[number];
 
-/** Fixed pages only: the Node.js installer, the LangCore source, the running studio, or our setup page. */
-export function engineOpenLink(target: "nodejs" | "source" | "studio"): Promise<void>;
+/** Fixed pages only: the Node.js installer, the LangCore source, the running studio, our setup page, or our latest release. */
+export function engineOpenLink(target: "nodejs" | "source" | "studio" | "releases"): Promise<void>;
 export function engineOpenLink(target: "guide", anchor?: GuideAnchor): Promise<void>;
 export function engineOpenLink(target: string, anchor?: GuideAnchor): Promise<void> {
   return call("engine_open_link", anchor ? { target, anchor } : { target });

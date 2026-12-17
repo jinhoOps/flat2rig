@@ -1,4 +1,5 @@
-import { Download, RefreshCw } from "lucide-react";
+import { Download, ExternalLink, RefreshCw } from "lucide-react";
+import { engineOpenLink } from "../../engineHost";
 import { desktop, relaunchApp } from "../../native";
 import type { Workspace } from "../useWorkspace";
 
@@ -18,45 +19,41 @@ export default function UpdatesModal({ ws }: { ws: Workspace }) {
     setModal,
     dirty,
   } = ws;
+  const status = updateInfo?.status;
+  const title =
+    status === "available"
+      ? `새 버전 v${updateInfo?.latestVersion ?? ""}이 나왔습니다`
+      : status === "unsigned-release"
+        ? `새 버전 v${updateInfo?.latestVersion ?? ""}은 직접 받아야 합니다`
+        : status === "up-to-date"
+          ? "최신 버전입니다"
+          : checkingUpdate
+            ? "새 버전을 찾는 중…"
+            : "새 버전을 확인하지 못했습니다";
   return (
     <>
-      <h2>앱 버전 및 자동 업데이트</h2>
+      <h2>앱 업데이트</h2>
       <p>
-        현재 설치된 버전은 <strong>v{appVersion}</strong>입니다. 서명 검증(Minisign)된 공식 업데이트
-        매니페스트만 자동 설치합니다.
+        지금 쓰는 버전은 <strong>v{appVersion}</strong>입니다.
       </p>
       <div className="update-box">
         <div className="model-row-head">
           <div>
-            <strong>
-              {updateInfo?.status === "available"
-                ? `새 버전 v${updateInfo.latestVersion ?? ""} 사용 가능`
-                : updateInfo?.status === "unsigned-release"
-                  ? `릴리스 v${updateInfo.latestVersion ?? ""} (수동 다운로드 안내)`
-                  : updateInfo?.status === "up-to-date"
-                    ? "최신 버전 사용 중"
-                    : checkingUpdate
-                      ? "업데이트 확인 중…"
-                      : "업데이트 상태"}
-            </strong>
-            <small>{updateInfo?.message ?? "업데이트 확인 버튼을 눌러 최신 배포 버전을 조회하세요."}</small>
+            <strong>{title}</strong>
+            {updateInfo?.message && <small>{updateInfo.message}</small>}
           </div>
           <span
             className={`prov-chip ${
-              updateInfo?.status === "available"
-                ? "prov-manual"
-                : updateInfo?.status === "up-to-date"
-                  ? "prov-model"
-                  : "prov-estimated"
+              status === "available" ? "prov-manual" : status === "up-to-date" ? "prov-model" : "prov-estimated"
             }`}
           >
-            {updateInfo?.status === "available"
+            {status === "available"
               ? "설치 가능"
-              : updateInfo?.status === "up-to-date"
+              : status === "up-to-date"
                 ? "최신"
-                : updateInfo?.status === "unsigned-release"
-                  ? "서명 미배포"
-                  : "대기"}
+                : status === "unsigned-release"
+                  ? "직접 받기"
+                  : "확인 필요"}
           </span>
         </div>
         {updateInfo?.notes && <pre className="update-notes">{updateInfo.notes}</pre>}
@@ -66,39 +63,48 @@ export default function UpdatesModal({ ws }: { ws: Workspace }) {
           </div>
         )}
       </div>
-      <label className="style-preset-field" style={{ marginTop: 10 }}>
-        <span>업데이트 매니페스트 URL (선택 · 비우면 공식 GitHub Releases 사용)</span>
-        <input
-          type="url"
-          placeholder="https://github.com/jinhoOps/flat2rig/releases/latest/download/latest.json"
-          value={updateCustomUrl}
-          disabled={checkingUpdate || installingUpdate}
-          onChange={(e) => setUpdateCustomUrl(e.target.value)}
-        />
-      </label>
+      {status === "available" && !updateDownloaded && (
+        <p className="welcome-note">
+          설치를 누르면 하던 작업을 저장한 뒤 앱이 잠시 닫히고, 새 버전으로 다시 열립니다.
+        </p>
+      )}
       <div className="two-buttons" style={{ marginTop: 14 }}>
         <button disabled={checkingUpdate || installingUpdate} onClick={() => void runUpdateCheck()}>
           <RefreshCw size={14} className={checkingUpdate ? "spin" : ""} />
-          {checkingUpdate ? "확인 중…" : "지금 다시 확인"}
+          {checkingUpdate ? "확인 중…" : "다시 확인"}
         </button>
         {updateDownloaded ? (
           // A restart does not pass the close question, so unsaved work has to be saved first.
           <button className="primary" disabled={dirty} onClick={() => void relaunchApp()}>
-            {dirty ? "작업을 저장하면 재시작할 수 있습니다" : "앱 재시작하여 업데이트 적용"}
+            {dirty ? "작업을 저장하면 다시 열 수 있습니다" : "다시 열어 새 버전 쓰기"}
           </button>
-        ) : updateInfo?.status === "available" ? (
-          <button
-            className="primary"
-            disabled={installingUpdate || !desktop}
-            onClick={() => void runUpdateInstall()}
-          >
+        ) : status === "available" ? (
+          <button className="primary" disabled={installingUpdate || !desktop} onClick={() => void runUpdateInstall()}>
             <Download size={14} />
-            {installingUpdate ? `설치 중 (${updateProgressPct ?? 0}%)` : "지금 다운로드 및 설치"}
+            {installingUpdate ? `받는 중 (${updateProgressPct ?? 0}%)` : "지금 설치"}
+          </button>
+        ) : status === "unsigned-release" || status === "unavailable" ? (
+          <button onClick={() => void engineOpenLink("releases")}>
+            <ExternalLink size={14} />
+            다운로드 페이지 열기
           </button>
         ) : (
           <button onClick={() => setModal(null)}>닫기</button>
         )}
       </div>
+      <details className="update-advanced" style={{ marginTop: 12 }}>
+        <summary>고급: 다른 업데이트 주소로 확인</summary>
+        <label className="style-preset-field" style={{ marginTop: 8 }}>
+          <span>비워 두면 공식 주소를 씁니다.</span>
+          <input
+            type="url"
+            placeholder="https://github.com/jinhoOps/flat2rig/releases/latest/download/latest.json"
+            value={updateCustomUrl}
+            disabled={checkingUpdate || installingUpdate}
+            onChange={(e) => setUpdateCustomUrl(e.target.value)}
+          />
+        </label>
+      </details>
     </>
   );
 }
