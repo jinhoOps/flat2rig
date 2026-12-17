@@ -186,10 +186,14 @@ export interface CastSettings {
   showCharacter: boolean;
   /** List the engine's own sample characters (hidden unless one of them is the chosen one). */
   showSamples: boolean;
+  /** The camera window tracks at 30 fps, for one PC that also runs the game. */
+  limitCamera: boolean;
+  /** The note about saving CPU was closed. */
+  saverHintSeen: boolean;
 }
 
 export const SETTINGS_KEY = "flat2rig.cast";
-const DEFAULTS: CastSettings = { tracking: "webcam", camera: "", mic: "", lipSync: false, arms: false, iphoneIp: "", showCharacter: true, showSamples: false };
+const DEFAULTS: CastSettings = { tracking: "webcam", camera: "", mic: "", lipSync: false, arms: false, iphoneIp: "", showCharacter: true, showSamples: false, limitCamera: false, saverHintSeen: false };
 
 export function readSettings(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): CastSettings {
   try {

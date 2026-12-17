@@ -283,6 +283,18 @@ export default function CastScreen() {
             <input type="checkbox" checked={settings.showCharacter} onChange={(e) => save({ showCharacter: e.target.checked })} />
             캐릭터 보기
           </label>
+          {running && !settings.saverHintSeen && (
+            <div className="cast-hint" role="note">
+              <p className="tiny">
+                캐릭터 보기를 끄면 CPU를 아낄 수 있어요. OBS 화면은 그대로예요.
+                <br />
+                한 대로 게임과 방송을 같이 한다면 「카메라 30fps로 줄이기」도 켤 수 있어요.
+              </p>
+              <button type="button" className="cast-reset" data-action="cast-hint-close" onClick={() => save({ saverHintSeen: true })}>
+                닫기
+              </button>
+            </div>
+          )}
         </section>
 
         <div className="cast-side">

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { previewUrl } from "../src/cast/logic";
 
-const script = readFileSync("src-tauri/src/cast/preview_cap.js", "utf8");
+const script = ["preview_cap", "frame_cap"].map((name) => readFileSync(`src-tauri/src/cast/${name}.js`, "utf8")).join("");
 
 /** A window with a hand-driven display; the plugin wraps the script in a function like this. */
 function page(address: string, top = false) {
