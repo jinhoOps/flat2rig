@@ -6,6 +6,17 @@ import type { Project } from "../types";
 export const CHLOE_ID = "f2r-chloe";
 export const CHLOE_LABEL = "클로이 (기본 캐릭터)";
 
+/**
+ * The character to show: the saved one while it is still installed, else Chloe, else one of the
+ * user's own (`f2r-`). Never one of the engine's built-in characters, and never a missing id, which
+ * would leave the engine on its own default. `undefined` only when we have none.
+ */
+export function pickCharacter(packs: readonly { id: string }[], saved: string | null | undefined): string | undefined {
+  if (saved && packs.some((p) => p.id === saved)) return saved;
+  if (packs.some((p) => p.id === CHLOE_ID)) return CHLOE_ID;
+  return packs.find((p) => p.id.startsWith("f2r-"))?.id;
+}
+
 export type SetupView =
   | "checking"
   | "node"

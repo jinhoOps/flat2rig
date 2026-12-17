@@ -17,6 +17,7 @@ import {
   isEngineGone,
   latestOnly,
   packSources,
+  pickCharacter,
   statusClientIds,
   statusExpressions,
   talkClip,
@@ -316,7 +317,7 @@ export async function removeCharacter(id: string) {
     // The engine was restarted, so the other window reloads its stage.
     bumpEpoch();
     if (!chosen) return;
-    const next = state.packs.find((p) => p.id !== id)?.id;
+    const next = pickCharacter(state.packs.filter((p) => p.id !== id), undefined);
     if (!next) {
       write(CHARACTER_KEY, undefined);
       set({ character: undefined });
@@ -345,6 +346,14 @@ export async function restoreChloe() {
   } finally {
     set({ busy: null });
   }
+}
+
+/**
+ * What the engine is told to show. A saved id whose pack is gone becomes Chloe (not the engine's own
+ * default); with the list not read yet, the saved id is passed on as it is.
+ */
+export function shownCharacter(): string | undefined {
+  return state.packs.length ? pickCharacter(state.packs, state.character) : state.character;
 }
 
 export function selectCharacter(id: string) {
@@ -402,7 +411,8 @@ export async function connectStage(options: { timeoutMs?: number; pollMs?: numbe
     try {
       const reply = await host.engineAgentStatus();
       if (statusClientIds(reply).some((id) => !oldClients.includes(id))) {
-        if (state.character) await host.engineAgentState({ characterId: state.character });
+        const shown = shownCharacter();
+        if (shown) await host.engineAgentState({ characterId: shown });
         await host.engineAgentState({ expression: "default", params: null });
         dropFace();
         // The character's expression list arrives a moment after the switch.
@@ -552,7 +562,8 @@ export async function castCharacter(id: string) {
 
 /** Sends the character and face to a page that has just connected. */
 export async function syncCast() {
-  if (state.character) await host.engineAgentState({ characterId: state.character });
+  const shown = shownCharacter();
+  if (shown) await host.engineAgentState({ characterId: shown });
   const params = current();
   lastSent = JSON.stringify(params);
   await host.engineAgentState({ expression: state.expression, params });

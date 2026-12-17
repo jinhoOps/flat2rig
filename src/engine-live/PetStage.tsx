@@ -5,7 +5,7 @@ import { Lock, Maximize2, Move, X } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import * as host from "../engineHost";
 import { closePetWindow, openPetWindow, setPetPassthrough } from "../native";
-import { explainError, isEngineGone, statusClientIds, type EngineError } from "./logic";
+import { explainError, isEngineGone, pickCharacter, statusClientIds, type EngineError } from "./logic";
 import { defaultFraming, FRAMINGS, framingKey, readFrameData, readFraming, writeFraming } from "./framing";
 import EngineView from "./EngineView";
 import { CHARACTER_KEY, engineDir, EPOCH_KEY } from "./store";
@@ -39,7 +39,10 @@ async function selectWhenConnected(alive: () => boolean) {
     else if (ids && (ids.some((id) => !before.has(id)) || (i > 30 && ids.length))) break;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  const character = stored(CHARACTER_KEY);
+  const saved = stored(CHARACTER_KEY);
+  // A saved id whose pack is gone must not leave the engine on its own default character.
+  const packs = await host.engineListPacks(engineDir()).catch(() => []);
+  const character = packs.length ? pickCharacter(packs, saved) : saved;
   if (alive() && character) await host.engineAgentState({ characterId: character });
 }
 
