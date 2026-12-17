@@ -16,8 +16,8 @@ export interface ArmValues {
   ParamArmR: number;
 }
 
-/** Full swing of each parameter. The engine's own gyro tracking stops at the same value. */
-export const ARM_MAX = 0.35;
+/** Full swing of each parameter. The engine turns an arm by value × 0.25 rad: about 8.6 degrees. */
+export const ARM_MAX = 0.6;
 /** Upper arm away from straight down, in degrees, for someone sitting at rest. */
 export const REST_DEG = 25;
 /** Movement around the rest that is ignored. */
@@ -35,6 +35,15 @@ const EDGE = 0.02;
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
 /** The model guesses points outside the picture and still calls them visible. */
 const inPicture = ([x, y]: PosePoint) => x >= -EDGE && x <= 1 + EDGE && y >= -EDGE && y <= 1 + EDGE;
+
+/**
+ * The points worth drawing, in the pose's order; null for one the model did not see. A wrist whose
+ * elbow is outside the picture is a guess, as for the angle.
+ */
+export function drawnPoints(pose: Pose): (PosePoint | null)[] {
+  if (pose.length < 6) return [];
+  return pose.map((p, i) => (p[2] >= VISIBLE && inPicture(p) && (i < 4 || inPicture(pose[i - 2])) ? p : null));
+}
 
 /**
  * How far one arm is raised: 0 hangs straight down, 90 is level, 180 straight up, measured against

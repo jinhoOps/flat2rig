@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import * as host from "../engineHost";
 import { setArms } from "../engine-live/store";
 import { closeTracker, onTracker, openTracker } from "./api";
-import { createArms } from "./arms";
+import { createArms, drawnPoints, LOST_MS, type Pose } from "./arms";
 import { trackingText, type CastSettings, type TrackerReport } from "./logic";
 
 interface Phone {
@@ -20,13 +20,31 @@ interface Phone {
 
 const PHONE_POLL_MS = 1500;
 
-function Dots({ points }: { points: [number, number][] }) {
+/** Shoulder to shoulder, then shoulder–elbow–wrist on each side (indices into a pose). */
+const BONES = [[0, 1], [0, 2], [2, 4], [1, 3], [3, 5]];
+
+/** Mirrored, as in a mirror. */
+const place = ([x, y]: readonly number[]) => ({ x: (1 - x) * 320, y: y * 240 });
+
+function Dots({ points, pose }: { points: [number, number][]; pose: Pose | null }) {
+  const body = pose ? drawnPoints(pose) : [];
+  const arms = body.some(Boolean);
   return (
-    <svg className="cast-dots" viewBox="0 0 320 240" role="img" aria-label="얼굴 점 그림">
-      {points.map(([x, y], i) => (
-        // Mirrored, as in a mirror.
-        <circle key={i} cx={(1 - x) * 320} cy={y * 240} r="3" />
+    <svg className="cast-dots" viewBox="0 0 320 240" role="img" aria-label={arms ? "얼굴·팔 점 그림" : "얼굴 점 그림"}>
+      {points.map((p, i) => (
+        <circle key={i} cx={place(p).x} cy={place(p).y} r="3" />
       ))}
+      {arms && (
+        <g className="cast-arm">
+          {BONES.map(([a, b]) => {
+            const from = body[a];
+            const to = body[b];
+            if (!from || !to) return null;
+            return <line key={`${a}-${b}`} x1={place(from).x} y1={place(from).y} x2={place(to).x} y2={place(to).y} />;
+          })}
+          {body.map((p, i) => p && <circle key={i} cx={place(p).x} cy={place(p).y} r="5" />)}
+        </g>
+      )}
     </svg>
   );
 }
@@ -52,6 +70,8 @@ export default function TrackingPanel({
   const [phone, setPhone] = useState<Phone | null>(null);
   const [arm, setArm] = useState<"" | "found" | "missing" | "error">("");
   const arms = useRef(createArms());
+  /** The newest body points, only while an arm is being followed. */
+  const [body, setBody] = useState<Pose | null>(null);
   const following = running && settings.tracking === "webcam" && settings.arms && tracker.camera === "on";
   const followingRef = useRef(following);
   followingRef.current = following;
@@ -60,8 +80,16 @@ export default function TrackingPanel({
     if (following) return;
     arms.current = createArms();
     setArm("");
+    setBody(null);
     setArms(null);
   }, [following]);
+
+  // Reports that stop coming must not leave old points on screen.
+  useEffect(() => {
+    if (!body) return;
+    const timer = window.setTimeout(() => setBody(null), LOST_MS);
+    return () => window.clearTimeout(timer);
+  }, [body]);
 
   useEffect(() => {
     const listening = onTracker((next) => {
@@ -70,6 +98,7 @@ export default function TrackingPanel({
         if (!followingRef.current) return;
         const { values, seen } = arms.current.step(next.pose, performance.now(), next.aspect);
         setArm(seen ? "found" : "missing");
+        setBody(seen ? next.pose : null);
         setArms(values);
         return;
       }
@@ -184,7 +213,7 @@ export default function TrackingPanel({
               {following && arm === "found" && " · 팔 찾음"}
               {following && arm === "missing" && " · 팔 못 찾음"}
             </p>
-            {tracker.camera === "on" && <Dots points={tracker.points ?? []} />}
+            {tracker.camera === "on" && <Dots points={tracker.points ?? []} pose={following ? body : null} />}
           </div>
           {following && arm === "error" && (
             <p className="tiny cast-warn" role="alert">
