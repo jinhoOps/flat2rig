@@ -232,6 +232,8 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
             "render": {"bangsShadow": {"alpha": cfg.get("bangsShadow", 0.1), "offsetY": 7}, "lashBend": cfg.get("lashBend", False), "mouthLine": True},
             "license": "All Rights Reserved",
             "i18n": {"zh-CN": names, "en": names, "ko": {**names, "name": cfg.get("nameKo", cfg["name"])}}}
+    if "armMax" in cfg:
+        pack["flat2rig"] = {"armMax": cfg["armMax"]}
     (src / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
     return rig
 

@@ -29,7 +29,7 @@ import {
   type SliderValues,
   type Smile,
 } from "./logic";
-import { ARM_MAX } from "../cast/arms";
+import { armLimit } from "../cast/arms";
 
 export const DIR_KEY = "flat2rig.engineDir";
 export const CHARACTER_KEY = "flat2rig.engineCharacter";
@@ -141,6 +141,8 @@ export function resetEngineStore() {
   clearTimeout(talkTimer);
   dropFace();
   arms = null;
+  stopResend();
+  armsOpen = openOut = false;
   state = initial();
 }
 
@@ -508,6 +510,7 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
   selectCharacter(id);
   if (state.live.phase === "live") {
     try {
+      await closeArms();
       await host.engineAgentState({ characterId: id });
       await host.engineAgentState({ expression: "default", params: null });
       dropFace();
@@ -542,6 +545,7 @@ export async function castCharacter(id: string) {
   dropFace();
   set({ smile: null, expression: "default", sliders: {}, mode: "auto" });
   if (state.status?.state !== "running") return;
+  await closeArms();
   await host.engineAgentState({ characterId: id });
   await host.engineAgentState({ expression: "default", params: null });
 }
@@ -595,13 +599,65 @@ function current() {
 /** A change of one step (0.14° on screen) is the pose model trembling, not an arm moving. */
 const ARM_STEP = 0.015;
 /** Rest and both limits are reached exactly. */
-const trembling = (to: number, from: number) =>
-  to === from || (Math.abs(to - from) < ARM_STEP && to !== 0 && Math.abs(to) !== ARM_MAX);
+const trembling = (to: number, from: number) => {
+  const max = armLimit(state.packs.find((p) => p.id === state.character)?.armMax);
+  return to === from || (Math.abs(to - from) < ARM_STEP && to !== 0 && Math.abs(to) !== max);
+};
 
 /** The streamer's arms, over whatever else is held; null lets them go. */
 let arms: Record<string, number> | null = null;
 
-export function setArms(values: { ParamArmL: number; ParamArmR: number } | null) {
+// ---- Open arms ----
+
+/*
+ * A character with a second pair of arm drawings has one pair switched on. The engine loses the
+ * switch when a page loads its character late (an OBS source) or the character changes, so it is
+ * repeated while arms are followed. It keeps the switch across characters, so the clasped pair is
+ * put back before another one is shown.
+ */
+export const PROPS_MS = 1500;
+/** The pose holds the hands apart. */
+let armsOpen = false;
+/** The engine was last told to show the open pair. */
+let openOut = false;
+let resend: ReturnType<typeof setInterval> | undefined;
+/** One request after the other, so that an older switch never lands after a newer one. */
+let propsSent: Promise<unknown> = Promise.resolve();
+
+const hasOpenArms = () => !!state.packs.find((p) => p.id === state.character)?.openArms;
+
+function sendArmProps(open: boolean) {
+  openOut = open;
+  const props = { arm_L: !open, arm_R: !open, arm_L_open: open, arm_R_open: open };
+  propsSent = propsSent
+    .then(() => host.engineAgentState({ props }))
+    // A stopped engine is noticed elsewhere, and the next repeat makes up for a lost one.
+    .catch(() => {});
+  return propsSent;
+}
+
+/** Puts the clasped arms back if the open ones may be showing. */
+const closeArms = () => (openOut ? sendArmProps(false) : undefined);
+
+function stopResend() {
+  clearInterval(resend);
+  resend = undefined;
+}
+
+export function setArms(values: { ParamArmL: number; ParamArmR: number } | null, open = false) {
+  if (!values) {
+    stopResend();
+    armsOpen = false;
+    void closeArms();
+  } else {
+    resend ??= setInterval(() => {
+      if (hasOpenArms()) void sendArmProps(armsOpen);
+    }, PROPS_MS);
+    if (open !== armsOpen) {
+      armsOpen = open;
+      if (hasOpenArms()) void sendArmProps(open);
+    }
+  }
   if (!values && !arms) return;
   if (values && arms && trembling(values.ParamArmL, arms.ParamArmL) && trembling(values.ParamArmR, arms.ParamArmR)) return;
   arms = values && { ...values };

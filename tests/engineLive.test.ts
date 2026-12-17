@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineStatus } from "../src/engineHost";
 import type { Project } from "../src/types";
 import {
@@ -174,6 +174,89 @@ describe("the streamer's arms", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(sent().at(-1)).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+describe("a character's own arm limit and open arms", () => {
+  const bodies = () => (host.engineAgentState.mock.calls as unknown as [Record<string, unknown>][]).map(([b]) => b);
+  const props = () => bodies().filter((b) => b.props).map((b) => b.props);
+  const open = { arm_L: false, arm_R: false, arm_L_open: true, arm_R_open: true };
+  const clasped = { arm_L: true, arm_R: true, arm_L_open: false, arm_R_open: false };
+  const rest = { ParamArmL: 0, ParamArmR: 0 };
+  const tick = (ms = 100) => vi.advanceTimersByTimeAsync(ms);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    host.engineStatus.mockResolvedValue(running);
+    host.engineListPacks.mockResolvedValue([
+      { id: "f2r-open", openArms: true, armMax: 0.8 },
+      { id: "f2r-other", openArms: true },
+      { id: "f2r-plain" },
+    ]);
+    await store.refreshStatus();
+    store.selectCharacter("f2r-open");
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("reaches the character's limit exactly, not the default one", async () => {
+    const sent = () => bodies().at(-1)?.params;
+    store.setArms({ ParamArmL: 0.79, ParamArmR: 0 });
+    await tick();
+    store.setArms({ ParamArmL: 0.8, ParamArmR: 0 });
+    await tick();
+    expect(sent()).toEqual({ ParamArmL: 0.8, ParamArmR: 0 });
+    store.setArms({ ParamArmL: 0.79, ParamArmR: 0 });
+    await tick();
+    expect(sent()).toEqual({ ParamArmL: 0.8, ParamArmR: 0 });
+  });
+
+  it("switches at once on a change and repeats it", async () => {
+    store.setArms(rest);
+    await tick();
+    expect(props()).toEqual([]);
+    store.setArms(rest, true);
+    await tick();
+    expect(props()).toEqual([open]);
+    await tick(store.PROPS_MS);
+    expect(props()).toEqual([open, open]);
+    store.setArms(rest, false);
+    await tick();
+    expect(props().at(-1)).toEqual(clasped);
+    await tick(store.PROPS_MS);
+    expect(props()).toHaveLength(4);
+  });
+
+  it("puts the clasped arms back when following stops, and repeats nothing after", async () => {
+    store.setArms(rest, true);
+    await tick();
+    store.setArms(null);
+    await tick(store.PROPS_MS * 3);
+    expect(props()).toEqual([open, clasped]);
+  });
+
+  it("puts the clasped arms back before another character is shown", async () => {
+    store.setArms(rest, true);
+    await tick();
+    host.engineAgentState.mockClear();
+    await store.castCharacter("f2r-plain");
+    expect(bodies().slice(0, 2)).toEqual([{ props: clasped }, { characterId: "f2r-plain" }]);
+    await tick(store.PROPS_MS * 2);
+    expect(props()).toEqual([clasped]);
+    // Back again, still holding the hands apart.
+    await store.castCharacter("f2r-open");
+    await tick(store.PROPS_MS);
+    expect(props().at(-1)).toEqual(open);
+  });
+
+  it("never sends props for a character without open arms", async () => {
+    store.selectCharacter("f2r-plain");
+    store.setArms(rest, true);
+    await tick(store.PROPS_MS * 2);
+    store.setArms(rest, false);
+    store.setArms(null);
+    await tick();
+    await store.castCharacter("f2r-plain");
+    expect(props()).toEqual([]);
   });
 });
 

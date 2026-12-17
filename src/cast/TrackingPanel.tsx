@@ -53,6 +53,8 @@ export default function TrackingPanel({
   running,
   character,
   fixedArms,
+  openArms,
+  armMax,
   settings,
   save,
   onError,
@@ -61,6 +63,10 @@ export default function TrackingPanel({
   character: string | undefined;
   /** The character's arms are part of its body picture, so there is nothing to turn. */
   fixedArms?: boolean;
+  /** The character has a second drawing with its hands apart. */
+  openArms?: boolean;
+  /** How far this character's arms may turn. */
+  armMax?: number;
   settings: CastSettings;
   save: (patch: Partial<CastSettings>) => void;
   onError: (error: unknown) => void;
@@ -69,7 +75,13 @@ export default function TrackingPanel({
   const [devices, setDevices] = useState<{ cameras: string[]; mics: string[] }>({ cameras: [], mics: [] });
   const [phone, setPhone] = useState<Phone | null>(null);
   const [arm, setArm] = useState<"" | "found" | "missing" | "error">("");
-  const arms = useRef(createArms());
+  const arms = useRef(createArms(armMax));
+  const limit = useRef(armMax);
+  if (limit.current !== armMax) {
+    limit.current = armMax;
+    arms.current = createArms(armMax);
+  }
+  const [open, setOpen] = useState(false);
   /** The newest body points, only while an arm is being followed. */
   const [body, setBody] = useState<Pose | null>(null);
   const following = running && settings.tracking === "webcam" && settings.arms && tracker.camera === "on";
@@ -78,7 +90,8 @@ export default function TrackingPanel({
 
   useEffect(() => {
     if (following) return;
-    arms.current = createArms();
+    arms.current = createArms(limit.current);
+    setOpen(false);
     setArm("");
     setBody(null);
     setArms(null);
@@ -96,10 +109,11 @@ export default function TrackingPanel({
       if (next.poseError) return setArm("error");
       if (next.pose) {
         if (!followingRef.current) return;
-        const { values, seen } = arms.current.step(next.pose, performance.now(), next.aspect);
+        const { values, seen, open } = arms.current.step(next.pose, performance.now(), next.aspect);
+        setOpen(open);
         setArm(seen ? "found" : "missing");
         setBody(seen ? next.pose : null);
-        setArms(values);
+        setArms(values, open);
         return;
       }
       setTracker(next);
@@ -211,6 +225,7 @@ export default function TrackingPanel({
             <p className={`cast-dot${tracker.face ? " is-on" : ""}`} role="status" data-camera={tracker.camera}>
               {running ? trackingText(tracker) : "엔진을 먼저 켜 주세요."}
               {following && arm === "found" && " · 팔 찾음"}
+              {following && openArms && open && " · 팔 벌림"}
               {following && arm === "missing" && " · 팔 못 찾음"}
             </p>
             {tracker.camera === "on" && <Dots points={tracker.points ?? []} pose={following ? body : null} />}

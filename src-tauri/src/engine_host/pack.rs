@@ -20,7 +20,7 @@ pub struct PackFile {
     pub base64: String,
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PackSummary {
     pub id: String,
@@ -35,6 +35,11 @@ pub struct PackSummary {
     pub blush: bool,
     /// Has arms of its own, which arm tracking can move.
     pub arms: bool,
+    /// Has both open-arm drawings, which replace the arms while the streamer holds theirs apart.
+    pub open_arms: bool,
+    /// How far this character's arms may turn (`flat2rig.armMax` in `pack.json`), 0 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arm_max: Option<f64>,
     /// When `pack.json` was last written (ms since the Unix epoch): when the pack was put in.
     pub modified: Option<u64>,
 }
@@ -190,11 +195,20 @@ fn remove_staging(dir: &Path, staging: &Path) {
     let _ = std::fs::remove_dir(dir.join(".flat2rig-tmp"));
 }
 
-fn display_name(manifest: &Path) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(manifest).ok()?).ok()?;
+fn read_json(path: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+fn arm_max(manifest: &serde_json::Value) -> Option<f64> {
+    manifest["flat2rig"]["armMax"]
+        .as_f64()
+        .map(|max| max.clamp(0.0, 1.0))
+}
+
+fn display_name(manifest: &serde_json::Value) -> Option<String> {
     ["ko", "en", "zh-CN"]
         .iter()
-        .find_map(|lang| value["i18n"][lang]["name"].as_str())
+        .find_map(|lang| manifest["i18n"][lang]["name"].as_str())
         .map(|name| name.chars().take(60).collect())
 }
 
@@ -335,6 +349,8 @@ pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
             let public = dir.join(ROOTS[1]).join(&id);
             let manifest = dir.join(ROOTS[0]).join(&id).join("pack.json");
             let parts = rig_part_ids(&public.join("rig.json"));
+            let has = |part: &str| parts.iter().any(|p| p == part);
+            let pack = read_json(&manifest).unwrap_or_default();
             PackSummary {
                 smile: parts
                     .iter()
@@ -342,8 +358,10 @@ pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
                 blush: parts
                     .iter()
                     .any(|p| p.contains("blush") || p.contains("cheek")),
-                arms: parts.iter().any(|p| p == "arm_L" || p == "arm_R"),
-                name: display_name(&manifest),
+                arms: has("arm_L") || has("arm_R"),
+                open_arms: has("arm_L_open") && has("arm_R_open"),
+                arm_max: arm_max(&pack),
+                name: display_name(&pack),
                 modified: modified_ms(&manifest),
                 has_manifest: manifest.is_file(),
                 has_rig: public.join("rig.json").is_file(),

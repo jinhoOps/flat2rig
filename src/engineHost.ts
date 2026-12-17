@@ -45,6 +45,10 @@ export interface EnginePackSummary {
   blush: boolean;
   /** Has arm parts of its own, which arm tracking can move. */
   arms?: boolean;
+  /** Has both open-arm drawings (`arm_L_open`, `arm_R_open`). */
+  openArms?: boolean;
+  /** How far its arms may turn; without it the app's default. */
+  armMax?: number;
   /** When the pack was put in (ms since the epoch). */
   modified?: number | null;
 }

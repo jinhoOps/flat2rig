@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { ARM_MAX, armElevation, createArms, DEAD_DEG, elevationToValue, LOST_MS, REST_DEG, type Pose } from "../src/cast/arms";
+import {
+  ARM_MAX,
+  armElevation,
+  createArms,
+  DEAD_DEG,
+  elevationToValue,
+  handsOpen,
+  LOST_MS,
+  OPEN_OFF_MS,
+  OPEN_ON_MS,
+  REST_DEG,
+  type Pose,
+} from "../src/cast/arms";
 
 const ASPECT = 4 / 3;
 
@@ -101,11 +113,78 @@ describe("arm values", () => {
     const arms = createArms();
     hold(arms, pose(150, 150), 0);
     const held = arms.step([], 2000 + LOST_MS - 100, ASPECT);
-    expect(held).toEqual({ values: { ParamArmL: ARM_MAX, ParamArmR: ARM_MAX }, seen: true });
+    expect(held).toEqual({ values: { ParamArmL: ARM_MAX, ParamArmR: ARM_MAX }, seen: true, open: true });
     const easing = arms.step([], 2000 + LOST_MS + 100, ASPECT);
     expect(easing.seen).toBe(false);
     expect(easing.values.ParamArmL).toBeLessThan(ARM_MAX);
     expect(easing.values.ParamArmL).toBeGreaterThan(0);
     expect(hold(arms, [], 3000).values).toEqual({ ParamArmL: 0, ParamArmR: 0 });
+  });
+
+  it("goes as far as the character's own limit, 0.6 without one", () => {
+    const up = pose(150, 150);
+    expect(hold(createArms(0.8), up, 0).values).toEqual({ ParamArmL: 0.8, ParamArmR: 0.8 });
+    expect(hold(createArms(), up, 0).values).toEqual({ ParamArmL: 0.6, ParamArmR: 0.6 });
+    expect(hold(createArms(undefined), pose(0, 0), 0).values.ParamArmL).toBeGreaterThanOrEqual(-0.6);
+  });
+});
+
+/** Shoulders 0.4 wide at y 0.4 (square pixels), the wrists and elbows where given (x from the middle). */
+function hands(wrist: [number, number], elbow: [number, number] = [0.3, 0.65], other = wrist): Pose {
+  const at = (x: number, y: number): [number, number, number] => [(0.6 + x) / ASPECT, y, 0.95];
+  return [
+    at(0.2, 0.4),
+    at(-0.2, 0.4),
+    at(elbow[0], elbow[1]),
+    at(-elbow[0], elbow[1]),
+    at(wrist[0], wrist[1]),
+    at(-other[0], other[1]),
+  ];
+}
+
+describe("open arms", () => {
+  const apart = hands([0.4, 0.45]);
+  const clasped = hands([0.03, 0.55]);
+  const hanging = hands([0.3, 0.85]);
+
+  it("needs the hands apart and at least one above its elbow", () => {
+    expect(handsOpen(apart, ASPECT)).toBe(true);
+    expect(handsOpen(hands([0.4, 0.45], [0.3, 0.65], [0.4, 0.85]), ASPECT)).toBe(true);
+    // Clasped in front of the chest, above the elbows.
+    expect(handsOpen(clasped, ASPECT)).toBe(false);
+    expect(handsOpen(hanging, ASPECT)).toBe(false);
+    expect(handsOpen([], ASPECT)).toBe(false);
+  });
+
+  it("needs both wrists in the picture, with their elbows", () => {
+    const unseen = hands([0.4, 0.45]);
+    unseen[4] = [unseen[4][0], unseen[4][1], 0.1];
+    expect(handsOpen(unseen, ASPECT)).toBe(false);
+    const outside = hands([0.4, 0.45]);
+    outside[2] = [1.2, outside[2][1], 0.95];
+    expect(handsOpen(outside, ASPECT)).toBe(false);
+  });
+
+  it("opens and closes only after the pose has held", () => {
+    const arms = createArms();
+    const at = (p: Pose, t: number) => arms.step(p, t, ASPECT).open;
+    expect(at(apart, 0)).toBe(false);
+    expect(at(apart, OPEN_ON_MS - 1)).toBe(false);
+    expect(at(apart, OPEN_ON_MS)).toBe(true);
+    // A moment of something else does not count.
+    expect(at(clasped, OPEN_ON_MS + 80)).toBe(true);
+    expect(at(apart, OPEN_ON_MS + 160)).toBe(true);
+    expect(at(clasped, 1000)).toBe(true);
+    expect(at(clasped, 1000 + OPEN_OFF_MS)).toBe(false);
+  });
+
+  it("stays closed with the hands clasped", () => {
+    expect(hold(createArms(), clasped, 0).open).toBe(false);
+  });
+
+  it("closes when the arms are lost", () => {
+    const arms = createArms();
+    expect(hold(arms, apart, 0).open).toBe(true);
+    expect(arms.step([], 2000 + LOST_MS + 100, ASPECT).open).toBe(false);
   });
 });
