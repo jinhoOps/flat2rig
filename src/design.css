@@ -62,7 +62,7 @@
      where the padding is at least the outer radius they take the token of their own role. */
   --radius-xs: 2px; /* chips, badges, progress bars, swatches */
   --radius-sm: 4px; /* default: buttons, inputs, cards, panels, thumbnails */
-  --radius-lg: 6px; /* modals, large start cards */
+  --radius-lg: 6px; /* modals, large cards (welcome/start/cast/recent/rig cards, update box, drop target) */
   --radius-pill: 999px;
 
   --error: #c9372c;
@@ -929,7 +929,7 @@ button.layer-group-header:hover:not(:disabled) {
   z-index: 35;
   border: 2px dashed var(--accent);
   background: rgba(var(--accent-rgb), 0.04);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   pointer-events: none;
   display: flex;
   align-items: flex-end;
@@ -945,7 +945,7 @@ button.layer-group-header:hover:not(:disabled) {
   backdrop-filter: var(--blur-t2);
   color: var(--ink-primary);
   border: 1px solid var(--accent-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   padding: 17px 23px;
   box-shadow: var(--rim-crystal), var(--shadow-hud);
 }
@@ -1110,7 +1110,7 @@ button.layer-group-header:hover:not(:disabled) {
 }
 .model-row {
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--glass-t1-sub);
   display: flex;
@@ -1253,7 +1253,7 @@ button.layer-group-header:hover:not(:disabled) {
   align-items: center;
   gap: 6px;
   padding: 6px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--glass-t1-sub);
   color: var(--ink-primary);

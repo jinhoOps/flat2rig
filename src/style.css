@@ -1676,7 +1676,7 @@ button.layer-group-header:hover:not(:disabled) {
 }
 .model-row {
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   display: flex;
@@ -1840,7 +1840,7 @@ button.layer-group-header:hover:not(:disabled) {
 .template-match-box {
   margin-top: 10px;
   padding: 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line-strong2);
   background: var(--surface-sunken2);
   display: flex;
@@ -1949,7 +1949,7 @@ button.layer-group-header:hover:not(:disabled) {
   margin-top: 10px;
   max-height: 64vh;
   overflow: auto;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line-strong2);
   background: var(--surface-sunken2);
   padding: 8px;
@@ -1969,7 +1969,7 @@ button.layer-group-header:hover:not(:disabled) {
 
 .update-box {
   border: 1px solid var(--line-strong2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   padding: 12px;
   background: var(--surface-sunken2);
   margin-top: 8px;

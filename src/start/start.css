@@ -208,7 +208,7 @@ body {
   margin-top: 24px;
   padding: 2px 18px 6px;
   border: 1px solid var(--warn-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--warn-tint);
 }
 .start-trouble h3 {
@@ -301,7 +301,7 @@ body {
   height: auto;
   margin: 12px auto 0;
   border: 1px solid var(--line-control);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
 }
 .start-safe {
   padding: 10px 14px;

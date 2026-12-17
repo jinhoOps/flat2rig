@@ -15,7 +15,7 @@
 .cast-bar button { display: inline-flex; align-items: center; gap: 6px; }
 .cast-error { padding: 8px 14px 0; }
 .cast-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 180px minmax(280px, 1fr) 360px; grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 12px; }
-.cast-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: var(--radius-sm); background: var(--glass-t1); }
+.cast-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: var(--radius-lg); background: var(--glass-t1); }
 .cast-card p { margin: 0; overflow-wrap: anywhere; }
 .cast-card button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .cast-card .seg button { flex: 1; }

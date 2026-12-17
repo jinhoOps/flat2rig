@@ -2038,7 +2038,7 @@
   padding: 14px;
   min-width: 0;
   border: 1px solid var(--ws-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--ws-surface);
 }
 .welcome-card h2 {
