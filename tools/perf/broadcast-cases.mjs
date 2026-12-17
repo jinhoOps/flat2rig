@@ -189,7 +189,7 @@ try {
   const cameraRate = (frameRate) => trackerPage().evaluate((r) => document.querySelector("video").srcObject.getVideoTracks()[0].applyConstraints({ width: { ideal: 640 }, height: { ideal: 480 }, frameRate: r }), frameRate);
   for (const c of caseList.split(",").filter((x) => x !== "A")) {
     let cover;
-    const shown = main.getByLabel("캐릭터 보기");
+    const shown = main.getByLabel("캐릭터 보기", { exact: true });
     if (c === "P") await previewFrame().evaluate(capFrames, 30);
     if (c === "O") await shown.click();
     if (c === "Q") await trackerPage().evaluate(capFrames, 30);
