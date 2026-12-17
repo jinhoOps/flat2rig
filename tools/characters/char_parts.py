@@ -59,6 +59,27 @@ def loose(src, name):
     return a.astype(np.float32)
 
 
+def cutout(src, name, lean=20, opening=3):
+    """A drawing on an opaque grey noise background (no alpha): the figure is what leans violet (the lavender cloth
+    and its dark-purple outline lean blue, grey noise does not). The largest such piece is kept, so the sparkle mark
+    and speckle go; the edge ring takes the nearest clean colour from inside, so no grey or orange halo is left."""
+    rgb = np.asarray(Image.open(next(Path(src).glob(f"{name}.*"))).convert("RGB"), np.float32)
+    raw = ndimage.binary_opening(rgb[..., 2] - rgb[..., 1] > lean, iterations=1)
+    label, n = ndimage.label(raw)
+    keep = ndimage.binary_fill_holes(label == 1 + int(np.argmax(ndimage.sum(raw, label, range(1, n + 1)))))
+    disk = np.hypot(*np.mgrid[-opening:opening + 1, -opening:opening + 1]) <= opening + 0.2
+    keep = ndimage.binary_opening(keep, structure=disk)  # specks and thin grey bridges
+    label, n = ndimage.label(keep)
+    keep = label == 1 + int(np.argmax(ndimage.sum(keep, label, range(1, n + 1))))
+    core = ndimage.binary_erosion(keep, iterations=3)
+    _, near = ndimage.distance_transform_edt(~core, return_indices=True)
+    clean = np.where(core[..., None], rgb, rgb[near[0], near[1]])
+    alpha = ndimage.gaussian_filter(ndimage.binary_erosion(keep, iterations=1).astype(np.float32), 0.9)
+    a = np.dstack([clean / 255, alpha]).astype(np.float32)
+    a[..., 3] *= a[..., 3] > 8 / 255
+    return np.pad(a, ((0, HEIGHT - a.shape[0]), (0, 0), (0, 0))).astype(np.float32)
+
+
 def place(layer, scale, offset, shape, angle=0.0):
     """canvas = scale * source + offset, on premultiplied colour: no warp. `angle` turns the source about its middle
     first (degrees, counter-clockwise on screen), to lean a level piece with the face."""
@@ -449,10 +470,18 @@ def build(cfg, original, fg, fused, crops, shape):
 
     body = read(src, "body_hoodie")
     collar_y = np.nonzero(body[:, int(mid), 3] > 0.5)[0].min()
-    parts["jacket_torso"] = body
-    if "lower" in cfg:  # skirt and legs under the hoodie's hem, one layer with it so a sway cannot part them
-        low = cfg["lower"]
-        parts["jacket_torso"] = lib.over(body, place(loose(src, low["file"]), low["scale"], low["offset"], shape)).astype(np.float32)
+    def dressed(top):
+        if "lower" not in cfg:
+            return top
+        low = cfg["lower"]  # skirt and legs under the hoodie's hem, one layer with it so a sway cannot part them
+        return lib.over(top, place(loose(src, low["file"]), low["scale"], low["offset"], shape)).astype(np.float32)
+
+    parts["jacket_torso"] = dressed(body)
+    if cfg.get("raisedTorso"):
+        # The owner's torso with both arms raised (no sleeves at the sides) is the base; the drawing with the sleeves
+        # hanging stays as a spare the build cuts the per-side sleeve layers from.
+        parts["jacket_torso_down"] = parts["jacket_torso"]
+        parts["jacket_torso"] = dressed(cutout(src, cfg["raisedTorso"]))
     parts["body_inner"] = only(read(src, "body_neck"), yy < collar_y + cfg["neckBelow"])  # the rest is under the hoodie
     arms = lib.over(read(src, "body_hoodie_arms"), read(src, "body_arms_toward")).astype(np.float32)
     for s in "RL":

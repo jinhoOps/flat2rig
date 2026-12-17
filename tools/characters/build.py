@@ -34,6 +34,8 @@ PART_INFO = {
     "back_hair": ("hair", 16, 14, "뒷머리"),
     "body_inner": ("body", 16, 36, "목"),
     "jacket_torso": ("body", 14, 12, "옷"),
+    "jacket_torso_sleeve_R": ("body", 14, 12, "옷 소매 R"),
+    "jacket_torso_sleeve_L": ("body", 14, 12, "옷 소매 L"),
     "ear_R": ("head", 4, 6, "귀 R"),
     "ear_L": ("head", 4, 6, "귀 L"),
     "face_base": ("head", 14, 14, "얼굴"),
@@ -70,7 +72,7 @@ OPEN_ARMS = ("arm_R_open", "arm_L_open")
 REST_ARMS = ("arm_R_rest", "arm_L_rest")
 ALT_ARMS = OPEN_ARMS + REST_ARMS
 ORDER = (
-    ["headdress_back", "back_hair_low", "back_hair", "body_inner", "jacket_torso", "arm_R", "arm_L", "arm_R_rest", "arm_L_rest", "collar_front", "ear_R", "ear_L", "face_base", "nose"]
+    ["headdress_back", "back_hair_low", "back_hair", "body_inner", "jacket_torso", "jacket_torso_sleeve_R", "jacket_torso_sleeve_L", "arm_R", "arm_L", "arm_R_rest", "arm_L_rest", "collar_front", "ear_R", "ear_L", "face_base", "nose"]
     + [f"eye_{s}_{k}" for s in "RL" for k in EYE_INFO]
     + ["mouth_cavity", "mouth_tongue", "mouth_teeth", "mouth_lip_open", "mouth_closed", "mouth_pout", "brow_R", "brow_L", "hair_side_R", "hair_side_L", "hair_bangs", "glasses", "headdress_main"]
     + list(OPEN_ARMS)
@@ -131,6 +133,54 @@ def extend_canvas(l, pad, ext, dome):
     return big
 
 
+def split_sleeves(full, cfg):
+    """Torso for raised arms, per side. The base layer "jacket_torso" is the owner's torso drawn with the arms raised
+    (no sleeves); the drawing with the sleeves hanging is cut into one layer per side. The app shows a sleeve layer
+    only while that arm hangs, so a raised arm leaves no forearm behind and one arm can be up while the other is down.
+
+    cfg["sleeves"]["polygons"][side] holds the sleeve in canvas pixels; the layer reaches "overlap" px past it with a
+    soft edge and draws above the base, so with both shown the old drawing is back and the base's own outline at the
+    side lies under the sleeve."""
+    from PIL import Image, ImageDraw
+    conf = cfg.get("sleeves")
+    if not conf or "jacket_torso_down" not in full:
+        return
+    down = full.pop("jacket_torso_down")
+    h, w = down.shape[:2]
+    overlap = conf.get("overlap", 14)
+    for side, poly in conf["polygons"].items():
+        img = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(img).polygon([tuple(p) for p in poly], fill=255)
+        inside = np.asarray(img) > 127
+        reach = ndimage.distance_transform_edt(~inside)
+        weight = np.clip(1 - reach / overlap, 0, 1).astype(np.float32)
+        sleeve = down.copy()
+        sleeve[..., 3] = down[..., 3] * weight
+        full[f"jacket_torso_sleeve_{side}"] = sleeve
+    # The bare body under the hoodie keeps neck, collarbones, shoulders and chest; its bare upper arms would peek out
+    # beside the torso once a sleeve is hidden, so below the shoulder only the strip between the folds stays.
+    if "body_inner" in full and conf.get("bodyKeepBelow"):
+        y0 = conf["bodyKeepBelow"]
+        yy = np.arange(h)[:, None]
+        xx = np.arange(w)[None, :]
+        left = conf["fold"]["R"]
+        right = conf["fold"]["L"]
+        edge_l = np.interp(yy[:, 0], [p[1] for p in left] + [h], [p[0] for p in left] + [left[-1][0]])
+        edge_r = np.interp(yy[:, 0], [p[1] for p in right] + [h], [p[0] for p in right] + [right[-1][0]])
+        inset = conf.get("bodyInset", 14)  # the torso hides this much of the body at each side
+        outside = (yy >= y0) & ((xx < edge_l[:, None] + inset) | (xx > edge_r[:, None] - inset))
+        body = full["body_inner"].copy()
+        body[..., 3] = np.where(outside, 0, body[..., 3])
+        full["body_inner"] = body
+
+
+def raster_line(points, width, size):
+    from PIL import Image, ImageDraw
+    img = Image.new("L", size, 0)
+    ImageDraw.Draw(img).line([tuple(p) for p in points], fill=255, width=width, joint="curve")
+    return np.asarray(img) > 127
+
+
 def draw_order(cfg):
     """ORDER, with the parts a config names moved to just before another ({"after": {part: next part}})."""
     order = list(ORDER)
@@ -175,7 +225,10 @@ def write_pack(out_dir, cfg, parts, canvas, offset):
 
     # The engine deforms an open-mouth layer about its own bounds: layers that must stay on each other share them.
     extent = {}
-    for group in cfg.get("sameBounds", []):
+    groups = list(cfg.get("sameBounds", []))
+    if "jacket_torso_sleeve_R" in parts:
+        groups.append(["jacket_torso", "jacket_torso_sleeve_R", "jacket_torso_sleeve_L"])
+    for group in groups:
         ys, xs = np.nonzero(np.max([parts[n][..., 3] for n in group], axis=0) > 1.5 / 255)
         extent.update({n: (ys, xs) for n in group})
 
@@ -300,6 +353,7 @@ def main():
         # A builder may hand over a layer that already spans the padded canvas (Rritteang's hair reaches past the figure).
         full[name] = l if l.shape[:2] == canvas[::-1] and pad[0] + pad[2] else extend_canvas(l, pad, cfg["extend"], dome=name in hair_layers and "crown" in cfg["extend"])
 
+    split_sleeves(full, cfg)
     out = Path(args.out)
     cfg.setdefault("pivots", {})
     rig = write_pack(out, cfg, full, canvas, (pad[0], pad[1]))
