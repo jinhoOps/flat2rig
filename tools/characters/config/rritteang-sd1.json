@@ -3,7 +3,6 @@
  "id": "f2r-rritteang-sd1",
  "height": 3400,
  "pad": [100, 0, 100, 0],
- "sheetPatches": {"torso-down": [535, 1405, 620, 1451], "torso-up": [495, 1470, 576, 1590]},
  "lower": {"file": "sd-v1/cut/lower", "scale": 0.72, "offset": [246.6, 1703.4]},
  "torso": {
   "down": {"file": "sd-v1/cut/torso-down", "scale": 0.74, "offset": [228.4, 370.9]},
