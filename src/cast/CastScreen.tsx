@@ -218,7 +218,6 @@ export default function CastScreen() {
         <section className="cast-card cast-characters" aria-label="캐릭터">
           <CharacterGroups
             packs={packs}
-            samples={{ show: settings.showSamples, set: (showSamples) => save({ showSamples }) }}
             render={(p, ours) => (
               <div key={p.id} className="cast-character">
                 <button
@@ -372,10 +371,7 @@ export default function CastScreen() {
       {setup && (
         <div className="guide-scrim">
           <div className="guide guide-wide" role="dialog" aria-modal="true" aria-label="엔진 설정">
-            <EngineModal
-              onShowStage={() => setSetup(false)}
-              samples={{ show: settings.showSamples, set: (showSamples) => save({ showSamples }) }}
-            />
+            <EngineModal onShowStage={() => setSetup(false)} />
             <div className="guide-foot">
               <span />
               <button

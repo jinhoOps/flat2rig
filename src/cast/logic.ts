@@ -181,12 +181,10 @@ export interface CastSettings {
   iphoneIp: string;
   /** Draw the character on the broadcast screen. */
   showCharacter: boolean;
-  /** List the engine's own sample characters (hidden unless one of them is the chosen one). */
-  showSamples: boolean;
 }
 
 export const SETTINGS_KEY = "flat2rig.cast";
-const DEFAULTS: CastSettings = { tracking: "webcam", camera: "", mic: "", lipSync: false, arms: false, iphoneIp: "", showCharacter: true, showSamples: false };
+const DEFAULTS: CastSettings = { tracking: "webcam", camera: "", mic: "", lipSync: false, arms: false, iphoneIp: "", showCharacter: true };
 
 export function readSettings(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): CastSettings {
   try {

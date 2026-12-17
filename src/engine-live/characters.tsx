@@ -2,7 +2,6 @@
 import { useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import type { EnginePackSummary } from "../engineHost";
-import { readSettings, writeSettings } from "../cast/logic";
 import { removeCharacter, restoreChloe, useEngine } from "./store";
 import { CHLOE_ID, CHLOE_LABEL } from "./logic";
 import "./engine-live.css";
@@ -47,54 +46,23 @@ export function PackMeta({ pack, packs }: { pack: EnginePackSummary; packs: Engi
   return text ? <small className="pack-meta">{text}</small> : null;
 }
 
-/** The engine's samples to list: all of them, or only the chosen one while they are hidden. */
-export function listedSamples(builtin: EnginePackSummary[], showSamples: boolean, chosen: string | null | undefined) {
-  return showSamples ? builtin : builtin.filter((p) => p.id === chosen);
-}
-
-/** The saved 「엔진 샘플 캐릭터 보기」 choice, for screens that do not hold the cast settings. */
-export type SampleSetting = { show: boolean; set: (show: boolean) => void };
-
-export function useSampleSetting(): SampleSetting {
-  const [show, setShow] = useState(() => readSettings().showSamples);
-  return {
-    show,
-    set: (next) => {
-      setShow(next);
-      writeSettings({ ...readSettings(), showSamples: next });
-    },
-  };
-}
-
-/** Our characters first; the engine's own samples folded below, hidden unless asked for. */
+/** Our characters first; the engine's own folded below. */
 export function CharacterGroups({
   packs,
-  samples,
   render,
 }: {
   packs: EnginePackSummary[];
-  samples: SampleSetting;
   render: (pack: EnginePackSummary, ours: boolean) => ReactNode;
 }) {
-  const { character } = useEngine();
   const { mine, builtin } = splitPacks(packs);
-  // Hidden samples: only the chosen one stays, above the fold; shown ones are listed inside it.
-  const chosen = samples.show ? [] : listedSamples(builtin, false, character);
   return (
     <>
       {mine.map((p) => render(p, true))}
-      {chosen.map((p) => render(p, false))}
       {(builtin.length > 0 || !mine.some((p) => p.id === CHLOE_ID)) && (
         <details className="pack-builtin">
-          <summary>엔진 샘플{builtin.length > 0 && ` ${builtin.length}`}</summary>
+          <summary>기본 캐릭터{builtin.length > 0 && ` ${builtin.length}`}</summary>
           <RestoreChloe />
-          {builtin.length > 0 && (
-            <label className="engine-consent">
-              <input type="checkbox" checked={samples.show} onChange={(e) => samples.set(e.target.checked)} />
-              엔진 샘플 캐릭터 보기
-            </label>
-          )}
-          {samples.show && builtin.map((p) => render(p, false))}
+          {builtin.map((p) => render(p, false))}
         </details>
       )}
     </>

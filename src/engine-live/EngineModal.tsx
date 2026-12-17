@@ -18,7 +18,7 @@ import {
   useEngine,
 } from "./store";
 import ErrorNote from "./ErrorNote";
-import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe, useSampleSetting, type SampleSetting } from "./characters";
+import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "./characters";
 import { pickPackFolder, pickFolder } from "./pickers";
 import "./engine-live.css";
 
@@ -27,15 +27,12 @@ const CHECKING = "엔진 상태를 확인하는 중…";
 export default function EngineModal({
   onShowStage,
   onStart,
-  samples,
 }: {
-  samples?: SampleSetting;
   onShowStage: () => void;
   /** Starts live with the open project; absent when there is none. */
   onStart?: () => void;
 }) {
   const engine = useEngine();
-  const ownSamples = useSampleSetting();
   const [consent, setConsent] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   useEffect(() => {
@@ -227,7 +224,6 @@ export default function EngineModal({
                 <ul className="engine-packs">
                   <CharacterGroups
                     packs={packs}
-                    samples={samples ?? ownSamples}
                     render={(pack, ours) => (
                       <li key={pack.id}>
                         <span title={pack.id}>
