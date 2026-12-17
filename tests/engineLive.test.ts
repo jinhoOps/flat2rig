@@ -22,6 +22,7 @@ const host = vi.hoisted(() => ({
   engineInstall: vi.fn(),
   engineCancel: vi.fn(async () => {}),
   engineStart: vi.fn(),
+  engineBridge: vi.fn(async (): Promise<unknown> => ({})),
   engineStop: vi.fn(),
   engineUninstall: vi.fn(),
   engineInstallPack: vi.fn(),
@@ -461,5 +462,16 @@ describe("engine samples are hidden by default", () => {
   it("is off in the saved cast settings by default", async () => {
     const { readSettings } = await import("../src/cast/logic");
     expect(readSettings({ getItem: () => null }).showSamples).toBe(false);
+  });
+});
+
+describe("the character is set in the engine before a page can load", () => {
+  it("sends it to the control state when chosen and when the stage opens", async () => {
+    host.engineStatus.mockResolvedValue(running);
+    host.engineStart.mockResolvedValue(running);
+    host.engineListPacks.mockResolvedValue([{ id: "f2r-chloe" }]);
+    await store.showCharacter("f2r-chloe");
+    expect(host.engineBridge).toHaveBeenCalledWith("iphone-control", { characterId: "f2r-chloe" });
+    expect(store.getEngineState().live.phase).toBe("working");
   });
 });

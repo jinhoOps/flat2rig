@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
-import { castCharacter, engineDir, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
+import { castCharacter, engineDir, presetCharacter, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
 import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
@@ -142,6 +142,8 @@ export default function CastScreen() {
     setStarting(true);
     try {
       await host.engineStart(engineDir());
+      // Before the status says "running" and the page is mounted.
+      await presetCharacter(current);
       await refreshStatus();
     } catch (e) {
       report(e);

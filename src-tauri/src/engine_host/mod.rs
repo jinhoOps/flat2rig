@@ -620,10 +620,12 @@ pub async fn engine_bridge(
         "iphone-status" => relay::Endpoint::IphoneStatus,
         "iphone-connect" => relay::Endpoint::IphoneConnect,
         "iphone-disconnect" => relay::Endpoint::IphoneDisconnect,
+        "iphone-control" => relay::Endpoint::IphoneControl,
         _ => return Err("알 수 없는 요청입니다.".into()),
     };
     let body = match endpoint {
         relay::Endpoint::IphoneConnect => Some(body.ok_or("iPhone 주소가 없습니다.")?),
+        relay::Endpoint::IphoneControl => Some(body.ok_or("캐릭터가 없습니다.")?),
         relay::Endpoint::IphoneDisconnect => Some(Value::Object(Default::default())),
         _ => None,
     };

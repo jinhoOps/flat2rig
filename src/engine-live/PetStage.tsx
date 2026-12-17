@@ -71,7 +71,11 @@ export default function PetStage() {
   const start = async () => {
     setPhase({ id: "starting" });
     try {
+      const packs = await host.engineListPacks(engineDir()).catch(() => []);
+      const wanted = pickCharacter(packs, stored(CHARACTER_KEY));
       const status = await host.engineStart(engineDir());
+      // The engine's own default would otherwise win over the page's `char`.
+      if (wanted) await host.engineBridge("iphone-control", { characterId: wanted }).catch(() => {});
       if (status.baseUrl) setPhase({ id: "on", baseUrl: status.baseUrl, key: Date.now() });
     } catch (error) {
       setPhase({ id: "off", installed: true, error: explainError(error) });

@@ -21,6 +21,9 @@ pub(super) enum Endpoint {
     IphoneStatus,
     IphoneConnect,
     IphoneDisconnect,
+    /// The state the engine hands every page that opens without a studio; its `characterId` wins
+    /// over the page's `char`.
+    IphoneControl,
 }
 
 impl Endpoint {
@@ -34,6 +37,7 @@ impl Endpoint {
             Endpoint::IphoneStatus => "/api/iphone/status",
             Endpoint::IphoneConnect => "/api/iphone/connect",
             Endpoint::IphoneDisconnect => "/api/iphone/disconnect",
+            Endpoint::IphoneControl => "/api/iphone/control",
         }
     }
 }
