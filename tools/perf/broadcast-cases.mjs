@@ -13,7 +13,9 @@
 // OBS stand-in is a separate Edge started here that loads the address `OBS에 추가` gives, at 720x1080.
 // No camera picture is read or saved: only counters of animation frames and process load.
 //   env: PERF_FAKE_Y4M (looped still, see fake-camera.mjs), PERF_ENGINE_PORT (default 17631),
-//        PERF_OBS_FPS (default 30, OBS's browser-source default; 0 = uncapped), PERF_SECONDS (default 60)
+//        PERF_OBS_FPS (default 30, OBS's browser-source default; 0 = uncapped), PERF_SECONDS (default 60),
+//        PERF_LIMIT_CAMERA=1 (turn the 30 fps camera setting on), PERF_SHOTS (folder for two screenshots
+//        of the app's window: the note about saving CPU, and the camera setting)
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -97,6 +99,23 @@ try {
   await main.locator('[data-action="cast-engine-start"]').click();
   await main.locator('[data-action="cast-engine-stop"]').waitFor({ timeout: 120000 });
   await sleep(4000);
+  // The app's window never holds a camera picture; checked all the same before it is photographed.
+  const windowShot = async (name) => {
+    if (!process.env.PERF_SHOTS) return;
+    for (const f of main.frames()) {
+      const videos = await f.evaluate(() => [...document.querySelectorAll("video")].map((v) => ({ frame: location.pathname + location.search, stream: !!v.srcObject, src: v.currentSrc, w: v.videoWidth, h: v.getBoundingClientRect().width })));
+      if (videos.length) console.log(name, "video elements:", JSON.stringify(videos));
+      if (videos.some((v) => v.stream || v.w)) throw new Error("a video with a picture in the app window");
+    }
+    fs.mkdirSync(process.env.PERF_SHOTS, { recursive: true });
+    await main.screenshot({ path: path.join(process.env.PERF_SHOTS, `${name}.png`) });
+  };
+  const hintClose = main.locator('[data-action="cast-hint-close"]');
+  if (await hintClose.count()) {
+    await windowShot("a-hint");
+    await hintClose.click();
+  }
+  if (process.env.PERF_LIMIT_CAMERA === "1") await main.locator('[data-setting="limit-camera"]').check();
   const url = await main.getByLabel("OBS 주소").inputValue();
   console.log("obs url", url.replace(/\?.*/, "?…"));
 
@@ -198,6 +217,11 @@ try {
         await watch(trackerPage(), "camera");
       }
       await sleep(10000);
+      const limit = main.locator('[data-setting="limit-camera"]');
+      if (await limit.count()) {
+        await limit.scrollIntoViewIfNeeded();
+        await windowShot("b-camera-setting");
+      }
     }
     if (c === "E") {
       ps("minimize.ps1", "-Id", String(app.pid));
