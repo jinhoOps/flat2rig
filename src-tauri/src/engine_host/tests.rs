@@ -984,7 +984,7 @@ fn packs_tell_their_arm_limit_and_open_arms() {
             (None, false),
         ]
     );
-    let json = serde_json::to_value(&super::pack::list(dir)).unwrap();
+    let json = serde_json::to_value(super::pack::list(dir)).unwrap();
     assert_eq!(json[0]["armMax"], 0.8);
     assert_eq!(json[0]["openArms"], true);
     assert!(json[3].get("armMax").is_none());
