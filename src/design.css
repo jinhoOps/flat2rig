@@ -57,6 +57,14 @@
   --warn-tint: rgba(191, 135, 0, 0.11);
   --warn-border: rgba(191, 135, 0, 0.28);
 
+  /* Corner radii: the only values the UI uses (besides 0 for joined segments and 50% for dots).
+     Nested shapes take the outer radius minus the padding between their edges (floored at 0);
+     where the padding is at least the outer radius they take the token of their own role. */
+  --radius-xs: 2px; /* chips, badges, progress bars, swatches */
+  --radius-sm: 4px; /* default: buttons, inputs, cards, panels, thumbnails */
+  --radius-lg: 6px; /* modals, large start cards */
+  --radius-pill: 999px;
+
   --error: #c9372c;
   --danger: #c9372c;
 
