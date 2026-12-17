@@ -358,6 +358,19 @@ export function shownCharacter(): string | undefined {
   return state.packs.length ? pickCharacter(state.packs, state.character) : state.character;
 }
 
+/**
+ * Sets the character the engine gives a page as it opens. Its own default there is one of its
+ * samples, and it wins over `char` in the address, so this goes out before a page can load.
+ */
+export async function presetCharacter(id: string | undefined = shownCharacter()) {
+  if (!id) return;
+  try {
+    await host.engineBridge("iphone-control", { characterId: id });
+  } catch {
+    /* an engine without the bridge still gets the character from the agent call */
+  }
+}
+
 export function selectCharacter(id: string) {
   write(CHARACTER_KEY, id);
   set({ character: id });
@@ -390,10 +403,12 @@ async function openStage(mine: number) {
   const status = await host.engineStart(engineDir());
   if (mine !== run) return;
   set({ status });
+  // The list first: a saved character that is gone must not reach the engine.
+  await refreshPacks();
+  await presetCharacter();
   oldClients = await connectedClients();
   bumpEpoch();
   setLive({ step: "stage", baseUrl: status.baseUrl, stageKey: state.live.stageKey + 1 });
-  await refreshPacks();
 }
 
 /**
@@ -523,6 +538,7 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
   if (state.live.phase === "live") {
     try {
       await closeArms();
+      await presetCharacter(id);
       await host.engineAgentState({ characterId: id });
       await host.engineAgentState({ expression: "default", params: null });
       dropFace();
@@ -558,6 +574,7 @@ export async function castCharacter(id: string) {
   set({ smile: null, expression: "default", sliders: {}, mode: "auto" });
   if (state.status?.state !== "running") return;
   await closeArms();
+  await presetCharacter(id);
   await host.engineAgentState({ characterId: id });
   await host.engineAgentState({ expression: "default", params: null });
 }
@@ -565,6 +582,7 @@ export async function castCharacter(id: string) {
 /** Sends the character and face to a page that has just connected. */
 export async function syncCast() {
   const shown = shownCharacter();
+  await presetCharacter(shown);
   if (shown) await host.engineAgentState({ characterId: shown });
   const params = current();
   lastSent = JSON.stringify(params);

@@ -5,7 +5,7 @@ import { Lock, Maximize2, Move, X } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import * as host from "../engineHost";
 import { closePetWindow, openPetWindow, setPetPassthrough } from "../native";
-import { explainError, isEngineGone, pickCharacter, statusClientIds, type EngineError } from "./logic";
+import { CHLOE_ID, explainError, isEngineGone, pickCharacter, statusClientIds, type EngineError } from "./logic";
 import { defaultFraming, FRAMINGS, framingKey, readFrameData, readFraming, writeFraming } from "./framing";
 import EngineView from "./EngineView";
 import { CHARACTER_KEY, engineDir, EPOCH_KEY } from "./store";
@@ -71,7 +71,11 @@ export default function PetStage() {
   const start = async () => {
     setPhase({ id: "starting" });
     try {
+      const packs = await host.engineListPacks(engineDir()).catch(() => []);
+      const wanted = pickCharacter(packs, stored(CHARACTER_KEY));
       const status = await host.engineStart(engineDir());
+      // The engine's own default would otherwise win over the page's `char`.
+      if (wanted) await host.engineBridge("iphone-control", { characterId: wanted }).catch(() => {});
       if (status.baseUrl) setPhase({ id: "on", baseUrl: status.baseUrl, key: Date.now() });
     } catch (error) {
       setPhase({ id: "off", installed: true, error: explainError(error) });
@@ -141,7 +145,7 @@ export default function PetStage() {
     <div className={`engine-pet${locked ? " is-locked" : ""}`} data-phase={phase.id} onContextMenu={openMenu}>
       {phase.id === "on" && (
         <>
-          <EngineView key={phase.key} title="데스크톱 펫" baseUrl={phase.baseUrl} data={data} framing={framing} />
+          <EngineView key={phase.key} title="데스크톱 펫" baseUrl={phase.baseUrl} data={data} framing={framing} character={character ?? CHLOE_ID} />
           <div className="engine-pet-drag" onPointerDown={drag} />
         </>
       )}

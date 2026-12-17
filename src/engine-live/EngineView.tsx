@@ -8,12 +8,15 @@ export default function EngineView({
   title,
   data,
   framing,
+  character,
 }: {
   baseUrl: string;
   title: string;
   /** Null shows the character as the engine fits it. */
   data: FrameData | null;
   framing: Framing;
+  /** Loaded with the page (`char`), so the engine's own default character is never drawn first. */
+  character?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ width: 0, height: 0 });
@@ -29,7 +32,7 @@ export default function EngineView({
   }, []);
 
   // The address is fixed for the life of the frame: a new one would reload the engine page.
-  const [src] = useState(() => stageUrl(baseUrl, true));
+  const [src] = useState(() => stageUrl(baseUrl, true, character));
   const placed = data && view.width && view.height ? placeFrame(data, framing, view, window.devicePixelRatio) : null;
   return (
     <div ref={box} className="engine-view-box">

@@ -605,7 +605,11 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
     assert!(manifest.contains(r#""version":2"#));
     assert!(!dir.join(".flat2rig-tmp").exists());
     write(&dir, "src/characters/upstream/pack.json", "{}");
-    let listed = host.list_packs(None).unwrap();
+    let mut listed = host.list_packs(None).unwrap();
+    // The engine's own follow ours, undated, and cannot be removed.
+    let sample = listed.pop().unwrap();
+    assert_eq!((sample.id.as_str(), sample.modified), ("upstream", None));
+    assert!(host.remove_pack("upstream", None).is_err());
     let written = listed[0].modified.expect("the manifest has a time");
     assert!(written > 1_700_000_000_000, "milliseconds: {written}");
     assert_eq!(
@@ -667,7 +671,13 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
         .is_err());
     host.remove_pack("f2r-b", None).unwrap();
     host.remove_pack("f2r-a", None).unwrap();
-    assert!(host.list_packs(None).unwrap().is_empty());
+    let left: Vec<_> = host
+        .list_packs(None)
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(left, ["upstream"]);
     assert!(dir.join("src/characters/upstream/pack.json").is_file());
 
     let grandchild = std::fs::read_to_string(dir.join("grandchild.pid")).unwrap();
@@ -991,6 +1001,48 @@ fn packs_tell_their_arm_limit_and_open_arms() {
     assert_eq!(json[0]["armMax"], 0.8);
     assert_eq!(json[0]["openArms"], true);
     assert!(json[3].get("armMax").is_none());
+}
+
+#[test]
+fn leftover_import_folder_is_cleaned_and_only_that() {
+    let app = tempfile::tempdir().unwrap();
+    let host = EngineHost::new(app.path().to_path_buf());
+    let dir = tempfile::tempdir().unwrap();
+    let engine = dir.path();
+    std::fs::write(
+        engine.join("package.json"),
+        format!("{{\"name\":\"{ENGINE_PACKAGE_NAME}\"}}"),
+    )
+    .unwrap();
+    let keep = engine.join("src/characters/f2r-keep");
+    std::fs::create_dir_all(&keep).unwrap();
+    std::fs::write(keep.join("pack.json"), "{}").unwrap();
+    let leftover = engine.join(".flat2rig-tmp/f2r-x-1/public");
+    std::fs::create_dir_all(&leftover).unwrap();
+    std::fs::write(leftover.join("a.png"), b"x").unwrap();
+
+    // An import is running: kept.
+    {
+        let _busy = lock(&host.ops);
+        assert!(!host.clean_leftovers(engine));
+        assert!(engine.join(".flat2rig-tmp").exists());
+    }
+    assert!(host.clean_leftovers(engine));
+    assert!(!engine.join(".flat2rig-tmp").exists());
+    assert!(keep.join("pack.json").exists());
+    assert!(engine.join("package.json").exists());
+    // Nothing left: not an error.
+    assert!(!host.clean_leftovers(engine));
+}
+
+#[test]
+fn leftovers_are_not_touched_outside_an_engine_folder() {
+    let app = tempfile::tempdir().unwrap();
+    let host = EngineHost::new(app.path().to_path_buf());
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".flat2rig-tmp/x")).unwrap();
+    assert!(!host.clean_leftovers(dir.path()));
+    assert!(dir.path().join(".flat2rig-tmp/x").exists());
 }
 
 #[test]

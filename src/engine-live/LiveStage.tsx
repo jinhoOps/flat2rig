@@ -4,6 +4,7 @@ import CatProgress from "../workspace/CatProgress";
 import { engineOpenLink } from "../engineHost";
 import type { Project } from "../types";
 import { packSources, sameSources, stagePointer, stepProgress } from "./logic";
+import { shownCharacter } from "./store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, writeFraming } from "./framing";
 import EngineView from "./EngineView";
 import {
@@ -69,6 +70,7 @@ export default function LiveStage({
               baseUrl={live.baseUrl}
               data={data}
               framing={framing}
+              character={shownCharacter()}
             />
           )}
           {live.phase === "live" && (

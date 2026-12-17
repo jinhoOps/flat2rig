@@ -274,8 +274,8 @@ export function statusClientIds(status: Record<string, unknown>): string[] {
 }
 
 /** `framed` pins the engine's own view to a plain fit, which {@link placeFrame} counts on. */
-export const stageUrl = (baseUrl: string, framed = false) =>
-  `${baseUrl}/?obs=1&mode=manual${framed ? "&zoom=1&panX=0&panY=0" : ""}`;
+export const stageUrl = (baseUrl: string, framed = false, character?: string) =>
+  `${baseUrl}/?obs=1&mode=manual${framed ? "&zoom=1&panX=0&panY=0" : ""}${character ? `&char=${encodeURIComponent(character)}` : ""}`;
 
 /**
  * Runs `send` with the newest value only: at most one request at a time, spaced by `gapMs`.

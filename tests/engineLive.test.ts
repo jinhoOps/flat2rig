@@ -22,6 +22,7 @@ const host = vi.hoisted(() => ({
   engineInstall: vi.fn(),
   engineCancel: vi.fn(async () => {}),
   engineStart: vi.fn(),
+  engineBridge: vi.fn(async (): Promise<unknown> => ({})),
   engineStop: vi.fn(),
   engineUninstall: vi.fn(),
   engineInstallPack: vi.fn(),
@@ -502,5 +503,31 @@ describe("the engine is told Chloe when the saved character is gone", () => {
     expect(store.shownCharacter()).toBe("f2r-chloe");
     store.selectCharacter("f2r-mine");
     expect(store.shownCharacter()).toBe("f2r-mine");
+  });
+});
+
+describe("engine samples are hidden by default", () => {
+  const p = (id: string) => ({ id }) as never;
+  it("lists no sample unless shown, except the chosen one", async () => {
+    const { listedSamples } = await import("../src/engine-live/characters");
+    const samples = [p("ai-claude"), p("kuroha")];
+    expect(listedSamples(samples, false, "f2r-chloe")).toEqual([]);
+    expect(listedSamples(samples, false, "kuroha")).toEqual([p("kuroha")]);
+    expect(listedSamples(samples, true, "f2r-chloe")).toEqual(samples);
+  });
+  it("is off in the saved cast settings by default", async () => {
+    const { readSettings } = await import("../src/cast/logic");
+    expect(readSettings({ getItem: () => null }).showSamples).toBe(false);
+  });
+});
+
+describe("the character is set in the engine before a page can load", () => {
+  it("sends it to the control state when chosen and when the stage opens", async () => {
+    host.engineStatus.mockResolvedValue(running);
+    host.engineStart.mockResolvedValue(running);
+    host.engineListPacks.mockResolvedValue([{ id: "f2r-chloe" }]);
+    await store.showCharacter("f2r-chloe");
+    expect(host.engineBridge).toHaveBeenCalledWith("iphone-control", { characterId: "f2r-chloe" });
+    expect(store.getEngineState().live.phase).toBe("working");
   });
 });

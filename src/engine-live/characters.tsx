@@ -1,7 +1,8 @@
 /** The stored characters, listed the same way on the broadcast screen and in the engine dialog. */
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import type { EnginePackSummary } from "../engineHost";
+import { readSettings, writeSettings } from "../cast/logic";
 import { removeCharacter, restoreChloe, useEngine } from "./store";
 import { CHLOE_ID, CHLOE_LABEL } from "./logic";
 import "./engine-live.css";
@@ -46,23 +47,67 @@ export function PackMeta({ pack, packs }: { pack: EnginePackSummary; packs: Engi
   return text ? <small className="pack-meta">{text}</small> : null;
 }
 
-/** Our characters first; the engine's own folded below. */
+/** The engine's samples to list: all of them, or only the chosen one while they are hidden. */
+export function listedSamples(builtin: EnginePackSummary[], showSamples: boolean, chosen: string | null | undefined) {
+  return showSamples ? builtin : builtin.filter((p) => p.id === chosen);
+}
+
+/** What a list of characters holds: ours, and the engine's samples by the rule above. */
+export function listedPacks(packs: EnginePackSummary[], showSamples: boolean, chosen: string | null | undefined) {
+  const samples = listedSamples(splitPacks(packs).builtin, showSamples, chosen);
+  return packs.filter((p) => p.id.startsWith("f2r-") || samples.includes(p));
+}
+
+const sampleListeners = new Set<() => void>();
+const watchSamples = (listener: () => void) => {
+  sampleListeners.add(listener);
+  return () => void sampleListeners.delete(listener);
+};
+
+/** The saved 「엔진 샘플 캐릭터 보기」 choice, for screens that do not hold the cast settings. */
+export type SampleSetting = { show: boolean; set: (show: boolean) => void };
+
+export function useSampleSetting(): SampleSetting {
+  // Shared: the engine dialog's checkbox also changes the list behind it.
+  const show = useSyncExternalStore(watchSamples, () => readSettings().showSamples);
+  return {
+    show,
+    set: (next) => {
+      writeSettings({ ...readSettings(), showSamples: next });
+      sampleListeners.forEach((listener) => listener());
+    },
+  };
+}
+
+/** Our characters first; the engine's own samples folded below, hidden unless asked for. */
 export function CharacterGroups({
   packs,
+  samples,
   render,
 }: {
   packs: EnginePackSummary[];
+  samples: SampleSetting;
   render: (pack: EnginePackSummary, ours: boolean) => ReactNode;
 }) {
+  const { character } = useEngine();
   const { mine, builtin } = splitPacks(packs);
+  // Hidden samples: only the chosen one stays, above the fold; shown ones are listed inside it.
+  const chosen = samples.show ? [] : listedSamples(builtin, false, character);
   return (
     <>
       {mine.map((p) => render(p, true))}
+      {chosen.map((p) => render(p, false))}
       {(builtin.length > 0 || !mine.some((p) => p.id === CHLOE_ID)) && (
         <details className="pack-builtin">
-          <summary>기본 캐릭터{builtin.length > 0 && ` ${builtin.length}`}</summary>
+          <summary>엔진 샘플{builtin.length > 0 && ` ${builtin.length}`}</summary>
           <RestoreChloe />
-          {builtin.map((p) => render(p, false))}
+          {builtin.length > 0 && (
+            <label className="engine-consent">
+              <input type="checkbox" checked={samples.show} onChange={(e) => samples.set(e.target.checked)} />
+              엔진 샘플 캐릭터 보기
+            </label>
+          )}
+          {samples.show && builtin.map((p) => render(p, false))}
         </details>
       )}
     </>

@@ -6,12 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
-import { castCharacter, engineDir, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
+import { castCharacter, engineDir, presetCharacter, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
 import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
-import { CharacterGroups, PackMeta, packName, RemoveCharacter, RestoreChloe } from "../engine-live/characters";
+import { CharacterGroups, PackMeta, packName, RemoveCharacter } from "../engine-live/characters";
 import ModeSwitch from "../app/ModeSwitch";
 import { requestMode } from "../app/mode";
 import { fireFace } from "./faces";
@@ -79,7 +79,10 @@ export default function CastScreen() {
   }, [current, character]);
 
   // Avatars and the framing boxes of every installed pack; both work with the engine off.
-  const ids = packs.map((p) => p.id).join();
+  const ids = packs
+    .filter((p) => p.id.startsWith("f2r-") || settings.showSamples || p.id === current)
+    .map((p) => p.id)
+    .join();
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -139,6 +142,8 @@ export default function CastScreen() {
     setStarting(true);
     try {
       await host.engineStart(engineDir());
+      // Before the status says "running" and the page is mounted.
+      await presetCharacter(current);
       await refreshStatus();
     } catch (e) {
       report(e);
@@ -218,6 +223,7 @@ export default function CastScreen() {
         <section className="cast-card cast-characters" aria-label="캐릭터">
           <CharacterGroups
             packs={packs}
+            samples={{ show: settings.showSamples, set: (showSamples) => save({ showSamples }) }}
             render={(p, ours) => (
               <div key={p.id} className="cast-character">
                 <button
@@ -235,8 +241,7 @@ export default function CastScreen() {
               </div>
             )}
           />
-          {!packs.length && installed && <RestoreChloe />}
-          {!packs.length && (
+          {!packs.some((p) => p.id.startsWith("f2r-")) && (
             <button type="button" onClick={() => requestMode("work")}>
               만들기에서 캐릭터 만들기
             </button>
@@ -373,7 +378,10 @@ export default function CastScreen() {
       {setup && (
         <div className="guide-scrim">
           <div className="guide guide-wide" role="dialog" aria-modal="true" aria-label="엔진 설정">
-            <EngineModal onShowStage={() => setSetup(false)} />
+            <EngineModal
+              onShowStage={() => setSetup(false)}
+              samples={{ show: settings.showSamples, set: (showSamples) => save({ showSamples }) }}
+            />
             <div className="guide-foot">
               <span />
               <button

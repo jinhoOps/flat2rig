@@ -163,7 +163,7 @@ export function engineAgentInterrupt(
   return call("engine_agent_interrupt", { body });
 }
 
-export type EngineBridge = "obs-status" | "iphone-status" | "iphone-connect" | "iphone-disconnect";
+export type EngineBridge = "obs-status" | "iphone-status" | "iphone-connect" | "iphone-disconnect" | "iphone-control";
 
 /** The engine's OBS and iPhone bridges. */
 export function engineBridge(target: EngineBridge, body?: Record<string, unknown>): Promise<EngineAgentReply> {

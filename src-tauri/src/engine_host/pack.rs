@@ -95,6 +95,15 @@ pub(super) fn valid_pack_id(id: &str) -> bool {
     })
 }
 
+/// The engine's own characters: listed and previewed, never written or removed.
+fn valid_sample_id(id: &str) -> bool {
+    !id.starts_with("f2r-")
+        && (1..=40).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 fn require_pack_id(id: &str) -> Result<(), String> {
     if valid_pack_id(id) {
         Ok(())
@@ -394,16 +403,33 @@ fn rig_part_ids(rig: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Our own packs.
 pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
-    let ids: BTreeSet<String> = ROOTS
+    summaries(dir, folders(dir, &ROOTS, valid_pack_id))
+}
+
+/// The engine's sample characters: those with a manifest. Their file times say when the engine was
+/// installed, so they carry none.
+fn list_samples(dir: &Path) -> Vec<PackSummary> {
+    let mut samples = summaries(dir, folders(dir, &ROOTS[..1], valid_sample_id));
+    samples.retain(|p| p.has_manifest);
+    samples.iter_mut().for_each(|p| p.modified = None);
+    samples
+}
+
+fn folders(dir: &Path, roots: &[&str], wanted: fn(&str) -> bool) -> BTreeSet<String> {
+    roots
         .iter()
         .filter_map(|root| std::fs::read_dir(dir.join(root)).ok())
         .flatten()
         .flatten()
         .filter(|e| e.path().is_dir())
         .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|name| valid_pack_id(name))
-        .collect();
+        .filter(|name| wanted(name))
+        .collect()
+}
+
+fn summaries(dir: &Path, ids: BTreeSet<String>) -> Vec<PackSummary> {
     ids.into_iter()
         .map(|id| {
             let public = dir.join(ROOTS[1]).join(&id);
@@ -515,6 +541,32 @@ impl EngineHost {
         self.status(Some(&dir.to_string_lossy()))
     }
 
+    /// Removes `.flat2rig-tmp` left by an import that was cut off. Only that folder of the engine at
+    /// `dir`; skipped (not an error) while a pack operation runs or when removal fails.
+    pub fn clean_leftovers(&self, dir: &Path) -> bool {
+        use std::sync::TryLockError;
+        let tmp = dir.join(".flat2rig-tmp");
+        if !has_engine_package(dir) || !std::fs::symlink_metadata(&tmp).is_ok_and(|m| m.is_dir()) {
+            return false;
+        }
+        // Held for the removal, so an import cannot start staging into it meanwhile.
+        let _ops = match self.ops.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                eprintln!("flat2rig: leftover import files kept, an import is running");
+                return false;
+            }
+        };
+        match std::fs::remove_dir_all(&tmp) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("flat2rig: could not remove {}: {e}", tmp.display());
+                false
+            }
+        }
+    }
+
     pub fn remove_pack(&self, id: &str, install_dir: Option<&str>) -> Result<EngineStatus, String> {
         require_pack_id(id)?;
         let dir = self.resolve(install_dir)?;
@@ -560,7 +612,9 @@ impl EngineHost {
     }
 
     pub fn pack_preview(&self, id: &str, install_dir: Option<&str>) -> Result<PackPreview, String> {
-        require_pack_id(id)?;
+        if !valid_sample_id(id) {
+            require_pack_id(id)?;
+        }
         let dir = self.resolve(install_dir)?;
         require_engine(&dir)?;
         let public = dir.join(ROOTS[1]).join(id);
@@ -580,6 +634,8 @@ impl EngineHost {
     pub fn list_packs(&self, install_dir: Option<&str>) -> Result<Vec<PackSummary>, String> {
         let dir = self.resolve(install_dir)?;
         require_engine(&dir)?;
-        Ok(list(&dir))
+        let mut packs = list(&dir);
+        packs.extend(list_samples(&dir));
+        Ok(packs)
     }
 }
