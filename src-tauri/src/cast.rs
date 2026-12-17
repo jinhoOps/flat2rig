@@ -30,10 +30,16 @@ const OFF_SCREEN: i32 = -20000;
 const FAKE_CAMERA_VAR: &str = "FLAT2RIG_FAKE_CAMERA";
 
 fn browser_args() -> String {
-    if std::env::var_os(FAKE_CAMERA_VAR).is_some() {
-        format!("{BROWSER_ARGS} --use-fake-device-for-media-stream")
+    // A `.y4m` or `.mjpeg` path as the value plays that file as the camera (a looped still, for tracking).
+    let Some(value) = std::env::var_os(FAKE_CAMERA_VAR) else {
+        return BROWSER_ARGS.into();
+    };
+    let file = value.to_string_lossy();
+    let is_video = file.ends_with(".y4m") || file.ends_with(".mjpeg");
+    if is_video && !file.contains(char::is_whitespace) {
+        format!("{BROWSER_ARGS} --use-fake-device-for-media-stream --use-file-for-fake-video-capture={file}")
     } else {
-        BROWSER_ARGS.into()
+        format!("{BROWSER_ARGS} --use-fake-device-for-media-stream")
     }
 }
 

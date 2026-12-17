@@ -19,7 +19,8 @@ $ErrorActionPreference = "Stop"
 $cores = [Environment]::ProcessorCount
 function Kind($p) {
   if ($p.Name -match '^(msedgewebview2|msedge|chrome)\.exe$') {
-    if ($p.CommandLine -match '--type=gpu-process') { "gpu" } elseif ($p.CommandLine -match '--type=renderer') { "renderer" } else { "browser" }
+    $of = if ($p.CommandLine -match 'tracker-webview') { "camera-" } else { "" }
+    $of + $(if ($p.CommandLine -match '--type=gpu-process') { "gpu" } elseif ($p.CommandLine -match '--type=renderer') { "renderer" } else { "browser" })
   } elseif ($p.Name -eq 'node.exe') { "node" } else { "app" }
 }
 function Get-Procs($rootMap) {
