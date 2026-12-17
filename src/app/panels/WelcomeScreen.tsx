@@ -89,7 +89,7 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
                 data-action="open-seethrough"
                 disabled={!!busy}
                 onClick={() => void runSeeThroughDecompose()}
-                title="그림 한 장을 외부 See-through 도구로 레이어 PSD로 나눕니다"
+                title="See-through 프로그램이 그림 한 장을 레이어 PSD로 나눕니다"
               >
                 <ImagePlus size={14} />
                 See-through로 그림 분해
@@ -102,7 +102,7 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
                   data-action="open-ming"
                   disabled={!!busy}
                   onClick={() => void runMingDecompose()}
-                  title="그림 한 장을 로컬 ComfyUI의 Ming-Image로 레이어와 가려진 부분까지 나눕니다"
+                  title="내 PC의 ComfyUI가 그림 한 장을 레이어로 나누고 가려진 곳도 그립니다"
                 >
                   <ImagePlus size={14} />
                   Ming으로 그림 분해
@@ -110,8 +110,8 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
                 <span className="welcome-tag">ComfyUI와 Ming 모델 필요</span>
               </div>
               <p className="welcome-exp-note">
-                내장 규칙 기반 자동 분리는 빠른 시연·오프라인 폴백용입니다. 정확한 파츠 분리와 숨은 영역은 레이어
-                PSD 또는 See-through 분해를 권장합니다.
+                자동 분리는 간단히 시험해 보는 기능입니다. 제대로 만들려면 레이어 PSD를 열거나 See-through로
+                분해하세요.
               </p>
               <div className="welcome-exp-actions">
                 <button className="text-button" disabled={!!busy} onClick={() => input.current?.click()}>

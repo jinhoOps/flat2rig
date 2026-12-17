@@ -252,7 +252,7 @@ impl ProcessTree {
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("프로세스를 작업 개체에 묶을 수 없습니다: {e}"));
+                return Err(format!("엔진을 켤 수 없습니다. 앱을 다시 켜 주세요.\n{e}"));
             }
         };
         let log = LogTail::default();
@@ -390,7 +390,7 @@ impl EngineHost {
                     drop(slot);
                     self.stop_locked();
                     return Err(format!(
-                        "엔진이 {}초 안에 준비되지 않았습니다.\n{}",
+                        "엔진이 {}초 안에 켜지지 않았습니다. 다시 시도해 주세요.\n{}",
                         timeout.as_secs(),
                         log.text()
                     ));
@@ -399,12 +399,12 @@ impl EngineHost {
             // Give the pipe readers a moment before looking at why it exited.
             std::thread::sleep(Duration::from_millis(200));
             if !log.text().contains("already in use") {
-                return Err(format!("엔진이 시작 중에 종료되었습니다.\n{}", log.text()));
+                return Err(format!("엔진이 켜지다가 멈췄습니다. 다시 시도해 주세요.\n{}", log.text()));
             }
             first = port + 1;
         }
         Err(format!(
-            "{FIRST_PORT}번부터 {PORT_ATTEMPTS}개 포트가 모두 사용 중입니다."
+            "엔진을 켤 수 없습니다. 다른 프로그램을 끄고 다시 시도해 주세요. ({FIRST_PORT}번부터 포트 {PORT_ATTEMPTS}개가 모두 사용 중)"
         ))
     }
 }

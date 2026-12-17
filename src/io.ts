@@ -1268,7 +1268,7 @@ export async function exportPsd(
     }
   }
   if (!leafCount)
-    throw new Error("내보낼 파츠가 없습니다. 먼저 분리 초안을 생성하세요.");
+    throw new Error("내보낼 파츠가 없습니다. 먼저 파츠를 나눠 주세요.");
   const bytes = writePsdUint8Array(
     {
       width: project.width,
@@ -1293,7 +1293,7 @@ export async function exportPsd(
     check.children?.length !== folders.length ||
     countLeaves(check.children) !== leafCount
   )
-    throw new Error("PSD 구조 검증 실패");
+    throw new Error("PSD를 만들지 못했습니다. 다시 시도해 주세요.");
   return bytes;
 }
 /** Where landmarks and parts came from: only what actually ran for this project. */

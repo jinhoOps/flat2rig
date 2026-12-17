@@ -46,7 +46,7 @@ export function useModels(runner: TaskRunner, view: WorkspaceView) {
       const next = await setRegisteredModelPath(role, null);
       setModelStatus(next);
       if (role === "background") setModelPath(null);
-      notify(`${ROLE_LABELS[role] ?? role} 사용자 지정 연결을 해제했습니다.`);
+      notify(`${ROLE_LABELS[role] ?? role} 모델 연결을 해제했습니다.`);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -58,7 +58,7 @@ export function useModels(runner: TaskRunner, view: WorkspaceView) {
       setModelBusyRole(role);
       const next = await downloadModel(role);
       setModelStatus(next);
-      notify(`${ROLE_LABELS[role] ?? role} 모델 다운로드 및 SHA-256 검증을 완료했습니다.`);
+      notify(`${ROLE_LABELS[role] ?? role} 모델을 내려받고 확인했습니다.`);
     } catch (e) {
       setError(String(e));
     } finally {

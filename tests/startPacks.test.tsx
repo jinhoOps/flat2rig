@@ -215,6 +215,20 @@ describe("a folder opened as sheets that is something else", () => {
     expect(folderKind([inFolder("art/Hero.PSD")]).psd.map((f) => f.name)).toEqual(["Hero.PSD"]);
   });
 
+  it("points to a character further down, and to saved projects", async () => {
+    const deep = folderKind(packFiles("f2r-x", "hero/pack/"));
+    expect(deep.nested).toBe("hero");
+    await show(<WrongFolderModal ws={workspace({ wrongFolder: deep })} />);
+    expect(page.textContent).toContain("캐릭터 폴더 열기를 쓰세요");
+    expect(page.textContent).toContain("「hero」 폴더");
+    await act(async () => root!.unmount());
+    const click_ = vi.fn();
+    const ws = workspace({ wrongFolder: folderKind([inFolder("hero.flat2rig")]), projectInput: { current: { click: click_ } } });
+    await show(<WrongFolderModal ws={ws} />);
+    await click(q('[data-action="wrong-folder-project"]'));
+    expect(click_).toHaveBeenCalled();
+  });
+
   it("imports the pack from the files it already holds", async () => {
     host.engineInstallPack.mockResolvedValue(status);
     await show(<WrongFolderModal ws={workspace({ wrongFolder: folderKind(packFiles("f2r-test-c", "pack/")) })} />);

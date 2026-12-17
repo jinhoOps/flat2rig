@@ -8,10 +8,10 @@ export default function ReanalysisModal({ ws }: { ws: Workspace }) {
   if (!pendingReanalysis || !project) return null;
   return (
     <>
-      <h2>수동 보정한 랜드마크가 있습니다</h2>
+      <h2>직접 옮긴 점이 있습니다</h2>
       <p>
-        사용자가 직접 드래그한 좌표({pendingReanalysis.manualKeys.join(", ")})를 유지할지, 새 자동 예측으로
-        덮어쓸지 선택하세요.
+        직접 옮긴 점({pendingReanalysis.manualKeys.join(", ")})을 그대로 둘지, 새로 찾은 위치로 바꿀지
+        고르세요.
       </p>
       <div className="reanalysis-diffs">
         {(["eyeR", "eyeL", "mouth", "chin", "crown"] as LandmarkId[]).map((k) => {
@@ -38,10 +38,10 @@ export default function ReanalysisModal({ ws }: { ws: Workspace }) {
             commit(next, project);
             setPendingReanalysis(null);
             setModal(null);
-            notify("수동 보정 좌표를 보존하고 나머지 결과를 적용했습니다.");
+            notify("직접 옮긴 점은 그대로 두고 나머지를 바꿨습니다.");
           }}
         >
-          수동 수정 보존
+          옮긴 점 그대로 두기
         </button>
         <button
           onClick={() => {
@@ -52,7 +52,7 @@ export default function ReanalysisModal({ ws }: { ws: Workspace }) {
             notify(pendingReanalysis.response.message);
           }}
         >
-          모두 덮어쓰기
+          모두 새 위치로
         </button>
       </div>
       <button
@@ -62,7 +62,7 @@ export default function ReanalysisModal({ ws }: { ws: Workspace }) {
           setModal(null);
         }}
       >
-        취소하고 현재 좌표 유지
+        취소
       </button>
     </>
   );

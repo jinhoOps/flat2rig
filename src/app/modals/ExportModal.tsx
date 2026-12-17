@@ -21,7 +21,7 @@ export default function ExportModal({ ws }: { ws: Workspace }) {
         </span>
         <span>
           <strong>현재 표정 PNG</strong>
-          <small>오버레이 제외 · 투명 배경 · 현재 자세/모양 반영</small>
+          <small>투명 배경 · 지금 보이는 자세와 표정 그대로</small>
         </span>
         <Download size={18} />
       </button>
@@ -32,7 +32,7 @@ export default function ExportModal({ ws }: { ws: Workspace }) {
         </span>
         <span>
           <strong>외부 편집용 PSD (PhotoCraft 왕복)</strong>
-          <small>파츠 ID 레이어 보존 · 숨은 영역 포함 · 수정 후 다시 가져오기</small>
+          <small>PhotoCraft에서 고친 뒤 다시 가져오기 · 가려진 곳 포함</small>
         </span>
         <Upload size={18} />
       </button>
@@ -52,7 +52,7 @@ export default function ExportModal({ ws }: { ws: Workspace }) {
         </span>
         <span>
           <strong>레이어드 PSD만</strong>
-          <small>기준(Rest) 파츠 이미지 레이어 · normal 모드 · RGB 8bit</small>
+          <small>기본 모습의 파츠별 레이어 · RGB 8bit</small>
         </span>
         <Download size={18} />
       </button>
@@ -70,9 +70,8 @@ export default function ExportModal({ ws }: { ws: Workspace }) {
         <p className="export-warning">확인하지 않은 파츠 {remaining}개의 상태는 작업 가이드에 기록합니다.</p>
       )}
       <p className="muted tiny">
-        활성 대체 눈·입 모양 및 저장한 표정·물리 설정은 프로젝트에 저장됩니다. 기본 PSD에는 기준
-        원본 파츠만 포함되며, 자체 메쉬·변형 키는 저장되지 않습니다. 실제 Cubism Editor 가져오기 호환성은 별도
-        확인이 필요합니다.
+        바꾼 눈·입 모양, 표정, 물리 설정은 프로젝트에 저장됩니다. PSD에는 기본 파츠 그림만 들어가고 움직임
+        설정은 들어가지 않습니다. Cubism Editor에서 잘 열리는지는 직접 확인해 주세요.
       </p>
     </>
   );

@@ -50,7 +50,7 @@ export interface EnginePackSummary {
 /** JSON the engine's agent API answers with. */
 export type EngineAgentReply = Record<string, unknown>;
 
-export const ENGINE_DESKTOP_ONLY = "LangCore 엔진은 데스크톱 앱(Tauri)에서 사용할 수 있습니다.";
+export const ENGINE_DESKTOP_ONLY = "LangCore 엔진은 데스크톱 앱에서 쓸 수 있습니다.";
 
 function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauri()) return Promise.reject(new Error(ENGINE_DESKTOP_ONLY));

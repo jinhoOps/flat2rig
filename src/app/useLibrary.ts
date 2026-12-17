@@ -31,7 +31,7 @@ export function useLibrary(runner: TaskRunner, store: ProjectStore, rig: RigMesh
     try {
       setEntries(await listLibrary());
     } catch (e) {
-      setError(`보관함을 읽지 못했습니다: ${e}`);
+      setError(`보관함을 읽지 못했습니다. 앱을 다시 켜 보세요. (${e})`);
     }
   };
 
@@ -73,7 +73,7 @@ export function useLibrary(runner: TaskRunner, store: ProjectStore, rig: RigMesh
       onSaving: setSaving,
       onError: (e) => {
         lastError.current = e instanceof Error ? e.message : String(e);
-        setError(`보관함에 저장하지 못했습니다: ${lastError.current}`);
+        setError(`보관함에 저장하지 못했습니다. 디스크 공간을 확인해 주세요. (${lastError.current})`);
       },
     }),
   );
@@ -115,7 +115,7 @@ export function useLibrary(runner: TaskRunner, store: ProjectStore, rig: RigMesh
     /** 「저장」: writes even without changes, and says why when it could not. */
     saveNow: async () => {
       const ok = await saver.flush(true);
-      if (!ok && lastError.current) setError(`보관함에 저장하지 못했습니다: ${lastError.current}`);
+      if (!ok && lastError.current) setError(`보관함에 저장하지 못했습니다. 디스크 공간을 확인해 주세요. (${lastError.current})`);
       return ok;
     },
     remove: async (id: string) => {

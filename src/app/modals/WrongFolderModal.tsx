@@ -10,11 +10,18 @@ export default function WrongFolderModal({ ws }: { ws: Workspace }) {
   const [done, setDone] = useState<string[] | null>(null);
   const folder = ws.wrongFolder;
   if (!folder) return null;
-  const { packs, psd } = folder;
+  const { packs, psd, projects, nested } = folder;
   return (
     <>
       <h2>파츠 시트 폴더가 아니에요</h2>
-      <p>고른 폴더에 sheets.json이 없습니다.</p>
+      {packs.length > 0 || nested ? (
+        <p>
+          완성된 캐릭터 폴더라면 첫 화면 오른쪽의 <strong>캐릭터 폴더 열기</strong>를 쓰세요.
+        </p>
+      ) : (
+        <p>AI로 파츠 그림 만들기(1단계)로 만든 폴더가 아니에요.</p>
+      )}
+      {nested && <p>캐릭터는 「{nested}」 폴더에 있어요. 그 폴더를 고르세요.</p>}
       {packs.length > 0 && (
         <>
           <p>
@@ -41,6 +48,25 @@ export default function WrongFolderModal({ ws }: { ws: Workspace }) {
               )}
             </div>
           )}
+        </>
+      )}
+      {projects.length > 0 && packs.length === 0 && (
+        <>
+          <p>
+            작업 파일(.flat2rig)이 있어요. <strong>{ws.library?.available ? "파일에서 가져오기" : "저장한 프로젝트 열기"}</strong>로
+            여세요.
+          </p>
+          <button
+            type="button"
+            data-action="wrong-folder-project"
+            disabled={!!ws.busy}
+            onClick={() => {
+              ws.setModal(null);
+              ws.projectInput.current?.click();
+            }}
+          >
+            {ws.library?.available ? "파일에서 가져오기" : "저장한 프로젝트 열기"}
+          </button>
         </>
       )}
       {psd.length > 0 && (
