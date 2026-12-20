@@ -13,6 +13,9 @@ import {
   stagePointer,
   statusExpressions,
   talkClip,
+  clipFrom,
+  keyframesAt,
+  motionPlace,
   motionSeconds,
 } from "../src/engine-live/logic";
 import * as store from "../src/engine-live/store";
@@ -234,12 +237,29 @@ describe("a character's own arm limit and open arms", () => {
     expect(props()).toHaveLength(4);
   });
 
-  it("puts the clasped arms back when following stops, and repeats nothing after", async () => {
+  it("puts the clasped arms back when following stops, once more a moment later, and nothing after", async () => {
     store.setArms(rest, [...opened]);
     await tick();
     store.setArms(null);
-    await tick(store.PROPS_MS * 3);
+    await tick();
     expect(props()).toEqual([open, clasped]);
+    // The engine's pages put back what they mirrored from the closed camera window.
+    await tick(store.PROPS_MS * 3);
+    expect(props()).toEqual([open, clasped, clasped]);
+    // Letting go again without following sends nothing.
+    store.setArms(null);
+    await tick(store.PROPS_MS * 2);
+    expect(props()).toHaveLength(3);
+  });
+
+  it("does not put the clasped arms back over arms followed again", async () => {
+    store.setArms(rest, [...opened]);
+    await tick();
+    store.setArms(null);
+    await tick();
+    store.setArms(rest, [...opened]);
+    await tick(store.PROPS_MS + 100);
+    expect(props().at(-1)).toEqual(open);
   });
 
   it("puts the clasped arms back before another character is shown", async () => {
@@ -567,6 +587,20 @@ describe("a pack's own motions, played without a camera", () => {
     expect(motionSeconds(greet)).toBe(2.5);
   });
 
+  it("says where a motion is and what each parameter is there", () => {
+    expect(motionPlace(greet, 2200)).toMatchObject({ round: 0, clip: 1 });
+    expect(motionPlace(greet, 2200)!.t).toBeCloseTo(0.2);
+    expect(motionPlace(greet, 2600)).toBeNull();
+    expect(motionPlace(idle, 8000 * 2 + 500)).toMatchObject({ round: 2, clip: 0, into: 0.5 });
+    // Each parameter between its own keyframes, held past its last one.
+    const keys = [kf(0, { ParamAngleX: 0, ParamBreath: 0 }), { t: 1, ease: "linear", params: { ParamAngleX: 10 } }, kf(2, { ParamBreath: 1 })];
+    expect(keyframesAt(keys, 0.5)).toEqual({ ParamAngleX: 5, ParamBreath: 0.125 });
+    expect(keyframesAt(keys, 1.5).ParamAngleX).toBe(10);
+    const rest = clipFrom(keys, 0.5);
+    expect(rest.map((k) => k.t)).toEqual([0, 0.5, 1.5]);
+    expect(rest[0].params).toEqual({ ParamAngleX: 5, ParamBreath: 0.125 });
+  });
+
   it("plays the clips in order, the first one replacing what was playing, with the arm drawings", async () => {
     await store.playMotion("greet");
     expect(store.getEngineState().motion).toBe("greet");
@@ -623,10 +657,118 @@ describe("a pack's own motions, played without a camera", () => {
     expect(store.getEngineState().motion).toBeNull();
   });
 
+  it("waits out a moment with no page to play on, and gives up after a while", async () => {
+    const noPage = new Error('엔진이 요청을 거부했습니다(503 Service Unavailable): {"ok":false,"error":"NO_CONNECTED_CLIENT"}');
+    await store.playMotion("idle");
+    host.engineAgentPerform.mockRejectedValueOnce(noPage);
+    // The next round finds no page: the motion stays on and is sent again from where it is.
+    await tick(8000);
+    expect(store.getEngineState().motion).toBe("idle");
+    host.engineAgentPerform.mockClear();
+    await tick(store.MOTION_RETRY_MS);
+    const [again] = performed();
+    expect(again.mode).toBe("interrupt");
+    expect(store.getEngineState().motion).toBe("idle");
+    // Never a page again: it stops and says why.
+    host.engineAgentPerform.mockRejectedValue(noPage);
+    await tick(store.MOTION_GIVE_UP_MS + 8000 * 2);
+    expect(store.getEngineState().motion).toBeNull();
+    host.engineAgentPerform.mockReset();
+    host.engineAgentPerform.mockResolvedValue({});
+    await tick(200);
+  });
+
   it("gives way to the test mouth movement", async () => {
     await store.playMotion("idle");
     await store.talk();
     expect(store.getEngineState().motion).toBeNull();
     expect(store.getEngineState().talking).toBe(true);
+  });
+
+  describe("while the streamer's arms are followed", () => {
+    const held = () =>
+      (host.engineAgentState.mock.calls as unknown as [Record<string, unknown>][])
+        .map(([b]) => b.params as Record<string, number> | null | undefined)
+        .filter((p) => p !== undefined);
+    const sway = {
+      id: "idle",
+      name: "대기",
+      loop: true,
+      clips: [{ keyframes: [kf(0, { ParamAngleX: 0, ParamEyeLOpen: 1 }), kf(4, { ParamAngleX: 6, ParamEyeLOpen: 1 }), kf(8, { ParamAngleX: 0, ParamEyeLOpen: 1 })] }],
+    };
+    beforeEach(async () => {
+      host.engineListPacks.mockResolvedValue([{ id: "f2r-m", openArms: true, restArms: true, motions: [sway, greet] }]);
+      await store.refreshStatus();
+      store.selectCharacter("f2r-m");
+    });
+    const flush = () => tick(0);
+    // The parameter sender waits between requests on the fake clock: let it finish before the clock goes.
+    afterEach(async () => {
+      store.setArms(null);
+      await store.stopMotion();
+      await tick(200);
+    });
+
+    it("goes on, held frame by frame with the arms over it, when arms are followed after it started", async () => {
+      await store.playMotion("idle");
+      await tick(1000);
+      host.engineAgentInterrupt.mockClear();
+      store.setArms({ ParamArmL: 0.3, ParamArmR: -0.2 }, ["clasped", "open"]);
+      await flush();
+      // The performance gives way; the engine holds nothing while it plays.
+      expect(host.engineAgentInterrupt).toHaveBeenCalledWith({ target: "all" });
+      const first = held().at(-1)!;
+      expect(first).toMatchObject({ ParamArmL: 0.3, ParamArmR: -0.2 });
+      expect(first.ParamAngleX).toBeGreaterThan(0.5);
+      // The followed face blinks for itself.
+      expect(first).not.toHaveProperty("ParamEyeLOpen");
+      await tick(2000);
+      expect(held().at(-1)!.ParamAngleX).toBeGreaterThan(first.ParamAngleX);
+      expect(held().at(-1)).toMatchObject({ ParamArmL: 0.3 });
+      // Round after round, with no performance sent.
+      host.engineAgentPerform.mockClear();
+      await tick(8000);
+      expect(store.getEngineState().motion).toBe("idle");
+      expect(performed()).toEqual([]);
+    });
+
+    it("is performed again from where it is when the arms are let go, the arms easing back", async () => {
+      store.setArms({ ParamArmL: 0.3, ParamArmR: -0.2 }, ["clasped", "clasped"]);
+      await store.playMotion("idle");
+      // Started while arms are followed: held from the start.
+      expect(performed()).toEqual([]);
+      await tick(2000);
+      store.setArms(null);
+      await flush();
+      const [again] = performed();
+      expect(again.mode).toBe("interrupt");
+      const keyframes = again.keyframes as { t: number; params: Record<string, number> }[];
+      expect(keyframes[0].t).toBe(0);
+      expect(keyframes[0].params.ParamAngleX).toBeCloseTo(3, 1);
+      expect(keyframes[0].params).toMatchObject({ ParamArmL: 0.3, ParamArmR: -0.2 });
+      expect(keyframes.find((k) => k.t === store.ARMS_BACK_SEC)?.params).toEqual({ ParamArmL: 0, ParamArmR: 0 });
+      // The rest of the round, then the next ones as before.
+      expect(keyframes.at(-1)!.t).toBeCloseTo(6, 1);
+      // Nothing of it is held any more.
+      await tick(100);
+      expect(held().at(-1)).toBeNull();
+      await tick(6000 - store.MOTION_LEAD_MS - 50);
+      expect(performed().map((b) => b.mode)).toEqual(["interrupt", "queue"]);
+      expect((performed()[1].keyframes as unknown[]).length).toBe(3);
+    });
+
+    it("ends a one-off motion by itself and leaves the arm drawings to the streamer", async () => {
+      store.setArms({ ParamArmL: 0, ParamArmR: -0.4 }, ["clasped", "open"]);
+      await flush();
+      await store.playMotion("greet");
+      await tick(1000);
+      // The streamer's arm, not the motion's.
+      expect(held().at(-1)).toMatchObject({ ParamArmR: -0.4 });
+      await tick(1600);
+      expect(store.getEngineState().motion).toBeNull();
+      expect(held().at(-1)).toEqual({ ParamArmL: 0, ParamArmR: -0.4 });
+      // Only the streamer's drawings were ever sent.
+      expect(props().every((b) => (b.props as Record<string, boolean>).arm_R_open)).toBe(true);
+    });
   });
 });

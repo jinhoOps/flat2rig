@@ -249,6 +249,64 @@ export const talkSeconds = () => talkClip().keyframes.at(-1)!.t;
 export const motionSeconds = (motion: { clips: { keyframes: { t: number }[] }[] }) =>
   motion.clips.reduce((sum, clip) => sum + (clip.keyframes.at(-1)?.t ?? 0), 0);
 
+export type Keyframe = { t: number; ease?: string; params: Record<string, number> };
+const EASES: Record<string, (u: number) => number> = {
+  linear: (u) => u,
+  easeIn: (u) => u * u,
+  easeOut: (u) => 1 - (1 - u) * (1 - u),
+  easeInOut: (u) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)),
+};
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/**
+ * Each parameter of a clip at `t` seconds: between the keyframes that name it, eased as the later one
+ * says, and held at its first and last value outside them.
+ */
+export function keyframesAt(keyframes: Keyframe[], t: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  const ids = new Set(keyframes.flatMap((k) => Object.keys(k.params)));
+  for (const id of ids) {
+    const points = keyframes.filter((k) => id in k.params);
+    const next = points.findIndex((k) => k.t > t);
+    if (next <= 0) {
+      out[id] = round3((next === 0 ? points[0] : points.at(-1)!).params[id]);
+      continue;
+    }
+    const a = points[next - 1],
+      b = points[next];
+    const u = (EASES[b.ease ?? "easeInOut"] ?? EASES.easeInOut)((t - a.t) / (b.t - a.t));
+    out[id] = round3(a.params[id] + (b.params[id] - a.params[id]) * u);
+  }
+  return out;
+}
+
+/** The rest of a clip from `from` seconds on, starting at the values it has there. */
+export function clipFrom(keyframes: Keyframe[], from: number): Keyframe[] {
+  if (from <= 0) return keyframes;
+  const later = keyframes.filter((k) => k.t > from + 0.001).map((k) => ({ ...k, t: round3(k.t - from) }));
+  return [{ t: 0, params: keyframesAt(keyframes, from) }, ...later];
+}
+
+/**
+ * Where a motion is `ms` after it started: the round, the clip, and seconds into each. Null once a
+ * motion that does not repeat is over.
+ */
+export function motionPlace(motion: { loop: boolean; clips: { keyframes: { t: number }[] }[] }, ms: number) {
+  const total = motionSeconds(motion);
+  if (total <= 0) return null;
+  const sec = Math.max(0, ms) / 1000;
+  if (!motion.loop && sec >= total) return null;
+  const round = motion.loop ? Math.floor(sec / total) : 0;
+  const into = sec - round * total;
+  let offset = 0;
+  for (const [clip, c] of motion.clips.entries()) {
+    const length = c.keyframes.at(-1)?.t ?? 0;
+    if (into < offset + length || clip === motion.clips.length - 1) return { round, into, clip, t: into - offset };
+    offset += length;
+  }
+  return null;
+}
+
 const EXPRESSION_LABELS: Record<string, string> = {
   default: "기본",
   happy: "입 벌려 웃기",
