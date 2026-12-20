@@ -11,10 +11,11 @@ import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, wr
 import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
-import { CharacterGroups, PackMeta, packName, RemoveCharacter } from "../engine-live/characters";
+import { CharacterGroups, packDate, packName, RemoveCharacter, versionLabel } from "../engine-live/characters";
 import ModeSwitch from "../app/ModeSwitch";
 import { useWindowAway } from "../windowAway";
 import { requestMode } from "../app/mode";
+import { desktop, getAppVersion } from "../native";
 import { fireFace, fireHotkey } from "./faces";
 import { holdHotkeys, releaseHotkeys } from "./hotkeys";
 import { closeTracker, onTray } from "./api";
@@ -60,6 +61,7 @@ export default function CastScreen() {
   const [guide, setGuide] = useState(false);
   const [setup, setSetup] = useState(false);
   const [inTray, setInTray] = useState(false);
+  const [appVersion, setAppVersion] = useState("");
   const running = status?.state === "running" && !!status.baseUrl;
   // With nothing chosen yet, the app's own character comes before any other.
   const current = pickCharacter(packs, character);
@@ -73,6 +75,8 @@ export default function CastScreen() {
   const report = (e: unknown) => setError(explainError(e));
 
   useEffect(() => {
+    // Small in a corner of the bar, so that a screenshot says which build it came from.
+    if (desktop) void getAppVersion().then(setAppVersion);
     void refreshStatus();
     return () => void releaseHotkeys();
   }, []);
@@ -216,6 +220,9 @@ export default function CastScreen() {
     <div className="cast">
       <header className="cast-bar">
         <ModeSwitch mode="cast" />
+        <span className="cast-appver" data-version={appVersion}>
+          {appVersion && `flat2rig v${appVersion}`}
+        </span>
         <span className={`cast-dot${running ? " is-on" : ""}`}>{running ? "엔진 켜짐" : "엔진 꺼짐"}</span>
         {running ? (
           <button type="button" data-action="cast-engine-stop" disabled={busy === "stop"} onClick={() => void closeTracker().then(stopEngine)}>
@@ -243,22 +250,60 @@ export default function CastScreen() {
           <CharacterGroups
             packs={packs}
             samples={{ show: settings.showSamples, set: (showSamples) => save({ showSamples }) }}
-            render={(p, ours) => (
-              <div key={p.id} className="cast-character">
-                <button
-                  type="button"
-                  className={`cast-pick${p.id === current ? " active" : ""}`}
-                  aria-pressed={p.id === current}
-                  title={p.id}
-                  onClick={() => void castCharacter(p.id).catch(report)}
-                >
-                  {avatars[p.id] ? <img src={avatars[p.id]} alt="" /> : <span className="cast-noavatar" />}
-                  <span>{packName(p)}</span>
-                </button>
-                <PackMeta pack={p} packs={packs} />
-                {ours && <RemoveCharacter pack={p} />}
-              </div>
-            )}
+            render={(p, ours) => {
+              const label = versionLabel(p, packs);
+              return (
+                <div key={p.id} className="cast-character">
+                  <button
+                    type="button"
+                    className={`cast-pick${p.id === current ? " active" : ""}`}
+                    aria-pressed={p.id === current}
+                    title={[p.id, packDate(p.modified)].filter(Boolean).join(" · ")}
+                    onClick={() => void castCharacter(p.id).catch(report)}
+                  >
+                    {avatars[p.id] ? <img src={avatars[p.id]} alt="" /> : <span className="cast-noavatar" />}
+                    <span className="cast-name">{packName(p)}</span>
+                    {label && <span className="cast-version">{label}</span>}
+                  </button>
+                  {ours && <RemoveCharacter pack={p} label={label} iconOnly />}
+                </div>
+              );
+            }}
+            renderGroup={(versions) => {
+              const p = versions.find((v) => v.id === current) ?? versions[0];
+              const label = versionLabel(p, packs);
+              return (
+                <div key={versions[0].id} className="cast-character">
+                  <button
+                    type="button"
+                    className={`cast-pick${p.id === current ? " active" : ""}`}
+                    aria-pressed={p.id === current}
+                    title={[p.id, packDate(p.modified)].filter(Boolean).join(" · ")}
+                    onClick={() => void castCharacter(p.id).catch(report)}
+                  >
+                    {avatars[p.id] ? <img src={avatars[p.id]} alt="" /> : <span className="cast-noavatar" />}
+                    <span className="cast-name">{packName(p)}</span>
+                  </button>
+                  {versions.length > 1 && (
+                    <div className="cast-versions" role="group" aria-label={`${packName(p)} 버전`}>
+                      {versions.map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          className={v.id === p.id ? "active" : ""}
+                          aria-pressed={v.id === p.id}
+                          title={[v.id, packDate(v.modified)].filter(Boolean).join(" · ")}
+                          onClick={() => void castCharacter(v.id).catch(report)}
+                        >
+                          {versionLabel(v, packs)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <RemoveCharacter pack={p} label={label} iconOnly />
+                </div>
+              );
+            }}
           />
           {!packs.some((p) => p.id.startsWith("f2r-")) && (
             <button type="button" onClick={() => requestMode("work")}>

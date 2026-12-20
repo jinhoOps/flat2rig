@@ -156,8 +156,25 @@ button.pack-remove:hover:not(:disabled) {
 .engine-packs li {
   flex-wrap: wrap;
 }
-.engine-packs .pack-confirm {
-  flex-basis: 100%;
+/* Over every other dialog, in the middle of the window. */
+.modal-backdrop.pack-remove-backdrop {
+  z-index: 60;
+}
+.modal.pack-confirm {
+  width: min(400px, 90vw);
+  padding: 24px;
+}
+.modal.pack-confirm h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.modal.pack-confirm p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.pack-confirm-actions {
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 .import-result {
   display: grid;

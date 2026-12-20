@@ -1,5 +1,6 @@
 /** The stored characters, listed the same way on the broadcast screen and in the engine dialog. */
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";
 import type { EnginePackSummary } from "../engineHost";
 import { readSettings, writeSettings } from "../cast/logic";
@@ -40,11 +41,27 @@ export function packDate(modified: number | null | undefined): string {
   return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-/** Date put in, and the id when the name alone does not say which one this is. */
-export function PackMeta({ pack, packs }: { pack: EnginePackSummary; packs: EnginePackSummary[] }) {
-  const same = packs.filter((p) => (p.name ?? p.id) === (pack.name ?? pack.id)).length > 1;
-  const text = [same ? pack.id : "", packDate(pack.modified)].filter(Boolean).join(" · ");
-  return text ? <small className="pack-meta">{text}</small> : null;
+/** Ours under one name: one entry per name, in list order, each with its versions newest first. */
+export function packGroups(packs: EnginePackSummary[]): EnginePackSummary[][] {
+  const groups = new Map<string, EnginePackSummary[]>();
+  for (const p of packs) groups.set(packName(p), [...(groups.get(packName(p)) ?? []), p]);
+  return [...groups.values()].map((g) => [...g].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)));
+}
+
+/**
+ * What tells a character apart from others of the same name: the end of its id where the ids part
+ * ("sd2", "v10"), else the day it was put in. Empty when its name is its own.
+ */
+export function versionLabel(pack: EnginePackSummary, packs: EnginePackSummary[]): string {
+  const same = packs.filter((p) => packName(p) === packName(pack));
+  if (same.length < 2) return "";
+  const ids = same.map((p) => p.id.replace(/^f2r-/, ""));
+  let common = ids[0];
+  for (const id of ids) while (!id.startsWith(common)) common = common.slice(0, -1);
+  // Back to a whole word: "rritteang-v1" and "rritteang-v12" part at "v1", not at "2".
+  const cut = common.includes("-") ? common.lastIndexOf("-") + 1 : 0;
+  const own = pack.id.replace(/^f2r-/, "").slice(cut);
+  return own || packDate(pack.modified) || pack.id;
 }
 
 /** The engine's samples to list: all of them, or only the chosen one while they are hidden. */
@@ -84,10 +101,13 @@ export function CharacterGroups({
   packs,
   samples,
   render,
+  renderGroup,
 }: {
   packs: EnginePackSummary[];
   samples: SampleSetting;
   render: (pack: EnginePackSummary, ours: boolean) => ReactNode;
+  /** Ours one entry per name, its versions inside, instead of one entry each. */
+  renderGroup?: (versions: EnginePackSummary[]) => ReactNode;
 }) {
   const { character } = useEngine();
   const { mine, builtin } = splitPacks(packs);
@@ -95,7 +115,7 @@ export function CharacterGroups({
   const chosen = samples.show ? [] : listedSamples(builtin, false, character);
   return (
     <>
-      {mine.map((p) => render(p, true))}
+      {renderGroup ? packGroups(mine).map(renderGroup) : mine.map((p) => render(p, true))}
       {chosen.map((p) => render(p, false))}
       {(builtin.length > 0 || !mine.some((p) => p.id === CHLOE_ID)) && (
         <details className="pack-builtin">
@@ -114,37 +134,59 @@ export function CharacterGroups({
   );
 }
 
-/** 「삭제」 and its confirmation. */
-export function RemoveCharacter({ pack }: { pack: EnginePackSummary }) {
+/** 「삭제」 and its confirmation, a dialog in the middle of the window. */
+export function RemoveCharacter({ pack, label = "", iconOnly = false }: { pack: EnginePackSummary; label?: string; iconOnly?: boolean }) {
   const { busy } = useEngine();
   const [asking, setAsking] = useState(false);
-  const name = packName(pack);
-  if (!asking)
-    return (
-      <button type="button" className="pack-remove" aria-label={`${name} 삭제`} disabled={!!busy} onClick={() => setAsking(true)}>
-        <Trash2 size={12} aria-hidden="true" />
-        삭제
-      </button>
-    );
+  const name = label ? `${packName(pack)} · ${label}` : packName(pack);
+  useEffect(() => {
+    if (!asking) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setAsking(false);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [asking]);
   return (
-    <div className="engine-confirm pack-confirm" role="alertdialog" aria-label={`${name} 삭제 확인`}>
-      <p>엔진에서만 지워요. PSD와 프로젝트 파일은 그대로예요.</p>
-      <div className="engine-row">
-        <button type="button" onClick={() => setAsking(false)}>
-          그만두기
-        </button>
-        <button
-          type="button"
-          className="engine-danger"
-          disabled={!!busy}
-          onClick={() => {
-            setAsking(false);
-            void removeCharacter(pack.id);
-          }}
-        >
-          삭제
-        </button>
-      </div>
-    </div>
+    <>
+      <button
+        type="button"
+        className={`pack-remove${iconOnly ? " is-icon" : ""}`}
+        aria-label={`${name} 삭제`}
+        title={`${name} 삭제`}
+        disabled={!!busy}
+        onClick={() => setAsking(true)}
+      >
+        <Trash2 size={12} aria-hidden="true" />
+        {!iconOnly && "삭제"}
+      </button>
+      {asking &&
+        createPortal(
+          <div className="modal-backdrop pack-remove-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setAsking(false)}>
+            <div className="modal pack-confirm" role="alertdialog" aria-modal="true" aria-label={`${name} 삭제 확인`}>
+              <h2>{name} 삭제</h2>
+              <p>엔진에서만 지워요. PSD와 프로젝트 파일은 그대로예요.</p>
+              <p className="pack-meta">
+                {[pack.id, packDate(pack.modified)].filter(Boolean).join(" · ")}
+              </p>
+              <div className="engine-row pack-confirm-actions">
+                <button type="button" autoFocus onClick={() => setAsking(false)}>
+                  그만두기
+                </button>
+                <button
+                  type="button"
+                  className="engine-danger"
+                  disabled={!!busy}
+                  onClick={() => {
+                    setAsking(false);
+                    void removeCharacter(pack.id);
+                  }}
+                >
+                  삭제
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
