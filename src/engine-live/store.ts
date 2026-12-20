@@ -29,6 +29,9 @@ import {
   type SliderId,
   type SliderValues,
   type Smile,
+  clipFrom,
+  keyframesAt,
+  motionPlace,
   motionSeconds,
 } from "./logic";
 import { armDrawing, armLimit, type ArmParts, type ArmPose } from "../cast/arms";
@@ -633,7 +636,9 @@ function current() {
   const id = state.smile ?? (opening ? "back" : null);
   const blush = !!state.packs.find((p) => p.id === state.character)?.blush;
   const params = controlParams(state.mode, state.sliders, pointerAt, id && { id, blush, laughed });
-  return arms ? { ...params, ...arms } : params;
+  // A motion held frame by frame (see streamMotion) is under our face and the streamer's arms.
+  const base = streamFrame ? { ...streamFrame, ...params } : params;
+  return arms ? { ...base, ...arms } : base;
 }
 
 /** A change of one step (0.14° on screen) is the pose model trembling, not an arm moving. */
@@ -708,13 +713,32 @@ const closeArms = () => {
 function stopResend() {
   clearInterval(resend);
   resend = undefined;
+  clearTimeout(closeAgain);
 }
+
+/*
+ * When the camera window closes, the engine's other pages stop mirroring it and put back the arm drawings
+ * they last mirrored, over the clasped ones just sent. They are sent once more after a moment, unless arms
+ * are followed again or a motion has switched them meanwhile.
+ */
+let closeAgain: ReturnType<typeof setTimeout> | undefined;
 
 export function setArms(values: { ParamArmL: number; ParamArmR: number } | null, poses: Poses = REST_POSES) {
   if (!values) {
+    const followed = !!resend;
     stopResend();
     armPoses = REST_POSES;
-    void closeArms();
+    const closing = closeArms();
+    if (followed && hasPoseParts(outHas))
+      closeAgain = setTimeout(() => {
+        if (!resend && !motionArms) void sendArmProps(["clasped", "clasped"], outHas);
+      }, PROPS_MS);
+    // The motion goes on as a performance again, from where it is, the arms easing back from where they were.
+    if (streamTimer) {
+      const from = arms;
+      stopStream();
+      void Promise.resolve(closing).then(() => resumeMotion(from));
+    }
   } else {
     resend ??= setInterval(() => {
       if (hasPoseParts()) void sendArmProps();
@@ -723,6 +747,10 @@ export function setArms(values: { ParamArmL: number; ParamArmR: number } | null,
     // Until something is sent, the engine shows the clasped arms.
     const known = outKey || JSON.stringify(armProps(["clasped", "clasped"], partsOf()));
     if (hasPoseParts() && JSON.stringify(armProps(poses, partsOf())) !== known) void sendArmProps();
+    if (state.motion && !streamTimer) {
+      arms = { ...values };
+      return streamMotion();
+    }
   }
   if (!values && !arms) return;
   if (values && arms && trembling(values.ParamArmL, arms.ParamArmL) && trembling(values.ParamArmR, arms.ParamArmR)) return;
@@ -806,8 +834,8 @@ export async function talk() {
   const moving = !!state.motion;
   clearMotion();
   try {
-    // The talk clip replaces the motion; arms it left open go back.
-    if (moving) await closeArms();
+    // The talk clip replaces the motion; arms it left open go back, unless the streamer's arms are followed.
+    if (moving && !arms) await closeArms();
     if (stop) {
       await host.engineAgentInterrupt({ target: "all" });
       return;
@@ -826,6 +854,10 @@ export async function talk() {
 /*
  * A pack's own movements (`flat2rig.motions`), played by the engine as performances: no camera and no
  * held parameters needed. A looping one has its next round queued shortly before the last one ends.
+ *
+ * The engine holds no parameter while it performs, so the streamer's arms could not move during one.
+ * While arms are followed the motion is held frame by frame instead, the arms over it; when they no
+ * longer are, it is performed again from where it is.
  */
 /** How early the next round of a looping motion is queued, so that the engine never runs out. */
 export const MOTION_LEAD_MS = 400;
@@ -834,9 +866,25 @@ let motionTimer: ReturnType<typeof setTimeout> | undefined;
 let motionRun = 0;
 /** The playing motion switches arm drawings. */
 let motionArms = false;
+/** When round 0 of the playing motion began (ms, as Date.now); the rounds follow one another. */
+let motionStart = 0;
+/** How often a motion held frame by frame is sent. */
+export const STREAM_MS = 40;
+/** Left out of a held motion: the arms are the streamer's, and so are the eyes of a face being followed. */
+const NOT_STREAMED = ["ParamArmL", "ParamArmR", "ParamEyeLOpen", "ParamEyeROpen"];
+/** How long the arms take to go back to rest when a performance takes over from a held motion. */
+export const ARMS_BACK_SEC = 0.35;
+let streamTimer: ReturnType<typeof setInterval> | undefined;
+let streamFrame: Record<string, number> | null = null;
 
 const shownMotion = (id: string) =>
   state.packs.find((p) => p.id === state.character)?.motions?.find((m) => m.id === id);
+
+function stopStream() {
+  clearInterval(streamTimer);
+  streamTimer = undefined;
+  streamFrame = null;
+}
 
 /** Forgets the playing motion without a request. */
 function clearMotion() {
@@ -846,27 +894,99 @@ function clearMotion() {
   // Which arm drawing it left on is not known, so closeArms puts the clasped ones back.
   if (motionArms) outKey = "motion";
   motionArms = false;
+  const held = !!streamTimer;
+  stopStream();
   if (state.motion) set({ motion: null });
+  if (held) hold(current());
 }
 
-/** The clips of one round as `/api/agent/perform` bodies; the first one interrupts or queues. */
-function motionBodies(motion: host.PackMotion, first: "interrupt" | "queue") {
+/**
+ * The clips of one round as `/api/agent/perform` bodies, from `from` seconds into it; the first one
+ * interrupts or queues. `armsFrom`: where the arms are, eased back to rest at the start.
+ */
+function motionBodies(motion: host.PackMotion, first: "interrupt" | "queue", from = 0, armsFrom: Record<string, number> | null = null) {
   const has = partsOf();
   const switching = hasPoseParts(has) && motion.clips.some((c) => c.arms);
-  return motion.clips.map((clip, i) => {
+  let offset = 0;
+  const bodies = [];
+  for (const clip of motion.clips) {
+    const length = clip.keyframes.at(-1)?.t ?? 0;
+    const into = from - offset;
+    offset += length;
+    if (into >= length) continue;
+    let keyframes = clipFrom(clip.keyframes, into);
+    if (armsFrom && !bodies.length) {
+      const own = new Set(keyframes.flatMap((k) => Object.keys(k.params)));
+      const free = Object.keys(armsFrom).filter((id) => !own.has(id));
+      const at = (v: (id: string) => number) => Object.fromEntries(free.map((id) => [id, v(id)]));
+      if (free.length && length - Math.max(0, into) > ARMS_BACK_SEC)
+        keyframes = [
+          { ...keyframes[0], params: { ...keyframes[0].params, ...at((id) => armsFrom[id]) } },
+          { t: ARMS_BACK_SEC, params: at(() => 0) },
+          ...keyframes.slice(1),
+        ].sort((a, b) => a.t - b.t);
+    }
     const poses: Poses = [clip.arms?.L ?? "clasped", clip.arms?.R ?? "clasped"];
-    return {
-      mode: i ? "queue" : first,
+    bodies.push({
+      mode: bodies.length ? "queue" : first,
       target: "all",
-      keyframes: clip.keyframes,
+      keyframes,
       ...(switching ? { props: armProps(poses, has) } : {}),
-    };
+    });
+  }
+  return bodies;
+}
+
+/** Holds the playing motion frame by frame, with the arms over it (see the note above). */
+function streamMotion() {
+  const motion = state.motion ? shownMotion(state.motion) : undefined;
+  if (!motion || streamTimer) return;
+  // The performance stops; the engine eases from it into what is held.
+  clearTimeout(motionTimer);
+  motionTimer = undefined;
+  motionRun++;
+  if (motionArms) outKey = "motion";
+  motionArms = false;
+  void host.engineAgentInterrupt({ target: "all" }).catch(() => {});
+  const tick = () => {
+    const at = motionPlace(motion, Date.now() - motionStart);
+    if (!at) {
+      stopStream();
+      set({ motion: null });
+    } else {
+      const frame = keyframesAt(motion.clips[at.clip].keyframes, at.t);
+      for (const id of NOT_STREAMED) delete frame[id];
+      streamFrame = frame;
+    }
+    hold(current());
+  };
+  streamTimer = setInterval(tick, STREAM_MS);
+  tick();
+}
+
+/** Performs the playing motion again from where it is, after it was held frame by frame. */
+function resumeMotion(armsFrom: Record<string, number> | null) {
+  const motion = state.motion ? shownMotion(state.motion) : undefined;
+  if (!motion || streamTimer) return;
+  const at = motionPlace(motion, Date.now() - motionStart);
+  if (!at) return set({ motion: null });
+  const mine = motionRun;
+  const start = motionStart + at.round * motionSeconds(motion) * 1000;
+  void sendRound(motion, "interrupt", mine, start, at.into, armsFrom).catch((error) => {
+    if (mine === motionRun) stopAfter(error);
   });
 }
 
 /** Sends one round. `start` is when the engine begins playing it (ms, as Date.now). */
-async function sendRound(motion: host.PackMotion, first: "interrupt" | "queue", mine: number, start: number) {
-  const bodies = motionBodies(motion, first);
+async function sendRound(
+  motion: host.PackMotion,
+  first: "interrupt" | "queue",
+  mine: number,
+  start: number,
+  from = 0,
+  armsFrom: Record<string, number> | null = null,
+) {
+  const bodies = motionBodies(motion, first, from, armsFrom);
   for (const body of bodies) {
     if (mine !== motionRun) return;
     await host.engineAgentPerform(body);
@@ -892,7 +1012,7 @@ async function sendRound(motion: host.PackMotion, first: "interrupt" | "queue", 
     if (mine !== motionRun) return;
     motionArms = false;
     set({ motion: null });
-    void closeArms();
+    if (!arms) void closeArms();
   }, Math.max(0, end - Date.now()));
 }
 
@@ -910,8 +1030,10 @@ export async function playMotion(id: string) {
   endTalk();
   const mine = motionRun;
   set({ motion: id });
+  motionStart = Date.now();
+  if (arms) return streamMotion();
   try {
-    await sendRound(motion, "interrupt", mine, Date.now());
+    await sendRound(motion, "interrupt", mine, motionStart);
   } catch (error) {
     if (mine === motionRun) stopAfter(error);
   }
@@ -923,7 +1045,8 @@ export async function stopMotion() {
   clearMotion();
   try {
     await host.engineAgentInterrupt({ target: "all" });
-    await closeArms();
+    // Followed arms keep the drawings they were given.
+    if (!arms) await closeArms();
   } catch (error) {
     fail(error);
   }

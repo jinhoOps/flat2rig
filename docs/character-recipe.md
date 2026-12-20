@@ -192,7 +192,7 @@ python tools/characters/pack_psd.py <루트> f2r-sutteang-v6b <c1>/psd/f2r-sutte
 - 첫 화면의 기본 캐릭터가 로드되는 중에 `characterId`를 바꾸면 기본 캐릭터가 남을 수 있다. 캡처 도구는 8초 기다린 뒤 전환한다.
 - 팔은 `arm_L`/`arm_R` 파츠가 있으면 `ParamArmL`/`ParamArmR`로 움직인다.
 - 롤(`ParamAngleZ`)은 머리뿐 아니라 몸 전체를 함께 기울인다.
-- 카메라 없이 볼 동작은 설정의 `motions`에 적고, `build.py`가 `pack.json`의 `flat2rig.motions`로 옮긴다. 엔진의 팩 형식에는 동작 자리가 없어서 엔진은 이 칸을 무시하고, 앱이 동작마다 엔진의 `POST /api/agent/perform`으로 클립을 보낸다. 모양: `[{"id": "idle", "name": "대기", "loop": true, "clips": [{"arms": {"R": "open"}, "keyframes": [{"t": 0, "ease": "easeInOut", "params": {"ParamAngleX": 0}}]}]}]`. `arms`는 클립이 시작될 때 바꿀 팔 그림(`rest`/`clasped`/`open`, 빠진 팔은 `clasped`)이고, 키프레임은 파라미터마다 따로 이어진다. 반복 동작은 처음과 끝 자세를 같게 둔다. 방송하기와 라이브 패널에 버튼으로 나오고, 첫 두 동작은 `Alt+Shift+O`·`P`다. 리땡 SD v2(`config/rritteang-sd2.json`)에 대기와 인사가 있다.
+- 카메라 없이 볼 동작은 설정의 `motions`에 적고, `build.py`가 `pack.json`의 `flat2rig.motions`로 옮긴다. 엔진의 팩 형식에는 동작 자리가 없어서 엔진은 이 칸을 무시하고, 앱이 동작마다 엔진의 `POST /api/agent/perform`으로 클립을 보낸다. 모양: `[{"id": "idle", "name": "대기", "loop": true, "clips": [{"arms": {"R": "open"}, "keyframes": [{"t": 0, "ease": "easeInOut", "params": {"ParamAngleX": 0}}]}]}]`. `arms`는 클립이 시작될 때 바꿀 팔 그림(`rest`/`clasped`/`open`, 빠진 팔은 `clasped`)이고, 키프레임은 파라미터마다 따로 이어진다. 반복 동작은 처음과 끝 자세를 같게 둔다. 방송하기와 라이브 패널에 버튼으로 나오고, 첫 두 동작은 `Alt+Shift+O`·`P`다. 리땡 SD v2(`config/rritteang-sd2.json`)에 대기와 인사가 있다. 엔진은 클립을 재생하는 동안 고정 파라미터를 쓰지 않으므로, 팔을 따라가는 동안에는 앱이 같은 키프레임을 40ms마다 계산해 `POST /api/agent/state`의 `params`로 보내고(팔과 눈 뜨기는 빼고, 그 위에 따라간 팔 값), 팔 따라가기가 끝나면 그 자리부터 남은 클립을 다시 보낸다(팔은 0.35초 동안 제자리로).
 
 ### rig.json 배율과 faceTurn (앱의 팩 내보내기에도 필요하다)
 
