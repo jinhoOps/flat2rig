@@ -64,13 +64,6 @@ export function versionLabel(pack: EnginePackSummary, packs: EnginePackSummary[]
   return own || packDate(pack.modified) || pack.id;
 }
 
-/** Date put in, and the id when the name alone does not say which one this is. */
-export function PackMeta({ pack, packs }: { pack: EnginePackSummary; packs: EnginePackSummary[] }) {
-  const same = packs.filter((p) => (p.name ?? p.id) === (pack.name ?? pack.id)).length > 1;
-  const text = [same ? pack.id : "", packDate(pack.modified)].filter(Boolean).join(" · ");
-  return text ? <small className="pack-meta">{text}</small> : null;
-}
-
 /** The engine's samples to list: all of them, or only the chosen one while they are hidden. */
 export function listedSamples(builtin: EnginePackSummary[], showSamples: boolean, chosen: string | null | undefined) {
   return showSamples ? builtin : builtin.filter((p) => p.id === chosen);

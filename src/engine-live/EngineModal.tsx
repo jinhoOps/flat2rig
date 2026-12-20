@@ -18,7 +18,7 @@ import {
   useEngine,
 } from "./store";
 import ErrorNote from "./ErrorNote";
-import { CharacterGroups, PackMeta, packName, RemoveCharacter, useSampleSetting, type SampleSetting } from "./characters";
+import { CharacterGroups, packDate, packName, RemoveCharacter, useSampleSetting, versionLabel, type SampleSetting } from "./characters";
 import { pickPackFolder, pickFolder } from "./pickers";
 import "./engine-live.css";
 
@@ -229,9 +229,9 @@ export default function EngineModal({
                   samples={samples ?? ownSamples}
                   render={(pack, ours) => (
                     <li key={pack.id}>
-                      <span title={pack.id}>
+                      <span title={[pack.id, packDate(pack.modified)].filter(Boolean).join(" · ")}>
                         {packName(pack)}
-                        <PackMeta pack={pack} packs={packs} />
+                        {versionLabel(pack, packs) && <small className="pack-meta">{versionLabel(pack, packs)}</small>}
                       </span>
                       <button
                         type="button"
@@ -251,7 +251,7 @@ export default function EngineModal({
                       >
                         펫으로
                       </button>
-                      {ours && <RemoveCharacter pack={pack} />}
+                      {ours && <RemoveCharacter pack={pack} label={versionLabel(pack, packs)} />}
                     </li>
                   )}
                 />

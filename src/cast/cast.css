@@ -11,7 +11,7 @@
 
 .cast { height: 100vh; display: flex; flex-direction: column; min-height: 0; }
 .cast-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line-subtle); background: var(--glass-t1); }
-.cast-bar .mode-switch { margin-right: auto; }
+.cast-bar .cast-appver { margin-right: auto; color: var(--ink-muted); font-size: 11px; opacity: 0.7; user-select: none; }
 .cast-bar button { display: inline-flex; align-items: center; gap: 6px; }
 .cast-error { padding: 8px 14px 0; }
 .cast-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 180px minmax(280px, 1fr) 360px; grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 12px; }

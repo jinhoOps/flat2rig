@@ -38,6 +38,7 @@ vi.mock("../src/native", () => ({
   closePetWindow: async () => ({ open: false }),
   openPetWindow: async () => ({ open: true }),
   getPetWindowState: async () => ({ open: false }),
+  getAppVersion: async () => "9.9.9",
 }));
 vi.mock("../src/app/mode", async (original) => ({ ...(await original()), requestMode: vi.fn() }));
 vi.mock("../src/brand/Character", () => ({ default: () => null }));
@@ -289,7 +290,9 @@ describe("our characters", () => {
     expect(folded.querySelector(".pack-remove")).toBeNull();
     const rows = [...page.querySelectorAll(".engine-packs > li")];
     expect(rows.map((li) => !!li.querySelector(".pack-remove"))).toEqual([true, true]);
-    expect(rows[0].textContent).toContain("2027년");
+    // The date stays out of the row, behind the name.
+    expect(rows[0].textContent).not.toContain("2027년");
+    expect(rows[0].querySelector("span")?.title).toContain("2027년");
   });
 
   it("asks before deleting, then hands the broadcast to the first one left", async () => {
@@ -317,6 +320,24 @@ describe("our characters", () => {
     await vi.waitFor(() => expect(store.getEngineState().character).toBe("f2r-test-b"));
     expect(page.textContent).not.toContain("테스트 A");
     expect(q(".cast-pick.active").textContent).toContain("테스트 B");
+  });
+
+  it("lists one card per name with its versions inside, and the app version in the bar", async () => {
+    installed = [pack("f2r-rritteang-v10", "리땡", 1), pack("f2r-rritteang-sd2", "리땡", 2), pack("f2r-test-b", "테스트 B")];
+    store.selectCharacter("f2r-rritteang-v10");
+    const { default: CastScreen } = await import("../src/cast/CastScreen");
+    await show(<CastScreen />);
+    await vi.waitFor(() => expect(page.querySelectorAll(".cast-characters > .cast-character")).toHaveLength(2));
+    const card = q(".cast-character");
+    expect(card.querySelector(".cast-name")?.textContent).toBe("리땡");
+    // Newest first; the one on air is marked, and the id stays out of sight.
+    expect([...card.querySelectorAll(".cast-versions button")].map((b) => b.textContent)).toEqual(["sd2", "v10"]);
+    expect(card.querySelector(".cast-versions .active")?.textContent).toBe("v10");
+    expect(card.textContent).not.toContain("f2r-");
+    await click(byText("sd2", card));
+    expect(store.getEngineState().character).toBe("f2r-rritteang-sd2");
+    expect(q('[aria-label="리땡 · sd2 삭제"]')).toBeTruthy();
+    await vi.waitFor(() => expect(q(".cast-appver").textContent).toBe("flat2rig v9.9.9"));
   });
 
   it("keeps the choice when another is deleted, and clears it with the last one", async () => {
