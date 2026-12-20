@@ -11,6 +11,7 @@ import {
 } from "../native";
 import { expressionLabel, SLIDERS, SMILES, type MotionMode } from "./logic";
 import {
+  playMotion,
   setExpression,
   setMode,
   setSlider,
@@ -67,8 +68,10 @@ export default function LiveControls({
   /** The open project's motion settings, shown with the movement controls. */
   motion?: ReactNode;
 }) {
-  const { packs, character, mode, sliders, expressions, expression, smile, talking } = useEngine();
-  const canSmile = !!packs.find((p) => p.id === character)?.smile;
+  const { packs, character, mode, sliders, expressions, expression, smile, talking, motion: playing } = useEngine();
+  const shown = packs.find((p) => p.id === character);
+  const canSmile = !!shown?.smile;
+  const motions = shown?.motions ?? [];
   const listed = listedPacks(packs, useSampleSetting().show, character);
   return (
     <>
@@ -142,6 +145,24 @@ export default function LiveControls({
         >
           {talking ? "말하는 중… 멈추기" : "말하기 (입 움직임 시험)"}
         </button>
+        {motions.length > 0 && (
+          <div className="candidate-pills" role="group" aria-label="동작">
+            {motions.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`compact-pill${playing === m.id ? " active" : ""}`}
+                data-motion={m.id}
+                aria-pressed={playing === m.id}
+                title="한 번 더 누르면 멈춰요"
+                onClick={() => void playMotion(m.id)}
+              >
+                {m.name}
+                {m.loop ? " (반복)" : ""}
+              </button>
+            ))}
+          </div>
+        )}
         {motion}
       </section>
 

@@ -13,6 +13,7 @@ import {
   stagePointer,
   statusExpressions,
   talkClip,
+  motionSeconds,
 } from "../src/engine-live/logic";
 import * as store from "../src/engine-live/store";
 import { ARM_MAX } from "../src/cast/arms";
@@ -31,6 +32,7 @@ const host = vi.hoisted(() => ({
   engineAgentStatus: vi.fn(),
   engineAgentState: vi.fn(async () => ({})),
   engineAgentPerform: vi.fn(async () => ({})),
+  engineAgentInterrupt: vi.fn(async () => ({})),
 }));
 vi.mock("../src/engineHost", () => host);
 vi.mock("../src/native", () => ({
@@ -529,5 +531,102 @@ describe("the character is set in the engine before a page can load", () => {
     await store.showCharacter("f2r-chloe");
     expect(host.engineBridge).toHaveBeenCalledWith("iphone-control", { characterId: "f2r-chloe" });
     expect(store.getEngineState().live.phase).toBe("working");
+  });
+});
+
+describe("a pack's own motions, played without a camera", () => {
+  const performed = () => (host.engineAgentPerform.mock.calls as unknown as [Record<string, unknown>][]).map(([b]) => b);
+  const props = () =>
+    (host.engineAgentState.mock.calls as unknown as [Record<string, unknown>][]).map(([b]) => b).filter((b) => b.props);
+  const kf = (t: number, params: Record<string, number>) => ({ t, params });
+  const idle = { id: "idle", name: "대기", loop: true, clips: [{ keyframes: [kf(0, { ParamAngleX: 0 }), kf(8, { ParamAngleX: 0 })] }] };
+  const greet = {
+    id: "greet",
+    name: "인사",
+    loop: false,
+    clips: [
+      { arms: { R: "open" as const }, keyframes: [kf(0, { ParamArmR: 0 }), kf(2, { ParamArmR: -0.5 })] },
+      { keyframes: [kf(0, { ParamArmR: 0 }), kf(0.5, { ParamArmR: 0 })] },
+    ],
+  };
+  const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    host.engineStatus.mockResolvedValue(running);
+    host.engineListPacks.mockResolvedValue([
+      { id: "f2r-m", openArms: true, restArms: true, sleeveParts: true, motions: [idle, greet] },
+      { id: "f2r-plain" },
+    ]);
+    await store.refreshStatus();
+    store.selectCharacter("f2r-m");
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("knows how long a round plays", () => {
+    expect(motionSeconds(greet)).toBe(2.5);
+  });
+
+  it("plays the clips in order, the first one replacing what was playing, with the arm drawings", async () => {
+    await store.playMotion("greet");
+    expect(store.getEngineState().motion).toBe("greet");
+    const [first, second] = performed();
+    expect([first.mode, second.mode]).toEqual(["interrupt", "queue"]);
+    expect(first.keyframes).toEqual(greet.clips[0].keyframes);
+    expect(first.props).toMatchObject({ arm_R: false, arm_R_open: true, jacket_torso_sleeve_R: false, arm_L: true });
+    expect(second.props).toMatchObject({ arm_R: true, arm_R_open: false, jacket_torso_sleeve_R: true });
+    await tick(2600);
+    expect(store.getEngineState().motion).toBeNull();
+    // It ended clasped: nothing else to put back.
+    expect(props()).toEqual([]);
+  });
+
+  it("sends no arm props for a motion that does not move the arms", async () => {
+    await store.playMotion("idle");
+    expect(performed()[0]).not.toHaveProperty("props");
+  });
+
+  it("queues each next round of a looping motion before the last ends, without drifting", async () => {
+    await store.playMotion("idle");
+    expect(performed()).toHaveLength(1);
+    await tick(8000 - store.MOTION_LEAD_MS - 10);
+    expect(performed()).toHaveLength(1);
+    await tick(20);
+    expect(performed().map((b) => b.mode)).toEqual(["interrupt", "queue"]);
+    await tick(8000 * 3);
+    expect(performed()).toHaveLength(5);
+  });
+
+  it("stops on a second press: no more rounds, the engine eases back, open arms are put back", async () => {
+    await store.playMotion("greet");
+    await tick(500);
+    await store.playMotion("greet");
+    expect(store.getEngineState().motion).toBeNull();
+    expect(host.engineAgentInterrupt).toHaveBeenCalledWith({ target: "all" });
+    expect(props().at(-1)?.props).toMatchObject({ arm_R: true, arm_R_open: false });
+    await store.playMotion("idle");
+    await store.stopMotion();
+    host.engineAgentPerform.mockClear();
+    await tick(8000 * 2);
+    expect(performed()).toEqual([]);
+  });
+
+  it("switches from one motion to another and stops when the character changes", async () => {
+    await store.playMotion("idle");
+    await store.playMotion("greet");
+    expect(store.getEngineState().motion).toBe("greet");
+    expect(performed().at(-2)?.mode).toBe("interrupt");
+    await store.castCharacter("f2r-plain");
+    expect(store.getEngineState().motion).toBeNull();
+    // A character without motions plays nothing.
+    await store.playMotion("idle");
+    expect(store.getEngineState().motion).toBeNull();
+  });
+
+  it("gives way to the test mouth movement", async () => {
+    await store.playMotion("idle");
+    await store.talk();
+    expect(store.getEngineState().motion).toBeNull();
+    expect(store.getEngineState().talking).toBe(true);
   });
 });

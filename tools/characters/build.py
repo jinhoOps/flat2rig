@@ -317,6 +317,8 @@ def write_pack(out_dir, cfg, parts, canvas, offset, rects=None):
         pack["flat2rig"] = {"armMax": cfg["armMax"]}
     if "armPoses" in cfg:  # degrees the arm drawings are drawn at: {"rest": .., "clasped": .., "open": ..}
         pack.setdefault("flat2rig", {})["armPoses"] = cfg["armPoses"]
+    if "motions" in cfg:  # played by the app without a camera: [{"id", "name", "loop", "clips": [{"arms", "keyframes"}]}]
+        pack.setdefault("flat2rig", {})["motions"] = cfg["motions"]
     (src / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
     return rig
 

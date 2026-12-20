@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import * as host from "../engineHost";
-import { setArms } from "../engine-live/store";
+import { setArms, stopMotion } from "../engine-live/store";
 import { closeTracker, onTracker, openTracker } from "./api";
 import { createArms, drawnPoints, LOST_MS, type ArmPose, type ArmSetup, type Pose } from "./arms";
 import { armPoseText, trackingText, type CastSettings, type TrackerReport } from "./logic";
@@ -166,6 +166,8 @@ export default function TrackingPanel({
         return;
       }
       setTracker({ camera: "starting" });
+      // The face drives the character now, not a played motion.
+      await stopMotion();
       await openTracker({
         camera: s.camera || null,
         mic: s.mic || null,

@@ -5,7 +5,7 @@
 use super::{has_engine_package, lock, same_dir, EngineHost, EngineStatus, START_TIMEOUT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const MAX_FILES: usize = 512;
@@ -47,6 +47,9 @@ pub struct PackSummary {
     /// How far this character's arms may turn (`flat2rig.armMax` in `pack.json`), 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arm_max: Option<f64>,
+    /// Movements played without a camera (`flat2rig.motions`), checked and bounded.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub motions: Vec<PackMotion>,
     /// When `pack.json` was last written (ms since the Unix epoch): when the pack was put in.
     pub modified: Option<u64>,
 }
@@ -74,6 +77,41 @@ pub struct OpenPoseDeg {
     pub max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#ref: Option<f64>,
+}
+
+/// A movement the app plays through the engine's `/api/agent/perform`: clips one after the other,
+/// all again from the start when it loops.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PackMotion {
+    pub id: String,
+    pub name: String,
+    pub r#loop: bool,
+    pub clips: Vec<MotionClip>,
+}
+
+/// One performance: the arm drawings it switches to when it starts, and its parameter keyframes.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct MotionClip {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arms: Option<MotionArms>,
+    pub keyframes: Vec<MotionKeyframe>,
+}
+
+/// `rest`, `clasped` or `open` for each arm (the character's own sides); one left out is clasped.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct MotionArms {
+    #[serde(rename = "L", skip_serializing_if = "Option::is_none")]
+    pub l: Option<String>,
+    #[serde(rename = "R", skip_serializing_if = "Option::is_none")]
+    pub r: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct MotionKeyframe {
+    pub t: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ease: Option<String>,
+    pub params: BTreeMap<String, f64>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -274,6 +312,110 @@ fn arm_pose_deg(manifest: &serde_json::Value) -> Option<ArmPoseDeg> {
     (found.rest.is_some() || found.clasped.is_some() || found.open.is_some()).then_some(found)
 }
 
+const MAX_MOTIONS: usize = 8;
+const MAX_CLIPS: usize = 8;
+const MAX_KEYFRAMES: usize = 240;
+/// Seconds into one clip.
+const MAX_CLIP_SEC: f64 = 60.0;
+const EASES: [&str; 4] = ["linear", "easeIn", "easeOut", "easeInOut"];
+const ARM_POSES: [&str; 3] = ["rest", "clasped", "open"];
+
+fn motion_id(raw: &serde_json::Value) -> Option<String> {
+    raw.as_str()
+        .filter(|id| {
+            (1..=32).contains(&id.len())
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+        .map(str::to_owned)
+}
+
+fn motion_keyframe(raw: &serde_json::Value) -> Option<MotionKeyframe> {
+    let t = raw["t"]
+        .as_f64()
+        .filter(|t| t.is_finite() && (0.0..=MAX_CLIP_SEC).contains(t))?;
+    let params: BTreeMap<String, f64> = raw["params"]
+        .as_object()?
+        .iter()
+        .filter(|(id, _)| {
+            id.len() <= 40
+                && id.starts_with("Param")
+                && id.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+        .filter_map(|(id, v)| {
+            v.as_f64()
+                .filter(|v| v.is_finite() && v.abs() <= 100.0)
+                .map(|v| (id.clone(), v))
+        })
+        .collect();
+    let ease = raw["ease"]
+        .as_str()
+        .filter(|e| EASES.contains(e))
+        .map(str::to_owned);
+    (!params.is_empty()).then_some(MotionKeyframe { t, ease, params })
+}
+
+fn motion_clip(raw: &serde_json::Value) -> Option<MotionClip> {
+    let mut keyframes: Vec<MotionKeyframe> = raw["keyframes"]
+        .as_array()?
+        .iter()
+        .take(MAX_KEYFRAMES)
+        .filter_map(motion_keyframe)
+        .collect();
+    keyframes.sort_by(|a, b| a.t.total_cmp(&b.t));
+    let pose = |side: &str| {
+        raw["arms"][side]
+            .as_str()
+            .filter(|p| ARM_POSES.contains(p))
+            .map(str::to_owned)
+    };
+    let arms = MotionArms {
+        l: pose("L"),
+        r: pose("R"),
+    };
+    let arms = (arms.l.is_some() || arms.r.is_some()).then_some(arms);
+    // A clip has some length: a keyframe after its start.
+    keyframes
+        .last()
+        .is_some_and(|k| k.t > 0.0)
+        .then_some(MotionClip { arms, keyframes })
+}
+
+/// `flat2rig.motions`: whatever is malformed is left out, never the whole pack.
+fn motions(manifest: &serde_json::Value) -> Vec<PackMotion> {
+    let mut seen = BTreeSet::new();
+    manifest["flat2rig"]["motions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|raw| {
+            let id = motion_id(&raw["id"])?;
+            let clips: Vec<MotionClip> = raw["clips"]
+                .as_array()?
+                .iter()
+                .take(MAX_CLIPS)
+                .filter_map(motion_clip)
+                .collect();
+            if clips.is_empty() || !seen.insert(id.clone()) {
+                return None;
+            }
+            let name = raw["name"]
+                .as_str()
+                .map(|n| n.trim().chars().take(20).collect::<String>())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| id.clone());
+            Some(PackMotion {
+                id,
+                name,
+                r#loop: raw["loop"].as_bool().unwrap_or(false),
+                clips,
+            })
+        })
+        .take(MAX_MOTIONS)
+        .collect()
+}
+
 fn display_name(manifest: &serde_json::Value) -> Option<String> {
     ["ko", "en", "zh-CN"]
         .iter()
@@ -450,6 +592,7 @@ fn summaries(dir: &Path, ids: BTreeSet<String>) -> Vec<PackSummary> {
                 sleeve_parts: has("jacket_torso_sleeve_L") && has("jacket_torso_sleeve_R"),
                 arm_pose_deg: arm_pose_deg(&pack),
                 arm_max: arm_max(&pack),
+                motions: motions(&pack),
                 name: display_name(&pack),
                 modified: modified_ms(&manifest),
                 has_manifest: manifest.is_file(),
