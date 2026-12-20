@@ -657,6 +657,27 @@ describe("a pack's own motions, played without a camera", () => {
     expect(store.getEngineState().motion).toBeNull();
   });
 
+  it("waits out a moment with no page to play on, and gives up after a while", async () => {
+    const noPage = new Error('엔진이 요청을 거부했습니다(503 Service Unavailable): {"ok":false,"error":"NO_CONNECTED_CLIENT"}');
+    await store.playMotion("idle");
+    host.engineAgentPerform.mockRejectedValueOnce(noPage);
+    // The next round finds no page: the motion stays on and is sent again from where it is.
+    await tick(8000);
+    expect(store.getEngineState().motion).toBe("idle");
+    host.engineAgentPerform.mockClear();
+    await tick(store.MOTION_RETRY_MS);
+    const [again] = performed();
+    expect(again.mode).toBe("interrupt");
+    expect(store.getEngineState().motion).toBe("idle");
+    // Never a page again: it stops and says why.
+    host.engineAgentPerform.mockRejectedValue(noPage);
+    await tick(store.MOTION_GIVE_UP_MS + 8000 * 2);
+    expect(store.getEngineState().motion).toBeNull();
+    host.engineAgentPerform.mockReset();
+    host.engineAgentPerform.mockResolvedValue({});
+    await tick(200);
+  });
+
   it("gives way to the test mouth movement", async () => {
     await store.playMotion("idle");
     await store.talk();

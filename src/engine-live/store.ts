@@ -894,6 +894,7 @@ function clearMotion() {
   // Which arm drawing it left on is not known, so closeArms puts the clasped ones back.
   if (motionArms) outKey = "motion";
   motionArms = false;
+  missedSince = 0;
   const held = !!streamTimer;
   stopStream();
   if (state.motion) set({ motion: null });
@@ -996,6 +997,7 @@ async function sendRound(
     }
   }
   if (mine !== motionRun) return;
+  missedSince = 0;
   const last = bodies.at(-1)?.props;
   if (last) outKey = JSON.stringify(last);
   const end = start + motionSeconds(motion) * 1000;
@@ -1016,7 +1018,25 @@ async function sendRound(
   }, Math.max(0, end - Date.now()));
 }
 
+/**
+ * A moment with no page to perform on (one reloading, the camera window opening) is waited out: the
+ * motion is sent again from where it is, for a while.
+ */
+export const MOTION_RETRY_MS = 1000;
+export const MOTION_GIVE_UP_MS = 10_000;
+/** When the engine first had no page for the playing motion; 0 while it has one. */
+let missedSince = 0;
+
 function stopAfter(error: unknown) {
+  const now = Date.now();
+  if (state.motion && String(error).includes("NO_CONNECTED_CLIENT") && now - (missedSince ||= now) < MOTION_GIVE_UP_MS) {
+    const mine = motionRun;
+    clearTimeout(motionTimer);
+    motionTimer = setTimeout(() => {
+      if (mine === motionRun) resumeMotion(null);
+    }, MOTION_RETRY_MS);
+    return;
+  }
   clearMotion();
   fail(error);
 }
