@@ -25,5 +25,48 @@
   "L_open": {"file": "sd-v2/cut/arm-open-R", "flip": true, "scale": 0.47, "offset": [767.0, 909.5], "feather": 10, "tuck": 45},
   "R_rest": {"file": "sd-v1/cut/arm-rest-R", "scale": 0.75, "offset": [119.5, 580], "feather": 10},
   "L_rest": {"file": "sd-v1/cut/arm-rest-R", "flip": true, "scale": 0.75, "offset": [328.5, 576], "feather": 10}
- }
+ },
+ "motions": [
+  {"id": "idle", "name": "대기", "loop": true, "clips": [
+   {"keyframes": [
+    {"t":0,"params":{"ParamAngleX":0,"ParamAngleY":0,"ParamAngleZ":0,"ParamBodyAngleX":0,"ParamBreath":0,"ParamEyeBallX":0,"ParamEyeLOpen":1,"ParamEyeROpen":1}},
+    {"t":2,"params":{"ParamAngleX":6,"ParamAngleZ":2,"ParamBreath":1,"ParamEyeBallX":0.25}},
+    {"t":2.5,"params":{"ParamBodyAngleX":2}},
+    {"t":3.1,"params":{"ParamEyeLOpen":1,"ParamEyeROpen":1}},
+    {"t":3.2,"ease":"easeIn","params":{"ParamEyeLOpen":0,"ParamEyeROpen":0}},
+    {"t":3.3400000000000003,"ease":"easeOut","params":{"ParamEyeLOpen":1,"ParamEyeROpen":1}},
+    {"t":4,"params":{"ParamAngleY":2,"ParamBreath":0}},
+    {"t":6,"params":{"ParamAngleX":-6,"ParamAngleZ":-2,"ParamBreath":1,"ParamEyeBallX":-0.25}},
+    {"t":6.5,"params":{"ParamBodyAngleX":-2}},
+    {"t":6.7,"params":{"ParamEyeLOpen":1,"ParamEyeROpen":1}},
+    {"t":6.8,"ease":"easeIn","params":{"ParamEyeLOpen":0,"ParamEyeROpen":0}},
+    {"t":6.9399999999999995,"ease":"easeOut","params":{"ParamEyeLOpen":1,"ParamEyeROpen":1}},
+    {"t":8,"params":{"ParamAngleX":0,"ParamAngleY":0,"ParamAngleZ":0,"ParamBodyAngleX":0,"ParamBreath":0,"ParamEyeBallX":0,"ParamEyeLOpen":1,"ParamEyeROpen":1}}
+   ]}
+  ]},
+  {"id": "greet", "name": "인사", "loop": false, "clips": [
+   {"arms": {"R":"open"}, "keyframes": [
+    {"t":0,"params":{"ParamAngleY":0,"ParamAngleZ":0,"ParamMouthOpenY":0,"ParamMouthForm":0}},
+    {"t":0,"params":{"ParamArmR":0}},
+    {"t":0.3,"params":{"ParamArmR":-0.6}},
+    {"t":0.35,"params":{"ParamAngleY":-8,"ParamAngleZ":3,"ParamMouthOpenY":0.5,"ParamMouthForm":1}},
+    {"t":0.6,"params":{"ParamArmR":0}},
+    {"t":0.7,"params":{"ParamAngleY":2,"ParamMouthOpenY":0.1}},
+    {"t":0.9,"params":{"ParamArmR":-0.6}},
+    {"t":1.05,"params":{"ParamAngleY":-8,"ParamMouthOpenY":0.5}},
+    {"t":1.2,"params":{"ParamArmR":0}},
+    {"t":1.4,"params":{"ParamAngleY":0,"ParamMouthOpenY":0}},
+    {"t":1.5,"params":{"ParamArmR":-0.6}},
+    {"t":1.8,"params":{"ParamArmR":0}},
+    {"t":2.1,"params":{"ParamArmR":-0.6}},
+    {"t":2.4,"params":{"ParamArmR":0}},
+    {"t":2.4,"params":{"ParamAngleZ":3,"ParamMouthForm":1}},
+    {"t":2.7,"params":{"ParamAngleY":0,"ParamAngleZ":0,"ParamArmR":0,"ParamMouthOpenY":0,"ParamMouthForm":0}}
+   ]},
+   {"keyframes": [
+    {"t":0,"params":{"ParamArmR":0,"ParamAngleY":0,"ParamAngleZ":0}},
+    {"t":0.5,"params":{"ParamArmR":0,"ParamAngleY":0,"ParamAngleZ":0}}
+   ]}
+  ]}
+ ]
 }

@@ -29,6 +29,7 @@ import {
   type SliderId,
   type SliderValues,
   type Smile,
+  motionSeconds,
 } from "./logic";
 import { armDrawing, armLimit, type ArmParts, type ArmPose } from "../cast/arms";
 
@@ -92,6 +93,8 @@ export interface EngineState {
   sliders: SliderValues;
   /** The test mouth movement is playing. */
   talking: boolean;
+  /** The id of the pack's motion that is playing. */
+  motion: string | null;
 }
 
 const LIVE_OFF: LiveState = {
@@ -120,6 +123,7 @@ const initial = (): EngineState => ({
   mode: "auto",
   sliders: {},
   talking: false,
+  motion: null,
 });
 
 let state = initial();
@@ -140,6 +144,8 @@ export const useEngine = () => useSyncExternalStore(subscribe, getEngineState, g
 export function resetEngineStore() {
   run++;
   clearTimeout(talkTimer);
+  clearMotion();
+  motionArms = false;
   dropFace();
   arms = null;
   stopResend();
@@ -230,6 +236,7 @@ export async function chooseEngineDir(dir: string | undefined) {
 export async function stopEngine() {
   set({ busy: "stop", error: null });
   run++;
+  clearMotion();
   setLive({ ...LIVE_OFF });
   try {
     // The pet shows the engine's page, so it would be left as a dead window.
@@ -537,6 +544,7 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
   selectCharacter(id);
   if (state.live.phase === "live") {
     try {
+      clearMotion();
       await closeArms();
       await presetCharacter(id);
       await host.engineAgentState({ characterId: id });
@@ -572,6 +580,7 @@ export async function castCharacter(id: string) {
   selectCharacter(id);
   dropFace();
   set({ smile: null, expression: "default", sliders: {}, mode: "auto" });
+  clearMotion();
   if (state.status?.state !== "running") return;
   await closeArms();
   await presetCharacter(id);
@@ -794,7 +803,11 @@ function endTalk() {
 export async function talk() {
   const stop = state.talking;
   endTalk();
+  const moving = !!state.motion;
+  clearMotion();
   try {
+    // The talk clip replaces the motion; arms it left open go back.
+    if (moving) await closeArms();
     if (stop) {
       await host.engineAgentInterrupt({ target: "all" });
       return;
@@ -804,6 +817,114 @@ export async function talk() {
     await host.engineAgentPerform(talkClip());
   } catch (error) {
     endTalk();
+    fail(error);
+  }
+}
+
+// ---- Motions ----
+
+/*
+ * A pack's own movements (`flat2rig.motions`), played by the engine as performances: no camera and no
+ * held parameters needed. A looping one has its next round queued shortly before the last one ends.
+ */
+/** How early the next round of a looping motion is queued, so that the engine never runs out. */
+export const MOTION_LEAD_MS = 400;
+let motionTimer: ReturnType<typeof setTimeout> | undefined;
+/** Bumped whenever a motion stops, so that a round still being sent stops too. */
+let motionRun = 0;
+/** The playing motion switches arm drawings. */
+let motionArms = false;
+
+const shownMotion = (id: string) =>
+  state.packs.find((p) => p.id === state.character)?.motions?.find((m) => m.id === id);
+
+/** Forgets the playing motion without a request. */
+function clearMotion() {
+  clearTimeout(motionTimer);
+  motionTimer = undefined;
+  motionRun++;
+  // Which arm drawing it left on is not known, so closeArms puts the clasped ones back.
+  if (motionArms) outKey = "motion";
+  motionArms = false;
+  if (state.motion) set({ motion: null });
+}
+
+/** The clips of one round as `/api/agent/perform` bodies; the first one interrupts or queues. */
+function motionBodies(motion: host.PackMotion, first: "interrupt" | "queue") {
+  const has = partsOf();
+  const switching = hasPoseParts(has) && motion.clips.some((c) => c.arms);
+  return motion.clips.map((clip, i) => {
+    const poses: Poses = [clip.arms?.L ?? "clasped", clip.arms?.R ?? "clasped"];
+    return {
+      mode: i ? "queue" : first,
+      target: "all",
+      keyframes: clip.keyframes,
+      ...(switching ? { props: armProps(poses, has) } : {}),
+    };
+  });
+}
+
+/** Sends one round. `start` is when the engine begins playing it (ms, as Date.now). */
+async function sendRound(motion: host.PackMotion, first: "interrupt" | "queue", mine: number, start: number) {
+  const bodies = motionBodies(motion, first);
+  for (const body of bodies) {
+    if (mine !== motionRun) return;
+    await host.engineAgentPerform(body);
+    if (body.props) {
+      motionArms = true;
+      outHas = partsOf();
+    }
+  }
+  if (mine !== motionRun) return;
+  const last = bodies.at(-1)?.props;
+  if (last) outKey = JSON.stringify(last);
+  const end = start + motionSeconds(motion) * 1000;
+  if (motion.loop) {
+    // Timed from when the round starts, not when it was sent, so the queue never grows.
+    motionTimer = setTimeout(() => {
+      void sendRound(motion, "queue", mine, end).catch((error) => {
+        if (mine === motionRun) stopAfter(error);
+      });
+    }, Math.max(0, end - MOTION_LEAD_MS - Date.now()));
+    return;
+  }
+  motionTimer = setTimeout(() => {
+    if (mine !== motionRun) return;
+    motionArms = false;
+    set({ motion: null });
+    void closeArms();
+  }, Math.max(0, end - Date.now()));
+}
+
+function stopAfter(error: unknown) {
+  clearMotion();
+  fail(error);
+}
+
+/** Plays one of the shown character's motions, or stops it when it is the one playing. */
+export async function playMotion(id: string) {
+  if (state.motion === id) return stopMotion();
+  const motion = shownMotion(id);
+  if (!motion) return;
+  clearMotion();
+  endTalk();
+  const mine = motionRun;
+  set({ motion: id });
+  try {
+    await sendRound(motion, "interrupt", mine, Date.now());
+  } catch (error) {
+    if (mine === motionRun) stopAfter(error);
+  }
+}
+
+/** Stops the playing motion; the engine eases back to whatever is held. */
+export async function stopMotion() {
+  if (!state.motion) return;
+  clearMotion();
+  try {
+    await host.engineAgentInterrupt({ target: "all" });
+    await closeArms();
+  } catch (error) {
     fail(error);
   }
 }

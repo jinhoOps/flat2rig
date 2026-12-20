@@ -15,10 +15,20 @@ export const FACES = [
 ] as const;
 export type FaceId = (typeof FACES)[number]["id"];
 
+/** The shown character's first and second motions (`flat2rig.motions`), whatever they are. */
+export const MOTION_SLOTS = [
+  { id: "motion1", label: "동작 1" },
+  { id: "motion2", label: "동작 2" },
+] as const;
+export type MotionSlot = (typeof MOTION_SLOTS)[number]["id"];
+
 // ---- Hotkeys ----
 
+/** Everything a global hotkey can do: a face, or one of the character's motions. */
+export const HOTKEY_ACTIONS = [...FACES, ...MOTION_SLOTS];
+export type HotkeyId = FaceId | MotionSlot;
 /** Accelerators in the global-shortcut plugin's spelling; "" means no key. */
-export type Hotkeys = Record<FaceId, string>;
+export type Hotkeys = Record<HotkeyId, string>;
 export const HOTKEY_KEY = "flat2rig.castHotkeys";
 
 /** Alt+Shift+Q W E R T Y U for the first seven faces and I for clear: Ctrl+letter/digit clashes with too many apps. */
@@ -29,11 +39,14 @@ export function defaultHotkeys(): Hotkeys {
     FACES.map((f, i) => [f.id, i < DEFAULT_CODES.length ? `Alt+Shift+${DEFAULT_CODES[i]}` : ""]),
   ) as Hotkeys;
   keys.clear = "Alt+Shift+KeyI";
+  // The next two letters on the row.
+  keys.motion1 = "Alt+Shift+KeyO";
+  keys.motion2 = "Alt+Shift+KeyP";
   return keys;
 }
 
 /** The defaults before the Alt+Shift keys: Ctrl+1..7 and Ctrl+0 for clear. */
-function legacyDefault(id: FaceId): string {
+function legacyDefault(id: HotkeyId): string {
   if (id === "clear") return "Control+Digit0";
   const i = FACES.findIndex((f) => f.id === id);
   return i >= 0 && i < DEFAULT_CODES.length ? `Control+Digit${i + 1}` : "";
@@ -47,8 +60,8 @@ export function readHotkeys(storage: Pick<Storage, "getItem"> | undefined = glob
   try {
     const saved = JSON.parse(storage?.getItem(HOTKEY_KEY) ?? "{}") as Record<string, unknown>;
     const migrate = saved.v !== HOTKEY_VERSION;
-    const fromDefault = new Set<FaceId>(); // slots that follow a default, not the user's own choice
-    for (const { id } of FACES) {
+    const fromDefault = new Set<HotkeyId>(); // slots that follow a default, not the user's own choice
+    for (const { id } of HOTKEY_ACTIONS) {
       if (typeof saved[id] !== "string") {
         fromDefault.add(id);
         continue;
@@ -60,7 +73,7 @@ export function readHotkeys(storage: Pick<Storage, "getItem"> | undefined = glob
       keys[id] = saved[id] as string;
     }
     // The user's own key beats a default: the default slot stays empty rather than doubling up.
-    const own = new Set(FACES.filter((f) => !fromDefault.has(f.id)).map((f) => keys[f.id]));
+    const own = new Set(HOTKEY_ACTIONS.filter((f) => !fromDefault.has(f.id)).map((f) => keys[f.id]));
     for (const id of fromDefault) if (keys[id] && own.has(keys[id])) keys[id] = "";
   } catch {
     /* the defaults */
@@ -77,9 +90,9 @@ export function writeHotkeys(keys: Hotkeys, storage: Pick<Storage, "setItem"> | 
 }
 
 /** One key has one face: whoever had it loses it. */
-export function assignHotkey(keys: Hotkeys, id: FaceId, accelerator: string): Hotkeys {
+export function assignHotkey(keys: Hotkeys, id: HotkeyId, accelerator: string): Hotkeys {
   const next = { ...keys };
-  if (accelerator) for (const f of FACES) if (next[f.id] === accelerator) next[f.id] = "";
+  if (accelerator) for (const f of HOTKEY_ACTIONS) if (next[f.id] === accelerator) next[f.id] = "";
   next[id] = accelerator;
   return next;
 }

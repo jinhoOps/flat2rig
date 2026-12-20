@@ -245,6 +245,10 @@ export function talkClip() {
 /** How long {@link talkClip} plays. */
 export const talkSeconds = () => talkClip().keyframes.at(-1)!.t;
 
+/** How long one round of a pack's motion plays: its clips one after the other. */
+export const motionSeconds = (motion: { clips: { keyframes: { t: number }[] }[] }) =>
+  motion.clips.reduce((sum, clip) => sum + (clip.keyframes.at(-1)?.t ?? 0), 0);
+
 const EXPRESSION_LABELS: Record<string, string> = {
   default: "기본",
   happy: "입 벌려 웃기",

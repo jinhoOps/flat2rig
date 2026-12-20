@@ -53,6 +53,17 @@ describe("hotkeys", () => {
     expect(hotkeyText(keys.smile)).toBe("Alt+Shift+Q");
   });
 
+  it("gives the character's two motions Alt+Shift+O and P, and keeps them for older saved keys", () => {
+    expect([defaultHotkeys().motion1, defaultHotkeys().motion2]).toEqual(["Alt+Shift+KeyO", "Alt+Shift+KeyP"]);
+    const saved = { ...defaultHotkeys(), smug: "Alt+Shift+KeyO", v: 2 } as Record<string, unknown>;
+    delete saved.motion1;
+    delete saved.motion2;
+    const keys = readHotkeys({ getItem: () => JSON.stringify(saved) });
+    // The user's own key wins over the new default.
+    expect([keys.smug, keys.motion1, keys.motion2]).toEqual(["Alt+Shift+KeyO", "", "Alt+Shift+KeyP"]);
+    expect(assignHotkey(keys, "motion1", "Alt+Shift+KeyQ").smile).toBe("");
+  });
+
   it("round-trips a pressed Alt+Shift letter", () => {
     const press = acceleratorFromKey({ code: "KeyQ", ctrlKey: false, altKey: true, shiftKey: true, metaKey: false });
     expect(press).toBe(defaultHotkeys().smile);

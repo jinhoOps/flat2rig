@@ -628,6 +628,7 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             sleeve_parts: false,
             arm_pose_deg: None,
             arm_max: None,
+            motions: vec![],
             modified: Some(written),
         }]
     );
@@ -1113,4 +1114,52 @@ fn packs_tell_their_rest_arms_and_arm_angles() {
     assert_eq!(json[0]["restArms"], true);
     assert_eq!(json[0]["armPoseDeg"], serde_json::json!({"rest": 5.0}));
     assert!(json[2].get("armPoseDeg").is_none());
+}
+
+#[test]
+fn packs_carry_their_motions_and_drop_malformed_ones() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    write(
+        dir,
+        "src/characters/f2r-m/pack.json",
+        r#"{"flat2rig":{"motions":[
+            {"id":"idle","name":"대기","loop":true,"clips":[{"keyframes":[
+                {"t":2,"ease":"easeInOut","params":{"ParamAngleX":6,"ParamBreath":1}},
+                {"t":0,"ease":"bounce","params":{"ParamAngleX":0,"bad id":1,"ParamX":"y"}}
+            ]}]},
+            {"id":"greet","clips":[
+                {"arms":{"R":"open","L":"wave"},"keyframes":[{"t":0,"params":{"ParamArmR":0}},{"t":1,"params":{"ParamArmR":-0.5}}]},
+                {"keyframes":[{"t":0,"params":{"ParamArmR":0}}]}
+            ]},
+            {"id":"idle","clips":[{"keyframes":[{"t":1,"params":{"ParamAngleX":1}}]}]},
+            {"id":"Bad Id","clips":[{"keyframes":[{"t":1,"params":{"ParamAngleX":1}}]}]},
+            {"id":"empty","clips":[{"keyframes":[{"t":99,"params":{"ParamAngleX":1}}]}]}
+        ]}}"#,
+    );
+    write(dir, "public/characters/f2r-m/rig.json", r#"{"parts":[]}"#);
+    write(dir, "src/characters/f2r-n/pack.json", "{}");
+    let listed = super::pack::list(dir);
+    let motions = &listed[0].motions;
+    let summary: Vec<_> = motions
+        .iter()
+        .map(|m| (m.id.as_str(), m.name.as_str(), m.r#loop, m.clips.len()))
+        .collect();
+    assert_eq!(
+        summary,
+        [("idle", "대기", true, 1), ("greet", "greet", false, 1)]
+    );
+    let idle = &motions[0].clips[0];
+    let times: Vec<_> = idle.keyframes.iter().map(|k| k.t).collect();
+    assert_eq!(times, [0.0, 2.0]);
+    assert_eq!(idle.keyframes[0].ease, None);
+    let ids: Vec<_> = idle.keyframes[0].params.keys().collect();
+    assert_eq!(ids, ["ParamAngleX"]);
+    let json = serde_json::to_value(&listed).unwrap();
+    assert_eq!(
+        json[0]["motions"][1]["clips"][0]["arms"],
+        serde_json::json!({"R": "open"})
+    );
+    assert_eq!(json[0]["motions"][0]["loop"], true);
+    assert!(json[1].get("motions").is_none());
 }

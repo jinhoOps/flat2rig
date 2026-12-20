@@ -33,6 +33,22 @@ export interface EnginePackFile {
   base64: string;
 }
 
+/** One step of a pack's motion: a `/api/agent/perform` clip, with the arm drawings it starts with. */
+export interface PackMotionClip {
+  /** The character's own sides; an arm left out is clasped. */
+  arms?: { L?: "rest" | "clasped" | "open"; R?: "rest" | "clasped" | "open" };
+  keyframes: { t: number; ease?: "linear" | "easeIn" | "easeOut" | "easeInOut"; params: Record<string, number> }[];
+}
+
+/** A movement of a pack's own, played through the engine without a camera. */
+export interface PackMotion {
+  id: string;
+  name: string;
+  /** Plays again from the start until stopped. */
+  loop: boolean;
+  clips: PackMotionClip[];
+}
+
 export interface EnginePackSummary {
   id: string;
   name: string | null;
@@ -55,6 +71,8 @@ export interface EnginePackSummary {
   armPoseDeg?: { rest?: number; clasped?: number; open?: { angle?: number; min?: number; max?: number; ref?: number } };
   /** How far its arms may turn; without it the app's default. */
   armMax?: number;
+  /** Movements to play without a camera (`flat2rig.motions`). */
+  motions?: PackMotion[];
   /** When the pack was put in (ms since the epoch). */
   modified?: number | null;
 }

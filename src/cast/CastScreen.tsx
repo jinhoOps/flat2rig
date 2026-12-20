@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
-import { castCharacter, engineDir, presetCharacter, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
+import { castCharacter, engineDir, playMotion, presetCharacter, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
 import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
 import ErrorNote from "../engine-live/ErrorNote";
@@ -15,7 +15,7 @@ import { CharacterGroups, PackMeta, packName, RemoveCharacter } from "../engine-
 import ModeSwitch from "../app/ModeSwitch";
 import { useWindowAway } from "../windowAway";
 import { requestMode } from "../app/mode";
-import { fireFace } from "./faces";
+import { fireFace, fireHotkey } from "./faces";
 import { holdHotkeys, releaseHotkeys } from "./hotkeys";
 import { closeTracker, onTray } from "./api";
 import {
@@ -25,6 +25,7 @@ import {
   ENGINE_PORT,
   FACES,
   hotkeyText,
+  MOTION_SLOTS,
   OBS_SIZES,
   obsUrl,
   obsView,
@@ -34,7 +35,7 @@ import {
   writeHotkeys,
   writeSettings,
   type CastSettings,
-  type FaceId,
+  type HotkeyId,
 } from "./logic";
 import GuideDialog, { guideDismissed } from "./GuideDialog";
 import TrackingPanel from "./TrackingPanel";
@@ -44,7 +45,7 @@ import "./cast.css";
 const POLL_MS = 1500;
 
 export default function CastScreen() {
-  const { status, packs, character, expression, smile, busy, error: engineError } = useEngine();
+  const { status, packs, character, expression, smile, motion, busy, error: engineError } = useEngine();
   const [settings, setSettings] = useState(readSettings);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<EngineError | null>(null);
@@ -53,8 +54,8 @@ export default function CastScreen() {
   const [chosen, setChosen] = useState(() => readFraming("cast"));
   const [obsPages, setObsPages] = useState(0);
   const [keys, setKeys] = useState(readHotkeys);
-  const [failed, setFailed] = useState<FaceId[]>([]);
-  const [editing, setEditing] = useState<FaceId | null>(null);
+  const [failed, setFailed] = useState<HotkeyId[]>([]);
+  const [editing, setEditing] = useState<HotkeyId | null>(null);
   const [copied, setCopied] = useState(false);
   const [guide, setGuide] = useState(false);
   const [setup, setSetup] = useState(false);
@@ -162,7 +163,7 @@ export default function CastScreen() {
   useEffect(() => {
     // Released while a key is being chosen, so that the key reaches this window.
     if (editing) void releaseHotkeys();
-    else void holdHotkeys(keys, fireFace).then(setFailed);
+    else void holdHotkeys(keys, fireHotkey).then(setFailed);
   }, [keys, editing]);
   useEffect(() => {
     if (!editing) return;
@@ -198,6 +199,18 @@ export default function CastScreen() {
   const shown = packs.find((p) => p.id === current);
   const hasSmile = !!packs.find((p) => p.id === current)?.smile;
   const faces = FACES.filter((f) => hasSmile || (f.id !== "smile" && f.id !== "laugh"));
+  const motions = shown?.motions ?? [];
+  const keyButton = (id: HotkeyId) => (
+    <button
+      type="button"
+      className={`cast-key${failed.includes(id) ? " is-failed" : ""}`}
+      data-key={id}
+      title="단축키 바꾸기"
+      onClick={() => setEditing(editing === id ? null : id)}
+    >
+      {editing === id ? "키 입력…" : hotkeyText(keys[id])}
+    </button>
+  );
 
   return (
     <div className="cast">
@@ -320,15 +333,7 @@ export default function CastScreen() {
                     <button type="button" data-face={f.id} className={on ? "active" : ""} disabled={!running} onClick={() => fireFace(f.id)}>
                       {f.label}
                     </button>
-                    <button
-                      type="button"
-                      className={`cast-key${failed.includes(f.id) ? " is-failed" : ""}`}
-                      data-key={f.id}
-                      title="단축키 바꾸기"
-                      onClick={() => setEditing(editing === f.id ? null : f.id)}
-                    >
-                      {editing === f.id ? "키 입력…" : hotkeyText(keys[f.id])}
-                    </button>
+                    {keyButton(f.id)}
                   </div>
                 );
               })}
@@ -351,6 +356,33 @@ export default function CastScreen() {
               <Keyboard size={13} /> 기본 키로
             </button>
           </section>
+
+          {motions.length > 0 && (
+            <section className="cast-card" aria-label="동작">
+              <p className="tiny">카메라 없이 움직여 봐요. 한 번 더 누르면 멈춰요.</p>
+              <div className="cast-faces">
+                {motions.map((m, i) => {
+                  const slot = MOTION_SLOTS[i]?.id;
+                  return (
+                    <div key={m.id} className="cast-face">
+                      <button
+                        type="button"
+                        data-motion={m.id}
+                        className={motion === m.id ? "active" : ""}
+                        aria-pressed={motion === m.id}
+                        disabled={!running}
+                        onClick={() => void playMotion(m.id)}
+                      >
+                        {m.name}
+                        {m.loop ? " (반복)" : ""}
+                      </button>
+                      {slot && keyButton(slot)}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="cast-card" aria-label="OBS">
             <button

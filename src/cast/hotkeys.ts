@@ -1,7 +1,7 @@
 /** Global hotkeys, held only while the broadcast screen asks for them. */
 import { isTauri } from "@tauri-apps/api/core";
 import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
-import { FACES, type FaceId, type Hotkeys } from "./logic";
+import { HOTKEY_ACTIONS, type HotkeyId, type Hotkeys } from "./logic";
 
 let queue: Promise<unknown> = Promise.resolve();
 /** One change at a time, so a late release cannot undo a newer registration. */
@@ -11,13 +11,13 @@ const next = <T>(work: () => Promise<T>): Promise<T> => {
   return result;
 };
 
-/** Registers the keys and answers with the faces whose key could not be taken. */
-export function holdHotkeys(keys: Hotkeys, fire: (id: FaceId) => void): Promise<FaceId[]> {
+/** Registers the keys and answers with the actions whose key could not be taken. */
+export function holdHotkeys(keys: Hotkeys, fire: (id: HotkeyId) => void): Promise<HotkeyId[]> {
   return next(async () => {
     if (!isTauri()) return [];
     await unregisterAll().catch(() => {});
-    const failed: FaceId[] = [];
-    for (const { id } of FACES) {
+    const failed: HotkeyId[] = [];
+    for (const { id } of HOTKEY_ACTIONS) {
       if (!keys[id]) continue;
       try {
         await register(keys[id], (event) => {
