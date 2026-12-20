@@ -1023,7 +1023,7 @@ async function sendRound(
  * motion is sent again from where it is, for a while.
  */
 export const MOTION_RETRY_MS = 1000;
-export const MOTION_GIVE_UP_MS = 10_000;
+export const MOTION_GIVE_UP_MS = 30_000;
 /** When the engine first had no page for the playing motion; 0 while it has one. */
 let missedSince = 0;
 
