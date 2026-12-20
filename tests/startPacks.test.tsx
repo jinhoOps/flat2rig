@@ -7,7 +7,7 @@ import type { EnginePackSummary } from "../src/engineHost";
 import type { Workspace } from "../src/app/useWorkspace";
 import { makePackId } from "../src/engine-pack/ids";
 import { folderKind } from "../src/engine-live/folderKind";
-import { packDate, splitPacks } from "../src/engine-live/characters";
+import { packDate, packGroups, splitPacks, versionLabel } from "../src/engine-live/characters";
 import * as store from "../src/engine-live/store";
 import { useSheets } from "../src/app/useSheets";
 import { requestMode } from "../src/app/mode";
@@ -263,6 +263,16 @@ describe("our characters", () => {
     expect(packDate(null)).toBe("");
   });
 
+  it("tells characters of one name apart by where their ids part, and groups them", () => {
+    const at = (id: string, name: string, modified: number) => ({ ...pack(id, name), modified });
+    const packs = [at("f2r-rritteang-v10", "리땡", 1), at("f2r-rritteang-sd2", "리땡", 3), at("f2r-rritteang-v1", "리땡", 2), at("f2r-sutteang", "수땡", 1)];
+    expect(packs.map((p) => versionLabel(p, packs))).toEqual(["v10", "sd2", "v1", ""]);
+    expect(packGroups(packs).map((g) => g.map((p) => p.id))).toEqual([
+      ["f2r-rritteang-sd2", "f2r-rritteang-v1", "f2r-rritteang-v10"],
+      ["f2r-sutteang"],
+    ]);
+  });
+
   it("folds the engine's characters and gives them no delete button", async () => {
     installed = [pack("hiyori", "Hiyori"), ...installed];
     await show(<EngineModal onShowStage={() => {}} />);
@@ -287,12 +297,22 @@ describe("our characters", () => {
     const { default: CastScreen } = await import("../src/cast/CastScreen");
     await show(<CastScreen />);
     await click(q('[aria-label="테스트 A 삭제"]'));
-    expect(page.textContent).toContain("엔진에서만 지워요. PSD와 프로젝트 파일은 그대로예요");
-    await click(byText("그만두기", q(".pack-confirm")));
+    // A dialog over the whole window, not inside the list.
+    const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(page.contains(dialog())).toBe(false);
+    expect(dialog().closest(".modal-backdrop")?.parentElement).toBe(document.body);
+    expect(dialog().textContent).toContain("엔진에서만 지워요. PSD와 프로젝트 파일은 그대로예요");
+    expect(dialog().textContent).toContain("f2r-test-a");
+    await click(byText("그만두기", dialog()));
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(host.engineRemovePack).not.toHaveBeenCalled();
 
     await click(q('[aria-label="테스트 A 삭제"]'));
-    await click(byText("삭제", q(".pack-confirm")));
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+
+    await click(q('[aria-label="테스트 A 삭제"]'));
+    await click(byText("삭제", dialog()));
     expect(host.engineRemovePack).toHaveBeenCalledWith("f2r-test-a", undefined);
     await vi.waitFor(() => expect(store.getEngineState().character).toBe("f2r-test-b"));
     expect(page.textContent).not.toContain("테스트 A");
