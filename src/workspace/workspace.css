@@ -2081,11 +2081,6 @@
   font-weight: 600;
   color: var(--ink-secondary);
 }
-.welcome-exp-ming {
-  display: grid;
-  gap: 2px;
-  margin: 8px 0;
-}
 .welcome-card .welcome-exp-actions button {
   white-space: normal;
   text-align: left;

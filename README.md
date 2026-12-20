@@ -1,6 +1,6 @@
 # flat2rig
 
-일러스트·레이어 PSD·로컬 분해 결과(See-through / ComfyUI Ming-Image)를 불러와 **원본 일러스트의 시각적 정체성을 유지하면서 파츠를 만들고 표정을 조정해 움직이는 캐릭터로 저장**하는 MIT 오픈소스 로컬 도구(Tauri v2 + Rust + React/TypeScript, Vite 브라우저 모드 지원)입니다. Live2D Cubism Editor 후반 작업용 PSD·리깅 초안·파라미터 참고 CSV 내보내기도 선택적인 고급 출력으로 지원합니다.
+일러스트·레이어 PSD·로컬 분해 결과(See-through)를 불러와 **원본 일러스트의 시각적 정체성을 유지하면서 파츠를 만들고 표정을 조정해 움직이는 캐릭터로 저장**하는 MIT 오픈소스 로컬 도구(Tauri v2 + Rust + React/TypeScript, Vite 브라우저 모드 지원)입니다. Live2D Cubism Editor 후반 작업용 PSD·리깅 초안·파라미터 참고 CSV 내보내기도 선택적인 고급 출력으로 지원합니다.
 
 **라이브 움직임은 외부 엔진이 맡습니다.** 데스크톱 앱의 `4 재생` 단계에서 [LangCore Live2D Studio](https://github.com/Misakago/langcore-live2d-studio)(AGPL-3.0)를 동의 후 GitHub에서 직접 내려받으면, flat2rig가 만든 캐릭터 팩을 넣어 고개·물리·표정을 flat2rig 창에서 움직이고 데스크톱 펫으로 띄울 수 있습니다. LangCore는 이 저장소에 포함되지 않으며 수정하지 않고 별도 프로세스로 실행합니다. 함께 들어 있는 기본 캐릭터에는 별도 이용 조건(대부분 비상업·변경 금지)이 있습니다. 구조와 라이선스 경계는 [langcore-engine-plan.md](docs/langcore-engine-plan.md)를 보세요. 엔진이 없어도 간단 미리보기(눈 깜빡임·호흡·머리카락 흔들림·표정)로 확인할 수 있습니다.
 

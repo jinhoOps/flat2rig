@@ -141,14 +141,15 @@ describe("start screen cards", () => {
     ]);
     const actions = (card: Element) => [...card.querySelectorAll("[data-action]")].map((b) => b.getAttribute("data-action"));
     expect(actions(cards[0])).toEqual(["open-psd", "open-project"]);
-    expect(actions(cards[1])).toEqual(["ai-parts", "open-sheets", "open-seethrough", "open-ming"]);
+    expect(actions(cards[1])).toEqual(["ai-parts", "open-sheets", "open-seethrough"]);
     expect(actions(cards[2])).toEqual(["import-pack"]);
     expect([...cards[1].querySelectorAll(".welcome-steps li > span")].map((s) => s.textContent)).toEqual(["1단계", "2단계"]);
-    // Ming is experimental: folded away, and says what it needs.
+    // Automatic separation is experimental: folded away.
     const folded = cards[1].querySelector("details")!;
     expect(folded.open).toBe(false);
-    expect(folded.querySelector('[data-action="open-ming"]')).not.toBeNull();
-    expect(folded.textContent).toContain("ComfyUI와 Ming 모델 필요");
+    // Ming decomposition is turned off: no entry on the start screen.
+    expect(page.querySelector('[data-action="open-ming"]')).toBeNull();
+    expect(page.textContent).not.toContain("Ming");
     expect(folded.querySelector('[data-action="open-seethrough"]')).toBeNull();
     expect(page.textContent).toContain("어떤 그림을 준비해야 하나요?");
   });
