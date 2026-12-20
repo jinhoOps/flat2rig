@@ -13,6 +13,8 @@ flat2rig는 자기 브랜딩([DESIGN.md](../DESIGN.md) · [branding-motion.md](b
 | flat2rig (MIT, 이 저장소) | 레이어 PSD 매핑, 원화 분해(Ming/See-through), 숨은 영역, PhotoCraft 왕복, 랜드마크·피벗, 표정 편집, `.flat2rig` 저장, 간단 미리보기, 캐릭터 팩 제작·검사, 엔진 설치·실행, 데스크톱 펫 창 |
 | LangCore Live2D Studio (AGPL-3.0, 사용자가 직접 내려받는 외부 프로그램) | 고개·물리·입 모양, 트래킹·립싱크, OBS, Agent/MCP, 녹화 |
 
+> Ming 분해는 이 변경부터 앱에서 꺼져 있습니다(화면·메뉴 진입점 없음, 코드는 남김).
+
 - 두 프로그램은 팩 파일(`pack.json`, `rig.json`, PNG)과 루프백 HTTP로만 주고받는다.
 - LangCore의 코드·에셋은 저장소와 설치 파일에 넣지 않고 수정하지 않는다.
 - 자체 47파츠 스튜디오 엔진, 트래커, 로컬 브리지(2026-12-13 1차 구현)는 업스트림과 이름·상수가 겹쳐 제거했다.

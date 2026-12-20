@@ -14,7 +14,7 @@ import StartGuideLink from "./StartGuideLink";
 
 /** Start screen: three cards, one for each thing the user may already have. */
 export default function WelcomeScreen({ ws }: { ws: Workspace }) {
-  const { busy, psdInput, projectInput, runSeeThroughDecompose, runMingDecompose, input, openSample, openSpriteGuide } = ws;
+  const { busy, psdInput, projectInput, runSeeThroughDecompose, input, openSample, openSpriteGuide } = ws;
   const engine = useEngine();
   const [imported, setImported] = useState<OpenedCharacter | null>(null);
   // Only the errors of an import started here.
@@ -96,19 +96,7 @@ export default function WelcomeScreen({ ws }: { ws: Workspace }) {
               </button>
             </div>
             <details className="welcome-experimental">
-              <summary>실험 기능 · Ming 분해 · 자동 분리</summary>
-              <div className="welcome-exp-ming">
-                <button
-                  data-action="open-ming"
-                  disabled={!!busy}
-                  onClick={() => void runMingDecompose()}
-                  title="내 PC의 ComfyUI가 그림 한 장을 레이어로 나누고 가려진 곳도 그립니다"
-                >
-                  <ImagePlus size={14} />
-                  Ming으로 그림 분해
-                </button>
-                <span className="welcome-tag">ComfyUI와 Ming 모델 필요</span>
-              </div>
+              <summary>실험 기능 · 자동 분리</summary>
               <p className="welcome-exp-note">
                 자동 분리는 간단히 시험해 보는 기능입니다. 제대로 만들려면 레이어 PSD를 열거나 See-through로
                 분해하세요.

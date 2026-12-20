@@ -11,7 +11,6 @@ import type { PartList } from "./usePartList";
 import type { Document } from "./useDocument";
 import type { Exports } from "./useExports";
 import type { SeeThrough } from "./useSeeThrough";
-import type { Ming } from "./useMing";
 import type { Library } from "./useLibrary";
 
 /** Menu bar, canvas caption and view toggles. */
@@ -25,7 +24,6 @@ export function useMenus(
   doc: Document,
   exports: Exports,
   seeThrough: SeeThrough,
-  ming: Ming,
   library: Library,
 ) {
   const { isBusy } = runner;
@@ -62,7 +60,6 @@ export function useMenus(
   const { openInput, input, openSample, openFromLibrary } = doc;
   const { save, exportProjectFile, exportArtPsdForEdit, reimportPsdInput, exportCurrentFramePng, csv, csvInput } = exports;
   const { runSeeThroughDecompose, openSeeThroughSettings } = seeThrough;
-  const { runMingDecompose, openMingSettings } = ming;
   const captionMode = !project
     ? ""
     : original
@@ -129,12 +126,6 @@ export function useMenus(
           onSelect: () => void runSeeThroughDecompose(),
         },
         { label: "See-through 외부 도구 설정…", disabled: isBusy, onSelect: openSeeThroughSettings },
-        {
-          label: "Ming으로 분해 (로컬 ComfyUI)…",
-          disabled: isBusy,
-          onSelect: () => void runMingDecompose(),
-        },
-        { label: "Ming(ComfyUI) 설정…", disabled: isBusy, onSelect: openMingSettings },
         ...(library.entries.length
           ? ([
               "separator",

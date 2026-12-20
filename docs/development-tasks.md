@@ -189,6 +189,7 @@
   - v0.3 Auto-Glue 스키닝 통합 완료: 전 데이터셋 접힘 0, PSD 3종 이음새 구멍 감소, 60초 p95 13.4ms 유지. 단일 이미지 경로는 구멍이 늘어 Auto-Glue를 껐다. See-through 1종(`st-himikan-b5`)의 구멍 증가는 남아 있다([validation.md](validation.md) 2026-12-01).
   - 잔여 `미검증`: 실제 Live2D Cubism Editor `.psd` 가져오기, 신규 사용자 3인 사용성 테스트, 미설치 클린 PC `.msi` 설치, 최종 사람 감성 육안 승인 판정.
 - **B8 Ming-Image 레이어 분해 연동 (2026-12-05, V3 검증 후 사용자 승인)** — Ming-Image-0.2-Design-Layer(inclusionAI, MIT)를 See-through와 같은 외부 도구 자리에 붙인다. 가려진 영역을 실제로 생성하고(치비 포함), Himikan에서 숨은 색이 See-through보다 정답에 가깝다([validation.md](validation.md) V3).
+  - **현재 상태**: Ming 분해는 이 변경부터 앱에서 꺼져 있습니다(화면·메뉴 진입점 없음, 코드는 남김).
   | 단계 | 작업 | 완료 기준 |
   | --- | --- | --- |
   | B8-1 | 모델 레이어 + 원화 합성 → PSD(`src/ming.ts`) | 보이는 픽셀 = 원화(재합성 ΔE00 ≈ 0), 가려진 픽셀만 생성, 레이어 이름 = See-through 태그, XMP 생성기 기록, B1 매핑 화면 안내·한계 표시, 프로젝트 `layerSource.generator` 기록 |

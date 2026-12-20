@@ -60,6 +60,8 @@ flat2rig (MIT, 이 저장소)                     LangCore (AGPL-3.0, 사용자 
 | 데스크톱 펫 | flat2rig 창 + LangCore 무대 | Electron 없이 기존 Tauri 투명 창이 엔진 무대를 표시 |
 | `src/studio` 물리·디포머·렌더러·트래커·립싱크, 자체 OBS/VTS 브리지 | — | 엔진 연동 확인 후 제거(E4) |
 
+> Ming 분해는 이 변경부터 앱에서 꺼져 있습니다(화면·메뉴 진입점 없음, 코드는 남김).
+
 ## 5. 작업
 
 | ID | 내용 | 선행 | 완료 기준 |

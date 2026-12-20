@@ -49,7 +49,7 @@ export function useWorkspace() {
   const fileDrop = useFileDrop(runner, view, doc);
   const sheets = useSheets(runner, store, view, doc);
   const shortcuts = useShortcuts(runner, store, view, doc);
-  const menuBar = useMenus(runner, store, view, appUpdate, models, partList, doc, exports, seeThrough, ming, library);
+  const menuBar = useMenus(runner, store, view, appUpdate, models, partList, doc, exports, seeThrough, library);
   return {
     library,
     ...runner,
