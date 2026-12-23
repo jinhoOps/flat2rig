@@ -236,11 +236,12 @@ pub async fn install_app_update(
     pending: State<'_, PendingUpdate>,
     on_event: Channel<UpdateDownloadEvent>,
 ) -> Result<(), String> {
+    // Stays pending, so that a failed download or a declined installer can be tried again.
     let Some(update) = pending
         .0
         .lock()
         .map_err(|_| "Updater lock poisoned".to_string())?
-        .take()
+        .clone()
     else {
         return Err("설치할 새 버전이 없습니다. 「다시 확인」을 먼저 눌러 주세요.".into());
     };

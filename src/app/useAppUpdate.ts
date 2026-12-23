@@ -16,6 +16,7 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView, saveFirst:
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateDownloaded, setUpdateDownloaded] = useState(false);
+  const [updateError, setUpdateError] = useState("");
   const [updateProgressPct, setUpdateProgressPct] = useState<number | null>(null);
   useEffect(() => {
     if (!desktop) return;
@@ -29,6 +30,7 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView, saveFirst:
   }, []);
   const runUpdateCheck = async (customUrl?: string) => {
     setCheckingUpdate(true);
+    setUpdateError("");
     try {
       const res = await checkAppUpdate(customUrl ?? updateCustomUrl);
       setUpdateInfo(res);
@@ -45,12 +47,18 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView, saveFirst:
       setCheckingUpdate(false);
     }
   };
+  /** Shown in the update dialog, which covers the status bar's own error line. */
+  const fail = (text: string) => {
+    setUpdateError(text);
+    setError(text);
+  };
   const runUpdateInstall = async () => {
     setInstallingUpdate(true);
     setUpdateProgressPct(0);
+    setUpdateError("");
     try {
       if (!(await saveFirst())) {
-        setError("하던 작업을 저장하지 못해 업데이트를 멈췄습니다. 파일 메뉴에서 저장한 뒤 다시 눌러 주세요.");
+        fail("하던 작업을 저장하지 못해 업데이트를 멈췄습니다. 파일 메뉴에서 저장한 뒤 다시 눌러 주세요.");
         return;
       }
       await installAppUpdate((ev) => {
@@ -66,7 +74,7 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView, saveFirst:
       setUpdateDownloaded(true);
       notify("새 버전을 설치했습니다. 앱을 다시 열면 적용됩니다.");
     } catch (e) {
-      setError(String(e));
+      fail(e instanceof Error ? e.message : String(e));
     } finally {
       setInstallingUpdate(false);
     }
@@ -88,6 +96,7 @@ export function useAppUpdate(runner: TaskRunner, view: WorkspaceView, saveFirst:
     setInstallingUpdate,
     updateDownloaded,
     setUpdateDownloaded,
+    updateError,
     updateProgressPct,
     setUpdateProgressPct,
     runUpdateCheck,

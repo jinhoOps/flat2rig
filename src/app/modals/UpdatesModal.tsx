@@ -1,6 +1,7 @@
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
 import { engineOpenLink } from "../../engineHost";
 import { desktop, relaunchApp } from "../../native";
+import ErrorNote from "../../engine-live/ErrorNote";
 import type { Workspace } from "../useWorkspace";
 
 /** App version and update. */
@@ -10,6 +11,7 @@ export default function UpdatesModal({ ws }: { ws: Workspace }) {
     updateInfo,
     checkingUpdate,
     installingUpdate,
+    updateError,
     updateProgressPct,
     updateCustomUrl,
     setUpdateCustomUrl,
@@ -65,8 +67,17 @@ export default function UpdatesModal({ ws }: { ws: Workspace }) {
       </div>
       {status === "available" && !updateDownloaded && (
         <p className="welcome-note">
-          설치를 누르면 하던 작업을 저장한 뒤 앱이 잠시 닫히고, 새 버전으로 다시 열립니다.
+          설치를 누르면 하던 작업을 저장한 뒤 앱이 잠시 닫히고, 새 버전으로 다시 열립니다. Windows가 설치를 허용할지 물으면 「예」를 누르세요.
         </p>
+      )}
+      {updateError && (
+        <>
+          <ErrorNote error={{ summary: updateError, detail: "" }} />
+          <button onClick={() => void engineOpenLink("releases")}>
+            <ExternalLink size={14} />
+            다운로드 페이지 열기
+          </button>
+        </>
       )}
       <div className="two-buttons" style={{ marginTop: 14 }}>
         <button disabled={checkingUpdate || installingUpdate} onClick={() => void runUpdateCheck()}>
@@ -81,7 +92,7 @@ export default function UpdatesModal({ ws }: { ws: Workspace }) {
         ) : status === "available" ? (
           <button className="primary" disabled={installingUpdate || !desktop} onClick={() => void runUpdateInstall()}>
             <Download size={14} />
-            {installingUpdate ? `받는 중 (${updateProgressPct ?? 0}%)` : "지금 설치"}
+            {installingUpdate ? `받는 중 (${updateProgressPct ?? 0}%)` : updateError ? "다시 설치" : "지금 설치"}
           </button>
         ) : status === "unsigned-release" || status === "unavailable" ? (
           <button onClick={() => void engineOpenLink("releases")}>
