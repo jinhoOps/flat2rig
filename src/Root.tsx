@@ -7,6 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauri } from "@tauri-apps/api/core";
 import { Brush, Radio } from "lucide-react";
 import { BrandMark } from "./brand/Brand";
+import FailedUpdateNotice from "./app/panels/FailedUpdateNotice";
 import StartGuideLink from "./app/panels/StartGuideLink";
 import { askUnsaved, closeDecision, closeNow, hasUnsaved, saveUnsaved } from "./app/closeGuard";
 import { readMode, rememberMode, requestMode, useRequestedMode, type AppMode } from "./app/mode";
@@ -120,6 +121,7 @@ export default function Root() {
           </div>
         </div>
       )}
+      <FailedUpdateNotice />
       {trayNotice && (
         <GuideDialog
           id="tray"

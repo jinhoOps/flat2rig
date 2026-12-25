@@ -5,8 +5,10 @@
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{ipc::Channel, AppHandle, State};
+use std::time::Duration;
+use tauri::{ipc::Channel, AppHandle, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const DEFAULT_UPDATE_ENDPOINT: &str =
@@ -14,6 +16,14 @@ pub const DEFAULT_UPDATE_ENDPOINT: &str =
 pub const GITHUB_RELEASES_API: &str =
     "https://api.github.com/repos/jinhoOps/flat2rig/releases/latest";
 pub const GITHUB_RELEASES_PAGE: &str = "https://github.com/jinhoOps/flat2rig/releases";
+
+/// A server that sends nothing for this long counts as gone. It limits silence, not the whole
+/// download, so a slow connection still finishes.
+const STALL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The version whose installer was started last. The app exits when the installer starts, so only
+/// the next start can tell that it was declined or blocked.
+const ATTEMPT_FILE: &str = "update-attempt.txt";
 
 pub struct PendingUpdate(pub Mutex<Option<Update>>);
 
@@ -111,6 +121,41 @@ pub fn get_app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+fn give_up_on_silence(client: reqwest::ClientBuilder, limit: Duration) -> reqwest::ClientBuilder {
+    client.connect_timeout(limit).read_timeout(limit)
+}
+
+fn attempt_path(app: &AppHandle) -> Option<PathBuf> {
+    Some(app.path().app_local_data_dir().ok()?.join(ATTEMPT_FILE))
+}
+
+/// Forgets the noted attempt; returns its version if that is still newer than the running one.
+fn take_attempt(path: &Path, current: &str) -> Option<String> {
+    let wanted = std::fs::read_to_string(path).ok()?;
+    let _ = std::fs::remove_file(path);
+    let wanted = wanted.trim();
+    is_newer_version(current, wanted).then(|| wanted.to_string())
+}
+
+/// The version that the last update should have installed but did not. Told once.
+#[tauri::command]
+pub fn take_failed_update(app: AppHandle) -> Option<String> {
+    take_attempt(
+        &attempt_path(&app)?,
+        &app.package_info().version.to_string(),
+    )
+}
+
+fn install_error(e: tauri_plugin_updater::Error) -> String {
+    match &e {
+        tauri_plugin_updater::Error::Reqwest(net) if net.is_timeout() => format!(
+            "서버가 {}초 넘게 응답하지 않아 다운로드를 멈췄습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.",
+            STALL_TIMEOUT.as_secs()
+        ),
+        _ => format!("새 버전을 받거나 설치하지 못했습니다. 잠시 뒤 다시 해 보거나 다운로드 페이지에서 직접 받아 주세요. ({e})"),
+    }
+}
+
 #[tauri::command]
 pub async fn check_app_update(
     app: AppHandle,
@@ -126,6 +171,7 @@ pub async fn check_app_update(
         .updater_builder()
         .endpoints(vec![parsed_url])
         .map_err(|e| format!("업데이터 설정 실패: {e}"))?
+        .configure_client(|client| give_up_on_silence(client, STALL_TIMEOUT))
         .build()
         .map_err(|e| format!("업데이터 초기화 실패: {e}"))?
         .check()
@@ -233,6 +279,7 @@ pub async fn check_app_update(
 
 #[tauri::command]
 pub async fn install_app_update(
+    app: AppHandle,
     pending: State<'_, PendingUpdate>,
     on_event: Channel<UpdateDownloadEvent>,
 ) -> Result<(), String> {
@@ -248,8 +295,8 @@ pub async fn install_app_update(
 
     let mut started = false;
     let mut downloaded: u64 = 0;
-    update
-        .download_and_install(
+    let bytes = update
+        .download(
             |chunk_length, content_length| {
                 if !started {
                     let _ = on_event.send(UpdateDownloadEvent::Started { content_length });
@@ -266,9 +313,20 @@ pub async fn install_app_update(
             },
         )
         .await
-        .map_err(|e| format!("새 버전을 받거나 설치하지 못했습니다. 잠시 뒤 다시 해 보거나 다운로드 페이지에서 직접 받아 주세요. ({e})"))?;
+        .map_err(install_error)?;
 
-    Ok(())
+    // On Windows a started installer ends this process, so the note has to be there first.
+    let attempt = attempt_path(&app);
+    if let Some(path) = &attempt {
+        let _ = std::fs::write(path, &update.version);
+    }
+    update.install(bytes).map_err(|e| {
+        // The dialog is still open and shows this one itself.
+        if let Some(path) = &attempt {
+            let _ = std::fs::remove_file(path);
+        }
+        install_error(e)
+    })
 }
 
 #[tauri::command]
@@ -279,6 +337,56 @@ pub fn relaunch_app(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn a_failed_attempt_is_told_once_and_a_finished_one_never() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(ATTEMPT_FILE);
+        assert_eq!(take_attempt(&path, "0.5.5"), None);
+        std::fs::write(&path, "0.5.6").unwrap();
+        assert_eq!(take_attempt(&path, "0.5.5").as_deref(), Some("0.5.6"));
+        assert_eq!(take_attempt(&path, "0.5.5"), None);
+        for installed in ["0.5.6", "0.5.7"] {
+            std::fs::write(&path, "0.5.6").unwrap();
+            assert_eq!(take_attempt(&path, installed), None);
+            assert!(!path.exists());
+        }
+    }
+
+    /// The server sends the start of the installer and then goes silent.
+    #[test]
+    fn a_silent_download_ends_with_a_timeout() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/app.msi", server.local_addr().unwrap());
+        let (done, finished) = std::sync::mpsc::channel::<()>();
+        let serving = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let _ = stream.read(&mut [0u8; 4096]).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nstart")
+                .unwrap();
+            // The connection stays open until the client has given up.
+            let _ = finished.recv_timeout(Duration::from_secs(20));
+        });
+        // The updater plugin does this itself in the app.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = give_up_on_silence(
+            reqwest::Client::builder().no_proxy(),
+            Duration::from_millis(500),
+        )
+        .build()
+        .unwrap();
+        let error = tauri::async_runtime::block_on(async {
+            let mut response = client.get(url).send().await.unwrap();
+            assert_eq!(response.chunk().await.unwrap().unwrap().as_ref(), b"start");
+            response.chunk().await
+        })
+        .unwrap_err();
+        done.send(()).unwrap();
+        serving.join().unwrap();
+        assert!(install_error(error.into()).contains("응답하지 않아"));
+    }
 
     #[test]
     fn semver_comparison_handles_v_prefix_and_prerelease() {

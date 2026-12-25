@@ -1059,6 +1059,7 @@ pub fn run() {
             updater::get_app_version,
             updater::check_app_update,
             updater::install_app_update,
+            updater::take_failed_update,
             updater::relaunch_app,
             engine_host::engine_status,
             engine_host::engine_install,
