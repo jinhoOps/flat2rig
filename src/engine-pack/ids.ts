@@ -144,8 +144,12 @@ export function engineTarget(partId: string, place: PartPlace): EngineTarget {
   const side = /^hair_side(?:_([LR]))?(_.+)?$/.exec(partId);
   if (side) return known(`hair_side_${side[1] ?? place.side}${side[2] ?? ""}`, "hair");
   if (partId.startsWith("hair_")) return known(`hair_bangs_${sanitise(partId.slice(5))}`, "hair");
-  const strap = /^strap(?:_([LR]))?$/.exec(partId);
-  if (strap) return known(`strap_${strap[1] ?? place.side}`, "body");
+  const strap = /^strap(?:_([LR]))?(_\d+)?$/.exec(partId);
+  if (strap) return known(`strap_${strap[1] ?? place.side}${strap[2] ?? ""}`, "body");
+  // The engine sways by the start of the name: a hanging earring as `face_*` or `earring_*` stays stiff, and as a
+  // strap or ribbon it leaves the head behind. As front hair it keeps to the ear and swings (measured).
+  const earring = /^acc_earring(?:_([LR]))?(_\d+)?$/.exec(partId);
+  if (earring) return known(`hair_bangs_earring_${earring[1] ?? place.side}${earring[2] ?? ""}`, "hair");
 
   // Numbered or z-banded variants of a fixed id (`clothes_2`, `face_overlay`, `body_back`).
   const variant = /^(.+?)_((?:overlay|back)(?:_\d+)?|\d+)$/.exec(partId);

@@ -50,8 +50,65 @@ pub struct PackSummary {
     /// Movements played without a camera (`flat2rig.motions`), checked and bounded.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub motions: Vec<PackMotion>,
+    /// Accessories and clothes switched while live (`flat2rig.wear`), only parts the rig has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wear: Option<PackWear>,
+    /// The ids of its rig's parts. The engine keeps a part hidden by id across characters.
+    pub parts: Vec<String>,
     /// When `pack.json` was last written (ms since the Unix epoch): when the pack was put in.
     pub modified: Option<u64>,
+}
+
+/// What the app can switch on a character by showing and hiding parts.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PackWear {
+    pub items: Vec<WearItem>,
+    pub outfits: Vec<WearOutfit>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WearItem {
+    pub id: String,
+    pub name: String,
+    pub parts: Vec<String>,
+    pub on: bool,
+    /// Shown only together with this item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+    /// Parts drawn differently while the item is off.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub swap_off: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct WearOutfit {
+    pub id: String,
+    pub name: String,
+    /// Part to the part drawn in its place; empty for the clothes the pack starts with.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub swap: BTreeMap<String, String>,
+    /// Parts of these clothes alone, on with them and off with others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<String>,
+    /// Parts never shown with these clothes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hide: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub swing: Option<WearSwing>,
+}
+
+/// Something carried that is swung in the hands while the streamer's arm is seen.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct WearSwing {
+    /// The accessory that has to be on.
+    pub item: String,
+    /// Hidden while something is held.
+    pub hide: Vec<String>,
+    /// Where the arm is: (ms, degrees clockwise on screen). The last one ends the swing.
+    pub turn: Vec<(f64, f64)>,
+    /// The parts held from when on: (ms, parts).
+    pub held: Vec<(f64, Vec<String>)>,
 }
 
 /// Where each arm drawing is drawn: tilt is measured from it. A drawing left out uses the app's default.
@@ -400,11 +457,7 @@ fn motions(manifest: &serde_json::Value) -> Vec<PackMotion> {
             if clips.is_empty() || !seen.insert(id.clone()) {
                 return None;
             }
-            let name = raw["name"]
-                .as_str()
-                .map(|n| n.trim().chars().take(20).collect::<String>())
-                .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| id.clone());
+            let name = short_name(raw, &id);
             Some(PackMotion {
                 id,
                 name,
@@ -414,6 +467,111 @@ fn motions(manifest: &serde_json::Value) -> Vec<PackMotion> {
         })
         .take(MAX_MOTIONS)
         .collect()
+}
+
+fn short_name(raw: &serde_json::Value, id: &str) -> String {
+    raw["name"]
+        .as_str()
+        .map(|n| n.trim().chars().take(20).collect::<String>())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| id.to_owned())
+}
+
+const MAX_WEAR: usize = 24;
+const MAX_SWING_DEG: f64 = 180.0;
+const MAX_SWING_MS: f64 = 20_000.0;
+const MAX_SWING_STEPS: usize = 64;
+
+/// `flat2rig.wear`: a part the rig does not have is left out, and so is an item left with none.
+fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
+    let raw = &manifest["flat2rig"]["wear"];
+    let known = |v: &serde_json::Value| {
+        v.as_str()
+            .filter(|name| rig.iter().any(|p| p == name))
+            .map(str::to_owned)
+    };
+    let swap = |v: &serde_json::Value| -> BTreeMap<String, String> {
+        v.as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(from, _)| rig.contains(from))
+            .filter_map(|(from, to)| Some((from.clone(), known(to)?)))
+            .collect()
+    };
+    let list = |v: &serde_json::Value| -> Vec<String> {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(known)
+            .collect()
+    };
+    let swing = |v: &serde_json::Value| {
+        let steps = |v: &serde_json::Value| {
+            let steps = v.as_array().filter(|s| s.len() <= MAX_SWING_STEPS)?;
+            let at = steps
+                .iter()
+                .map(|s| s[0].as_f64())
+                .collect::<Option<Vec<_>>>()?;
+            let forward = at.windows(2).all(|w| w[0] < w[1]);
+            let within = at.iter().all(|ms| (0.0..=MAX_SWING_MS).contains(ms));
+            (forward && within).then(|| {
+                at.into_iter()
+                    .zip(steps.iter().map(|s| s[1].clone()))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let swing = WearSwing {
+            item: motion_id(&v["item"])?,
+            hide: list(&v["hide"]),
+            turn: steps(&v["turn"])?
+                .into_iter()
+                .map(|(ms, d)| Some((ms, d.as_f64().filter(|d| d.abs() <= MAX_SWING_DEG)?)))
+                .collect::<Option<_>>()?,
+            held: steps(&v["held"])?
+                .into_iter()
+                .map(|(ms, parts)| (ms, list(&parts)))
+                .collect(),
+        };
+        (swing.turn.len() > 1 && swing.held.iter().any(|(_, p)| !p.is_empty())).then_some(swing)
+    };
+    let mut seen = BTreeSet::new();
+    let items: Vec<WearItem> = raw["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let id = motion_id(&item["id"])?;
+            let parts = list(&item["parts"]);
+            (!parts.is_empty() && seen.insert(id.clone())).then(|| WearItem {
+                name: short_name(item, &id),
+                parts,
+                on: item["on"].as_bool().unwrap_or(true),
+                needs: motion_id(&item["needs"]),
+                swap_off: swap(&item["swapOff"]),
+                id,
+            })
+        })
+        .take(MAX_WEAR)
+        .collect();
+    seen.clear();
+    let outfits: Vec<WearOutfit> = raw["outfits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|outfit| {
+            let id = motion_id(&outfit["id"])?;
+            seen.insert(id.clone()).then(|| WearOutfit {
+                name: short_name(outfit, &id),
+                swap: swap(&outfit["swap"]),
+                parts: list(&outfit["parts"]),
+                hide: list(&outfit["hide"]),
+                swing: swing(&outfit["swing"]),
+                id,
+            })
+        })
+        .take(MAX_WEAR)
+        .collect();
+    (!items.is_empty() || outfits.len() > 1).then_some(PackWear { items, outfits })
 }
 
 fn display_name(manifest: &serde_json::Value) -> Option<String> {
@@ -593,6 +751,7 @@ fn summaries(dir: &Path, ids: BTreeSet<String>) -> Vec<PackSummary> {
                 arm_pose_deg: arm_pose_deg(&pack),
                 arm_max: arm_max(&pack),
                 motions: motions(&pack),
+                wear: wear(&pack, &parts),
                 name: display_name(&pack),
                 modified: modified_ms(&manifest),
                 has_manifest: manifest.is_file(),
@@ -604,6 +763,7 @@ fn summaries(dir: &Path, ids: BTreeSet<String>) -> Vec<PackSummary> {
                             .count()
                     })
                     .unwrap_or(0),
+                parts,
                 id,
             }
         })

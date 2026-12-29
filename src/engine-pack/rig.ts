@@ -176,6 +176,7 @@ export function partPivot(id: string, bounds: Bounds, pivots: RigPivots): Vec {
     round(mid.x + (across.x * u + down.x * v) * gap),
     round(mid.y + (across.y * u + down.y * v) * gap),
   ];
+  if (/^hair_bangs_earring/.test(id)) return [cx, bounds.y];
   if (/^hair_bangs/.test(id)) return fromEyes(0, -1.1);
   if (/^hair_side_L/.test(id)) return fromEyes(0.3, -1.1);
   if (/^hair_side_R/.test(id)) return fromEyes(-0.3, -1.1);

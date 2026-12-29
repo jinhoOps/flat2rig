@@ -1070,6 +1070,8 @@ const DETAIL_PART_LABELS: Record<string, string> = {
   skirt: "치마 · 스커트",
   ribbon: "리본",
   strap: "어깨끈 · 스트랩",
+  acc_earring_L: "귀걸이 L",
+  acc_earring_R: "귀걸이 R",
 };
 
 /**

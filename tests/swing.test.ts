@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import type { Pose, PosePoint } from "../src/cast/arms";
+import { armHeld, createHeld, swingDegrees, swingHeld, swingLength, SWING_START_MS, SWING_STOP_MS } from "../src/cast/swing";
+
+const seen = (x: number, y: number): PosePoint => [x, y, 0.9];
+const lost = (x: number, y: number): PosePoint => [x, y, 0.2];
+const pose = (le: PosePoint, re: PosePoint, lw: PosePoint, rw: PosePoint): Pose => [seen(0.65, 0.5), seen(0.35, 0.5), le, re, lw, rw];
+
+describe("swinging the pole", () => {
+  it("wants elbow and wrist of the same arm, wherever they are held", () => {
+    const [E, W] = [seen(0.7, 0.8), seen(0.5, 0.7)];
+    const no = lost(0.5, 0.9);
+    expect(armHeld(pose(E, no, W, no))).toBe(true);
+    expect(armHeld(pose(no, E, no, W))).toBe(true);
+    expect(armHeld(pose(E, no, no, W))).toBe(false);
+    expect(armHeld(pose(E, E, no, no))).toBe(false);
+    expect(armHeld(pose(E, no, seen(0.5, 1.2), no))).toBe(false); // guessed outside the picture
+    expect(armHeld([])).toBe(false);
+  });
+
+  it("does not start or end with a flicker", () => {
+    const held = createHeld();
+    expect([held(true, 0), held(false, 100), held(true, 200), held(true, 200 + SWING_START_MS - 1)]).toEqual([false, false, false, false]);
+    expect(held(true, 200 + SWING_START_MS)).toBe(true);
+    expect([held(false, 1000), held(true, 1300), held(false, 1400), held(false, 1400 + SWING_STOP_MS - 1)]).toEqual([true, true, true, true]);
+    expect(held(false, 1400 + SWING_STOP_MS)).toBe(false);
+  });
+
+  it("goes through the pack's own places without a jump, and holds what it says", () => {
+    const turn: [number, number][] = [[0, 0], [300, -20], [900, 80], [1500, 0]];
+    const at = Array.from({ length: 170 }, (_, i) => swingDegrees(i * 10, turn));
+    expect([at[0], at[30], at[90], at.at(-1), swingLength(turn)]).toEqual([0, -20, 80, 0, 1500]);
+    expect([Math.min(...at), Math.max(...at)]).toEqual([-20, 80]);
+    for (let i = 1; i < at.length; i++) expect(Math.abs(at[i] - at[i - 1])).toBeLessThan(3);
+    const held: [number, string[]][] = [[300, ["behind"]], [500, ["before"]], [1200, []]];
+    expect([0, 299, 300, 700, 1200].map((ms) => swingHeld(ms, held))).toEqual([[], [], ["behind"], ["before"], []]);
+  });
+});

@@ -6,9 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
-import { castCharacter, engineDir, playMotion, presetCharacter, refreshStatus, stopEngine, syncCast, useEngine } from "../engine-live/store";
+import { castCharacter, chooseOutfit, engineDir, playMotion, presetCharacter, refreshStatus, stopEngine, syncCast, toggleItem, useEngine } from "../engine-live/store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
 import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
+import { itemFits, itemOn, outfitOf } from "../engine-live/wear";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
 import { CharacterGroups, packDate, packName, RemoveCharacter, versionLabel } from "../engine-live/characters";
@@ -26,10 +27,12 @@ import {
   ENGINE_PORT,
   FACES,
   hotkeyText,
+  ITEM_SLOTS,
   MOTION_SLOTS,
   OBS_SIZES,
   obsUrl,
   obsView,
+  OUTFIT_SLOT,
   previewUrl,
   readHotkeys,
   readSettings,
@@ -46,7 +49,7 @@ import "./cast.css";
 const POLL_MS = 1500;
 
 export default function CastScreen() {
-  const { status, packs, character, expression, smile, motion, busy, error: engineError } = useEngine();
+  const { status, packs, character, expression, smile, motion, wear: worn, busy, error: engineError } = useEngine();
   const [settings, setSettings] = useState(readSettings);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<EngineError | null>(null);
@@ -204,6 +207,8 @@ export default function CastScreen() {
   const hasSmile = !!packs.find((p) => p.id === current)?.smile;
   const faces = FACES.filter((f) => hasSmile || (f.id !== "smile" && f.id !== "laugh"));
   const motions = shown?.motions ?? [];
+  const wear = shown?.wear;
+  const choice = worn[shown?.id ?? ""] ?? {};
   const keyButton = (id: HotkeyId) => (
     <button
       type="button"
@@ -401,6 +406,42 @@ export default function CastScreen() {
               <Keyboard size={13} /> 기본 키로
             </button>
           </section>
+
+          {wear && (
+            <section className="cast-card" aria-label="옷과 장신구">
+              <p className="tiny">방송 중에 바로 바뀌어요. 고른 옷은 다음에 켤 때도 그대로예요.</p>
+              {wear.outfits.length > 1 && (
+                <div className="cast-face">
+                  <div className="seg" role="group" aria-label="옷">
+                    {wear.outfits.map((o) => {
+                      const on = o === outfitOf(wear, choice);
+                      return (
+                        <button key={o.id} type="button" data-outfit={o.id} className={on ? "active" : ""} aria-pressed={on} onClick={() => chooseOutfit(o.id)}>
+                          {o.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {keyButton(OUTFIT_SLOT.id)}
+                </div>
+              )}
+              <div className="cast-faces">
+                {wear.items.map((item, i) => {
+                  const slot = ITEM_SLOTS[i]?.id;
+                  const on = itemOn(item, choice);
+                  if (!itemFits(item, outfitOf(wear, choice))) return null;
+                  return (
+                    <div key={item.id} className="cast-face">
+                      <button type="button" data-item={item.id} className={on ? "active" : ""} aria-pressed={on} onClick={() => toggleItem(item.id)}>
+                        {item.name}
+                      </button>
+                      {slot && keyButton(slot)}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {motions.length > 0 && (
             <section className="cast-card" aria-label="동작">

@@ -629,6 +629,8 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             arm_pose_deg: None,
             arm_max: None,
             motions: vec![],
+            wear: None,
+            parts: vec![],
             modified: Some(written),
         }]
     );
@@ -1162,4 +1164,48 @@ fn packs_carry_their_motions_and_drop_malformed_ones() {
     );
     assert_eq!(json[0]["motions"][0]["loop"], true);
     assert!(json[1].get("motions").is_none());
+}
+
+#[test]
+fn packs_carry_what_can_be_worn_and_drop_parts_the_rig_lacks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    write(
+        dir,
+        "src/characters/f2r-w/pack.json",
+        r#"{"flat2rig":{"wear":{
+            "items":[
+                {"id":"hood","name":"후드","parts":["hood","gone"],"swapOff":{"hair":"hair_bare","gone":"hair"}},
+                {"id":"bow","parts":["bow"],"needs":"hood","on":false},
+                {"id":"ghost","parts":["gone"]},
+                {"id":"hood","parts":["bow"]}
+            ],
+            "outfits":[{"id":"a","name":"기본"},{"id":"b","swap":{"top":"top_b","arm":"gone"},
+                "parts":["bow","gone"],"hide":["hair"],"swing":{"item":"hood","hide":["gone"],"turn":[[0,0],[500,80],[900,0]],"held":[[100,["arm","gone"]],[800,[]]]}},
+                {"id":"c","swing":{"item":"hood","turn":[[0,0],[500,900]],"held":[[100,["arm"]]]}},{"id":"Bad Id"}]
+        }}}"#,
+    );
+    write(
+        dir,
+        "public/characters/f2r-w/rig.json",
+        r#"{"parts":[{"id":"hood"},{"id":"bow"},{"id":"hair"},{"id":"hair_bare"},{"id":"top"},{"id":"top_b"},{"id":"arm"}]}"#,
+    );
+    write(dir, "src/characters/f2r-x/pack.json", "{}");
+    let json = serde_json::to_value(super::pack::list(dir)).unwrap();
+    assert_eq!(
+        json[0]["wear"],
+        serde_json::json!({
+            "items": [
+                {"id": "hood", "name": "후드", "parts": ["hood"], "on": true, "swapOff": {"hair": "hair_bare"}},
+                {"id": "bow", "name": "bow", "parts": ["bow"], "on": false, "needs": "hood"}
+            ],
+            "outfits": [
+                {"id": "a", "name": "기본"},
+                {"id": "b", "name": "b", "swap": {"top": "top_b"}, "parts": ["bow"], "hide": ["hair"],
+                 "swing": {"item": "hood", "hide": [], "turn": [[0.0, 0.0], [500.0, 80.0], [900.0, 0.0]], "held": [[100.0, ["arm"]], [800.0, []]]}},
+                {"id": "c", "name": "c"}
+            ]
+        })
+    );
+    assert!(json[1].get("wear").is_none());
 }

@@ -4,6 +4,7 @@
  * with the given job id (`listenTaskProgress` in `native.ts`).
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import type { PackWear } from "./engine-live/wear";
 
 export type EngineState = "not_installed" | "incomplete" | "installed" | "running";
 
@@ -73,6 +74,10 @@ export interface EnginePackSummary {
   armMax?: number;
   /** Movements to play without a camera (`flat2rig.motions`). */
   motions?: PackMotion[];
+  /** The ids of its rig's parts. */
+  parts?: string[];
+  /** Accessories and clothes to switch while live (`flat2rig.wear`). */
+  wear?: PackWear;
   /** When the pack was put in (ms since the epoch). */
   modified?: number | null;
 }
