@@ -34,7 +34,9 @@ import {
   motionPlace,
   motionSeconds,
 } from "./logic";
+import { nextOutfit, readWear, swingOf, switchItem, wearProps, writeWear, type PackWear, type WearChoice, type WearChoices, type WearSwing } from "./wear";
 import { armDrawing, armLimit, type ArmParts, type ArmPose } from "../cast/arms";
+import { SWING_REST_MS, SWING_TICK_MS, swingDegrees, swingHeld, swingLength, swingValue } from "../cast/swing";
 
 export const DIR_KEY = "flat2rig.engineDir";
 export const CHARACTER_KEY = "flat2rig.engineCharacter";
@@ -98,6 +100,8 @@ export interface EngineState {
   talking: boolean;
   /** The id of the pack's motion that is playing. */
   motion: string | null;
+  /** What each character has on, where the user changed it. */
+  wear: WearChoices;
 }
 
 const LIVE_OFF: LiveState = {
@@ -127,6 +131,7 @@ const initial = (): EngineState => ({
   sliders: {},
   talking: false,
   motion: null,
+  wear: readWear(),
 });
 
 let state = initial();
@@ -148,8 +153,17 @@ export function resetEngineStore() {
   run++;
   clearTimeout(talkTimer);
   clearMotion();
+  clearTimeout(wearTimer);
+  wearTimer = undefined;
+  worn = null;
+  restored = {};
+  blend = null;
+  loadingUntil = 0;
+  wearRun++;
   motionArms = false;
   dropFace();
+  dropSwing();
+  swungAt = 0;
   arms = null;
   stopResend();
   armPoses = REST_POSES;
@@ -442,6 +456,7 @@ export async function connectStage(options: { timeoutMs?: number; pollMs?: numbe
         if (shown) await host.engineAgentState({ characterId: shown });
         await host.engineAgentState({ expression: "default", params: null });
         dropFace();
+        await sendWear();
         // The character's expression list arrives a moment after the switch.
         await new Promise((resolve) => setTimeout(resolve, pollMs));
         const after = await host.engineAgentStatus();
@@ -544,14 +559,18 @@ export async function goLive(project: Project): Promise<GoLiveResult> {
 
 /** Shows a character that is already in the engine folder. */
 export async function showCharacter(id: string): Promise<GoLiveResult> {
+  const before = state.character;
   selectCharacter(id);
   if (state.live.phase === "live") {
     try {
       clearMotion();
       await closeArms();
+      await undress(before);
+      const dressing = sendWear();
       await presetCharacter(id);
       await host.engineAgentState({ characterId: id });
       await host.engineAgentState({ expression: "default", params: null });
+      await dressing;
       dropFace();
       set({ expression: "default", smile: null, sliders: {} });
       setLive({ builtFrom: null, issues: [], replaced: false });
@@ -580,15 +599,20 @@ export async function showCharacter(id: string): Promise<GoLiveResult> {
 
 /** The broadcast screen's character change: there is no stage in this window to drive. */
 export async function castCharacter(id: string) {
+  const before = state.character;
   selectCharacter(id);
   dropFace();
   set({ smile: null, expression: "default", sliders: {}, mode: "auto" });
   clearMotion();
   if (state.status?.state !== "running") return;
   await closeArms();
+  await undress(before);
+  // Already while she loads: she can be on screen before the next request is answered.
+  const dressing = sendWear();
   await presetCharacter(id);
   await host.engineAgentState({ characterId: id });
   await host.engineAgentState({ expression: "default", params: null });
+  await dressing;
 }
 
 /** Sends the character and face to a page that has just connected. */
@@ -599,6 +623,7 @@ export async function syncCast() {
   const params = current();
   lastSent = JSON.stringify(params);
   await host.engineAgentState({ expression: state.expression, params });
+  await sendWear();
 }
 
 // ---- Controls ----
@@ -697,6 +722,10 @@ function sendArmProps(poses: Poses = armPoses, has = partsOf()) {
   const props = armProps(poses, has);
   outKey = JSON.stringify(props);
   outHas = has;
+  return sendProps(dressed(props));
+}
+
+function sendProps(props: Record<string, boolean>) {
   propsSent = propsSent
     .then(() => host.engineAgentState({ props }))
     // A stopped engine is noticed elsewhere, and the next repeat makes up for a lost one.
@@ -709,6 +738,185 @@ const closeArms = () => {
   const clasped = JSON.stringify(armProps(["clasped", "clasped"], outHas));
   return outKey && outKey !== clasped ? sendArmProps(["clasped", "clasped"], outHas) : undefined;
 };
+
+// ---- Clothes and accessories ----
+
+/*
+ * The pack's own list of what can be switched (`flat2rig.wear`, see wear.ts), sent the same way as the arm
+ * drawings and together with them: clothes with sleeves have arms of their own, so every message that
+ * switches an arm carries the clothes' version of it. Repeated like them, for a page that loads late.
+ */
+let wearTimer: ReturnType<typeof setTimeout> | undefined;
+/** The clothes the engine was last told about, to take them off before another character is shown. */
+let worn: { wear: PackWear; has: ArmParts } | null = null;
+
+/**
+ * Parts an earlier character had hidden, as they were before. The engine keeps a hidden part hidden for the
+ * next character, and after the camera window has closed it even puts that back when a character loads (a
+ * face stayed away): so they go out with everything sent for the characters after it.
+ */
+let restored: Record<string, boolean> = {};
+/**
+ * The engine fades from one character into the next, and a part switched off for the new one is gone from the
+ * old one at once: an arm or the hair vanished for a moment. For this long, parts both have stay on under the
+ * new one's clothes (which are drawn over them); what the old one has on is left alone.
+ */
+export const BLEND_MS = 1500;
+let blend: { until: number; parts: Set<string> } | null = null;
+const partIds = (id: string | undefined) => {
+  const parts = state.packs.find((p) => p.id === id)?.parts;
+  return parts?.length ? new Set(parts) : null;
+};
+/** Sent this often for a while after a change, so that a page still loading shows her whole at once. */
+export const WEAR_SOON_MS = 300;
+const WEAR_SOON_TIMES = 10;
+/**
+ * A character that has just loaded shows everything the pack has on, whatever was sent before. When that is
+ * cannot be known, so after a change her clothes go out this often, one request at a time, for a moment.
+ */
+const WEAR_LOAD_MS = 25;
+const WEAR_LOADING_MS = 1200;
+let loadingUntil = 0;
+
+const shownWear = () => state.packs.find((p) => p.id === state.character)?.wear;
+/** Arm switches with the clothes over them. */
+const dressed = (props: Record<string, boolean>, held = swing?.held) => {
+  const wear = shownWear();
+  const own = partIds(state.character);
+  const earlier = Object.fromEntries(Object.entries(restored).filter(([id]) => !own || own.has(id)));
+  const worn = wear ? wearProps(wear, state.wear[state.character ?? ""] ?? {}, props, held) : props;
+  if (wear && blend && Date.now() < blend.until)
+    for (const { swap } of [...wear.outfits, ...wear.items.map((i) => ({ swap: i.swapOff }))])
+      for (const part of Object.keys(swap ?? {})) if (blend.parts.has(part) && props[part] !== false) worn[part] = true;
+  return { ...earlier, ...worn };
+};
+
+/** The arm drawings showing now: the followed ones, else the clasped ones the engine starts with. */
+const armsNow = (): Poses => (resend ? armPoses : ["clasped", "clasped"]);
+
+/** Sends what the shown character has on, now and again for as long as she is live. */
+let wearRun = 0;
+async function sendWear() {
+  clearTimeout(wearTimer);
+  wearTimer = undefined;
+  if (state.status?.state !== "running") return;
+  const wear = shownWear();
+  if (wear) worn = { wear, has: partsOf() };
+  else if (!Object.keys(restored).length) return;
+  let soon = WEAR_SOON_TIMES;
+  const mine = ++wearRun;
+  const wait = () => (Date.now() < loadingUntil ? WEAR_LOAD_MS : soon ? WEAR_SOON_MS : PROPS_MS);
+  const again = async () => {
+    wearTimer = undefined;
+    if (state.status?.state !== "running") {
+      restored = {};
+      return;
+    }
+    const loading = Date.now() < loadingUntil;
+    if (!motionArms && (soon || !(resend && hasPoseParts()))) await sendProps(dressed(armProps(armsNow(), partsOf())));
+    if (mine !== wearRun) return;
+    if (soon && !loading) soon--;
+    wearTimer = setTimeout(again, wait());
+  };
+  wearTimer = setTimeout(again, wait());
+  // The clips of a motion that switches arms carry the clothes themselves, so they are sent anew.
+  if (motionArms) resumeMotion(null);
+  else await sendProps(dressed(armProps(armsNow(), partsOf())));
+}
+
+/**
+ * The engine keeps hidden parts hidden for the next character, so the pack's own state is put back: before she is
+ * shown only for the parts she has as well, or the old one would be seen putting everything back on.
+ */
+async function undress(before: string | undefined) {
+  wearRun++;
+  if (before !== state.character) loadingUntil = Date.now() + WEAR_LOADING_MS;
+  clearTimeout(wearTimer);
+  wearTimer = undefined;
+  const next = partIds(state.character);
+  const last = partIds(before);
+  blend = next && last && before !== state.character ? { until: Date.now() + BLEND_MS, parts: new Set([...next].filter((id) => last.has(id))) } : null;
+  cutSwing();
+  if (!worn) return;
+  const props = wearProps(worn.wear, {}, armProps(["clasped", "clasped"], worn.has));
+  for (const item of worn.wear.items) for (const part of item.parts) props[part] = true;
+  worn = null;
+  restored = { ...restored, ...props };
+  const now = next ? Object.fromEntries(Object.entries(props).filter(([id, on]) => on && next.has(id))) : props;
+  if (Object.keys(now).length) await sendProps(now);
+}
+
+function setWear(change: (wear: PackWear, choice: WearChoice) => WearChoice) {
+  const wear = shownWear();
+  const id = state.character;
+  if (!wear || !id) return;
+  const next = { ...state.wear, [id]: change(wear, state.wear[id] ?? {}) };
+  writeWear(next);
+  set({ wear: next });
+  // Taken off in the middle of a swing: there is nothing left to swing.
+  if (!shownSwing()) cutSwing();
+  void sendWear();
+}
+
+/** Puts an accessory on, or takes it off. */
+export function toggleItem(id: string) {
+  setWear((wear, choice) => switchItem(wear, choice, id));
+}
+
+/** Changes the clothes; without an id, to the next ones on the list. */
+export function chooseOutfit(id?: string) {
+  setWear((wear, choice) => (wear.outfits.length ? { ...choice, outfit: id ?? nextOutfit(wear, choice).id } : choice));
+}
+
+// ---- Swinging ----
+
+/*
+ * Clothes with something to swing (WearSwing) do not follow the streamer's arms: when one is seen whole it is swung
+ * once and carried again, and after a rest once more. A swing always goes to its end, whatever becomes of the arm.
+ * The values go out like followed arms, over the face and any motion, so everything else keeps moving.
+ */
+const NO_ARMS = { ParamArmL: 0, ParamArmR: 0 };
+let swing: { start: number; spec: WearSwing; held: string[]; then: (() => void) | null; timer: ReturnType<typeof setInterval> } | null = null;
+/** When the last one ended. */
+let swungAt = 0;
+
+const shownSwing = () => swingOf(shownWear(), state.wear[state.character ?? ""] ?? {});
+
+function dropSwing() {
+  clearInterval(swing?.timer);
+  swing = null;
+}
+
+/** Ends the swing where it is; a camera that went off meanwhile lets go of the arms now. */
+function cutSwing() {
+  if (!swing) return;
+  const { then } = swing;
+  dropSwing();
+  swungAt = Date.now();
+  arms = { ...NO_ARMS };
+  hold(current());
+  then?.();
+}
+
+function swingTick() {
+  if (!swing) return;
+  const at = Date.now() - swing.start;
+  const held = swingHeld(at, swing.spec.held);
+  const over = at >= swingLength(swing.spec.turn);
+  if (String(held) !== String(swing.held) || over) {
+    swing.held = over ? [] : held;
+    void sendProps(dressed(armProps(armsNow(), partsOf())));
+  }
+  if (over) return cutSwing();
+  arms = { ParamArmL: 0, ParamArmR: swingValue(swingDegrees(at, swing.spec.turn)) };
+  hold(current());
+}
+
+function startSwing(spec: WearSwing, then: (() => void) | null = null) {
+  if (swing) return;
+  swing = { start: Date.now(), spec, held: [], then, timer: setInterval(swingTick, SWING_TICK_MS) };
+  swingTick();
+}
 
 function stopResend() {
   clearInterval(resend);
@@ -723,7 +931,17 @@ function stopResend() {
  */
 let closeAgain: ReturnType<typeof setTimeout> | undefined;
 
-export function setArms(values: { ParamArmL: number; ParamArmR: number } | null, poses: Poses = REST_POSES) {
+/** `held`: an arm is seen from elbow to wrist (see cast/swing.ts). */
+export function setArms(values: { ParamArmL: number; ParamArmR: number } | null, poses: Poses = REST_POSES, held = false) {
+  if (!values && swing) {
+    swing.then = () => setArms(null);
+    return;
+  }
+  const swung = values && shownSwing();
+  if (swung) {
+    values = { ...NO_ARMS };
+    poses = ["clasped", "clasped"];
+  }
   if (!values) {
     const followed = !!resend;
     stopResend();
@@ -751,6 +969,11 @@ export function setArms(values: { ParamArmL: number; ParamArmR: number } | null,
       arms = { ...values };
       return streamMotion();
     }
+  }
+  if (swung) {
+    if (swing) swing.then = null;
+    else if (held && Date.now() - swungAt >= SWING_REST_MS) startSwing(swung);
+    if (swing) return;
   }
   if (!values && !arms) return;
   if (values && arms && trembling(values.ParamArmL, arms.ParamArmL) && trembling(values.ParamArmR, arms.ParamArmR)) return;
@@ -927,12 +1150,20 @@ function motionBodies(motion: host.PackMotion, first: "interrupt" | "queue", fro
           ...keyframes.slice(1),
         ].sort((a, b) => a.t - b.t);
     }
-    const poses: Poses = [clip.arms?.L ?? "clasped", clip.arms?.R ?? "clasped"];
+    let poses: Poses = [clip.arms?.L ?? "clasped", clip.arms?.R ?? "clasped"];
+    // Clothes with something to swing have no raised hand: playMotion swings it instead.
+    if (shownSwing() && poses.includes("open")) {
+      poses = ["clasped", "clasped"];
+      keyframes = keyframes.map((k) => {
+        const { ParamArmL: _l, ParamArmR: _r, ...params } = k.params;
+        return { ...k, params };
+      });
+    }
     bodies.push({
       mode: bodies.length ? "queue" : first,
       target: "all",
       keyframes,
-      ...(switching ? { props: armProps(poses, has) } : {}),
+      ...(switching ? { props: dressed(armProps(poses, has)), arms: poses } : {}),
     });
   }
   return bodies;
@@ -990,7 +1221,8 @@ async function sendRound(
   const bodies = motionBodies(motion, first, from, armsFrom);
   for (const body of bodies) {
     if (mine !== motionRun) return;
-    await host.engineAgentPerform(body);
+    const { arms: _, ...sent } = body;
+    await host.engineAgentPerform(sent);
     if (body.props) {
       motionArms = true;
       outHas = partsOf();
@@ -998,8 +1230,8 @@ async function sendRound(
   }
   if (mine !== motionRun) return;
   missedSince = 0;
-  const last = bodies.at(-1)?.props;
-  if (last) outKey = JSON.stringify(last);
+  const last = bodies.at(-1)?.arms;
+  if (last) outKey = JSON.stringify(armProps(last, outHas));
   const end = start + motionSeconds(motion) * 1000;
   if (motion.loop) {
     // Timed from when the round starts, not when it was sent, so the queue never grows.
@@ -1051,6 +1283,12 @@ export async function playMotion(id: string) {
   const mine = motionRun;
   set({ motion: id });
   motionStart = Date.now();
+  const swung = shownSwing();
+  if (swung && motion.clips.some((c) => Object.values(c.arms ?? {}).includes("open"))) {
+    arms ??= { ...NO_ARMS };
+    // Without a camera nobody else lets go of the arms afterwards.
+    startSwing(swung, resend ? null : () => setArms(null));
+  }
   if (arms) return streamMotion();
   try {
     await sendRound(motion, "interrupt", mine, motionStart);

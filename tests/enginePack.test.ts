@@ -112,6 +112,12 @@ describe("id mapping", () => {
   const head = { side: "L", onHead: true } as const;
   const id = (partId: string, place: Parameters<typeof engineTarget>[1] = head) => engineTarget(partId, place).id;
 
+  it("names hanging things so that the engine swings them", () => {
+    expect(["acc_earring_L", "acc_earring_R", "acc_earring_L_2", "acc_earwear", "strap", "strap_2", "strap_R"].map((p) => id(p))).toEqual([
+      "hair_bangs_earring_L", "hair_bangs_earring_R", "hair_bangs_earring_L_2", "face_earwear", "strap_L", "strap_L_2", "strap_R",
+    ]);
+  });
+
   it("maps flat2rig ids to engine ids", () => {
     expect(
       Object.fromEntries(

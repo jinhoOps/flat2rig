@@ -452,7 +452,10 @@ const NAME_RULES: readonly Rule[] = [
   { re: /가리개|cover(?!ed)|隠し/i, target: null, note: "가리개 레이어: 용도 확인 필요" },
   // Accessories that contain body-part words.
   { re: /안경|眼鏡|メガネ|めがね|glasses|eyewear|goggles?|고글/i, target: "acc_glasses" },
-  { re: /귀걸이|피어싱|イヤリング|ピアス|earring|earwear|piercing/i, target: "acc_earwear" },
+  // Hanging earrings swing; studs and headphones stay on the ear.
+  { re: /귀걸이|イヤリング|earring/i, target: "acc_earring_{S}" },
+  { re: /피어싱|ピアス|earwear|piercing/i, target: "acc_earwear" },
+  { re: /어깨끈|스트랩|ストラップ|\bstraps?\b/i, target: "strap" },
   { re: /목걸이|ネックレス|necklace|choker|초커/i, target: "acc_necklace" },
   { re: /모자|帽子|ぼうし|베레|beret|headwear|\bhat\b|\bcap\b|후드|フード|\bhood/i, target: "hat" },
   { re: /머리핀|헤어핀|ヘアピン|hairpin|hair ?clip|髪飾り|머리장식|머리띠|カチューシャ|headband/i, target: "acc_hairpin" },

@@ -19,6 +19,9 @@ import {
   motionSeconds,
 } from "../src/engine-live/logic";
 import * as store from "../src/engine-live/store";
+import { DEG_PER_VALUE } from "../src/cast/arms";
+import { SWING_REST_MS } from "../src/cast/swing";
+import { itemFits, readWear, switchItem, wearProps } from "../src/engine-live/wear";
 import { ARM_MAX } from "../src/cast/arms";
 
 const host = vi.hoisted(() => ({
@@ -770,5 +773,238 @@ describe("a pack's own motions, played without a camera", () => {
       // Only the streamer's drawings were ever sent.
       expect(props().every((b) => (b.props as Record<string, boolean>).arm_R_open)).toBe(true);
     });
+  });
+});
+
+describe("clothes and accessories", () => {
+  const wear = {
+    items: [
+      { id: "hood", name: "후드", parts: ["hood"], swapOff: { hair: "hair_bare" } },
+      { id: "bow", name: "리본", parts: ["bow"], needs: "hood" },
+      { id: "glasses", name: "안경", parts: ["glasses"], on: false },
+    ],
+    outfits: [{ id: "a", name: "가" }, { id: "b", name: "나", swap: { top: "top_b", arm_L_rest: "arm_L_rest_b" } }],
+  };
+  const greet = {
+    id: "greet", name: "인사", loop: false,
+    clips: [{ arms: { R: "open" as const }, keyframes: [{ t: 0, params: { ParamArmR: 0 } }, { t: 3, params: { ParamArmR: -0.5 } }] }],
+  };
+  const calls = (f: unknown) => (f as { mock: { calls: [Record<string, unknown>][] } }).mock.calls.map(([b]) => b);
+  const props = () => calls(host.engineAgentState).filter((b) => b.props).map((b) => b.props as Record<string, boolean>);
+  const tick = (ms = 100) => vi.advanceTimersByTimeAsync(ms);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    host.engineStatus.mockResolvedValue(running);
+    host.engineListPacks.mockResolvedValue([
+      { id: "f2r-dress", openArms: true, restArms: true, wear, motions: [greet] },
+      { id: "f2r-plain" },
+    ]);
+    await store.refreshStatus();
+    store.selectCharacter("f2r-dress");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("takes an item off with what hangs on it, shows what was under it, and remembers", async () => {
+    store.toggleItem("hood");
+    await tick();
+    expect(props().at(-1)).toMatchObject({ hood: false, bow: false, hair: false, hair_bare: true, glasses: false, top: true, top_b: false });
+    expect(readWear()).toEqual({ "f2r-dress": { items: { hood: false } } });
+    store.toggleItem("hood");
+    await tick();
+    expect(props().at(-1)).toMatchObject({ hood: true, bow: true, hair: true, hair_bare: false });
+  });
+
+  /** Pajamas with a hood of their own, no hair at the back, and a pole that is swung. */
+  const pajamas = {
+    items: [
+      { id: "cat", name: "고양이", parts: ["cat"], swapOff: { hair: "hair_bare" } },
+      { id: "pole", name: "대나무", parts: ["pole_back"] },
+    ],
+    outfits: [
+      { id: "hoodie", name: "후디", hide: ["pole_back"] },
+      {
+        id: "panda", name: "판다", swap: { arm_L: "arm_L_p", arm_R: "arm_R_p" }, parts: ["panda"], hide: ["cat", "hair", "hair_bare"],
+        swing: { item: "pole", hide: ["pole_back"], turn: [[0, 0], [300, -20], [900, 80], [1500, 0], [1800, 0]] as [number, number][], held: [[300, ["arm_R_pole"]], [500, ["arm_R_pole_2"]], [1500, []]] as [number, string[]][] },
+      },
+    ],
+  };
+
+  it("puts on what belongs to the clothes and leaves out what does not go with them", () => {
+    const cat = pajamas.items[0];
+    for (const items of [{}, { cat: false }] as Record<string, boolean>[]) {
+      expect(wearProps(pajamas, { outfit: "panda", items })).toMatchObject({ panda: true, cat: false, hair: false, hair_bare: false, pole_back: true, arm_R_pole: false });
+      expect(wearProps(pajamas, { items })).toMatchObject({ panda: false, cat: !("cat" in items), hair: !("cat" in items), hair_bare: "cat" in items, pole_back: false, arm_R_pole: false });
+    }
+    expect([itemFits(cat, pajamas.outfits[0]), itemFits(cat, pajamas.outfits[1])]).toEqual([true, false]);
+    expect(switchItem(pajamas, { outfit: "panda" }, "cat")).toEqual({ outfit: "panda" });
+    // No raised sleeve of their own: the clasped one, never the hoodie's.
+    const raised = { arm_L: true, arm_R: false, arm_L_open: false, arm_R_open: true, jacket_torso_sleeve_R: false };
+    expect(wearProps(pajamas, { outfit: "panda" }, raised)).toMatchObject({ arm_R: false, arm_R_open: false, arm_R_p: true, jacket_torso_sleeve_R: true });
+    expect(wearProps(pajamas, {}, raised)).toMatchObject({ arm_R: false, arm_R_open: true, arm_R_p: false });
+  });
+
+  describe("swinging what the clothes carry", () => {
+    const params = () => calls(host.engineAgentState).filter((b) => b.params).map((b) => (b.params as Record<string, number>).ParamArmR);
+    const still = { ParamArmL: 0.3, ParamArmR: -0.4 };
+    const OPEN = ["rest", "open"] as ["rest", "open"];
+    const ROUND = 1850;
+    beforeEach(async () => {
+      host.engineListPacks.mockResolvedValue([{ id: "f2r-dress", openArms: true, restArms: true, wear: pajamas, motions: [greet] }, { id: "f2r-plain" }]);
+      await store.refreshStatus();
+      store.chooseOutfit("panda");
+      await tick();
+    });
+    afterEach(async () => {
+      store.setArms(null);
+      await tick(ROUND + SWING_REST_MS);
+    });
+
+    it("swings once while an arm is seen, rests, and swings again; one pole at a time", async () => {
+      store.setArms(still, OPEN, false);
+      await tick();
+      expect(params().at(-1)).toBe(0); // the arm itself is not followed
+      expect(props().at(-1)).toMatchObject({ pole_back: true, arm_R_pole: false, arm_R_p: true, arm_R_open: false });
+      store.setArms(still, OPEN, true);
+      await tick(400);
+      expect(props().at(-1)).toMatchObject({ pole_back: false, arm_R_pole: true, arm_R_pole_2: false });
+      store.setArms(still, OPEN, false); // lost in the middle: it goes on to its end
+      await tick(300);
+      expect(props().at(-1)).toMatchObject({ pole_back: false, arm_R_pole: false, arm_R_pole_2: true });
+      await tick(ROUND - 700);
+      expect(Math.max(...params()) * DEG_PER_VALUE).toBeCloseTo(80, 0);
+      expect(Math.min(...params()) * DEG_PER_VALUE).toBeLessThan(-19);
+      expect(params().at(-1)).toBe(0);
+      expect(props().at(-1)).toMatchObject({ pole_back: true, arm_R_pole: false, arm_R_pole_2: false });
+      for (const p of props()) expect([p.pole_back, p.arm_R_pole, p.arm_R_pole_2].filter(Boolean)).toHaveLength(1);
+      const sent = params().length;
+      store.setArms(still, OPEN, true);
+      await tick(SWING_REST_MS - 200);
+      store.setArms(still, OPEN, true);
+      await tick();
+      expect(params()).toHaveLength(sent);
+      await tick(200);
+      store.setArms(still, OPEN, true);
+      await tick(400);
+      expect(props().at(-1)).toMatchObject({ arm_R_pole: true });
+    });
+
+    it("ends the swing when the camera goes off, and stops at once with other clothes or another character", async () => {
+      store.setArms(still, OPEN, true);
+      await tick(700);
+      store.setArms(null);
+      await tick();
+      expect(props().at(-1)).toMatchObject({ arm_R_pole_2: true });
+      await tick(ROUND);
+      expect(props().at(-1)).toMatchObject({ pole_back: true, arm_R_pole_2: false });
+      await tick(SWING_REST_MS);
+      store.setArms(still, OPEN, true);
+      await tick(700);
+      store.chooseOutfit("hoodie");
+      await tick();
+      expect(props().at(-1)).toMatchObject({ pole_back: false, arm_R_pole_2: false, cat: true });
+      store.chooseOutfit("panda");
+      await tick(SWING_REST_MS);
+      store.setArms(still, OPEN, true);
+      await tick(700);
+      store.setArms(null);
+      await store.castCharacter("f2r-plain");
+      const sent = params().length;
+      await tick(ROUND);
+      expect(params()).toHaveLength(sent);
+    });
+
+    it("follows the arms when the pole is taken off", async () => {
+      store.toggleItem("pole");
+      store.setArms(still, OPEN, true);
+      await tick();
+      expect(params().at(-1)).toBe(-0.4);
+      expect(props().at(-1)).toMatchObject({ pole_back: false, arm_R_pole: false, arm_R_p: true, arm_R_open: false });
+    });
+
+    it("greets with one swing, the rest of the motion going on under it", async () => {
+      await store.playMotion("greet");
+      await tick(700);
+      expect(props().at(-1)).toMatchObject({ arm_R_pole_2: true, pole_back: false, arm_R_open: false, arm_R_p: true });
+      expect(Math.max(...params()) * DEG_PER_VALUE).toBeGreaterThan(20);
+      await tick(ROUND);
+      expect(props().at(-1)).toMatchObject({ arm_R_pole_2: false, pole_back: true, arm_R_open: false });
+    });
+  });
+
+  it("repeats what is on, and gives followed arms the sleeves of the clothes", async () => {
+    store.chooseOutfit();
+    await tick();
+    expect(props().at(-1)).toMatchObject({ top: false, top_b: true, arm_L: true, arm_L_rest: false, arm_L_rest_b: false });
+    const sent = props().length;
+    await tick(store.WEAR_SOON_MS);
+    expect(props()).toHaveLength(sent + 1);
+    store.setArms({ ParamArmL: 0, ParamArmR: 0 }, ["rest", "open"]);
+    await tick();
+    expect(props().at(-1)).toMatchObject({ top_b: true, arm_L: false, arm_L_rest: false, arm_L_rest_b: true, arm_R_open: true });
+    store.chooseOutfit("a");
+    await tick(store.PROPS_MS);
+    expect(props().at(-1)).toMatchObject({ top: true, top_b: false, arm_L_rest: true, arm_L_rest_b: false, arm_R_open: true });
+    store.setArms(null);
+  });
+
+  it("changes clothes in the middle of a motion that switches arms, without ending it", async () => {
+    await store.playMotion("greet");
+    await tick(1000);
+    store.chooseOutfit("b");
+    await tick();
+    expect(calls(host.engineAgentPerform).at(-1)).toMatchObject({ mode: "interrupt", props: { top_b: true, arm_R_open: true } });
+    expect(calls(host.engineAgentPerform).at(-1)).not.toHaveProperty("arms");
+    expect(store.getEngineState().motion).toBe("greet");
+    await tick(4000);
+    expect(props().at(-1)).toMatchObject({ top_b: true, arm_R_open: false, arm_R: true });
+  });
+
+  it("does not undress before the audience: only what both characters have changes while one fades into the other", async () => {
+    const bare = { items: [{ id: "bag", name: "가방", parts: ["bag"] }], outfits: [{ id: "x", name: "x" }, { id: "y", name: "y", swap: { arm_L: "arm_L_y", hair: "hair_y" } }] };
+    host.engineListPacks.mockResolvedValue([
+      { id: "f2r-dress", openArms: true, restArms: true, wear, motions: [greet], parts: ["hood", "bow", "glasses", "hair", "hair_bare", "top", "top_b", "arm_L", "arm_R", "arm_L_rest", "arm_L_rest_b", "arm_L_open"] },
+      { id: "f2r-other", wear: bare, parts: ["hair", "hair_y", "arm_L", "arm_L_y", "arm_R", "bag"] },
+    ]);
+    await store.refreshStatus();
+    store.chooseOutfit("b");
+    store.toggleItem("hood");
+    await tick();
+    host.engineAgentState.mockClear();
+    await store.castCharacter("f2r-other");
+    expect(props()[0]).toEqual({ hair: true, arm_L: true, arm_R: true });
+    store.chooseOutfit("y");
+    await tick();
+    // Her own clothes are on, the parts under them stay until the other one is gone.
+    expect(props().at(-1)).toEqual({ hair: true, hair_y: true, arm_L: true, arm_L_y: true, arm_R: true, bag: true });
+    await tick(store.BLEND_MS + store.WEAR_SOON_MS);
+    expect(props().at(-1)).toEqual({ hair: false, hair_y: true, arm_L: false, arm_L_y: true, arm_R: true, bag: true });
+    await store.castCharacter("f2r-dress");
+    expect(props().at(-1)).toMatchObject({ hood: false, top_b: true, hair: true, hair_bare: true });
+    await tick(store.BLEND_MS + store.WEAR_SOON_MS);
+    expect(props().at(-1)).toMatchObject({ hood: false, top_b: true, hair: false, hair_bare: true });
+  });
+
+  it("does not leave its clothes on the next character", async () => {
+    store.chooseOutfit("b");
+    store.toggleItem("hood");
+    await tick();
+    host.engineAgentState.mockClear();
+    await store.castCharacter("f2r-plain");
+    expect(calls(host.engineAgentState)[0].props).toMatchObject({ hood: true, glasses: true, hair_bare: false, top: true, top_b: false, arm_L_rest: false });
+    // The engine may put the hidden parts back as the next character loads: they are shown again soon, and from then on.
+    await tick(store.WEAR_SOON_MS);
+    expect(props().at(-1)).toMatchObject({ hood: true, hair: true, hair_bare: false, top: true, arm_L: true });
+    const sent = props().length;
+    await tick(store.WEAR_SOON_MS * 10 + store.PROPS_MS * 2);
+    expect(props().length).toBeGreaterThan(sent + 9);
+    // Back again, dressed as she was left.
+    await store.castCharacter("f2r-dress");
+    expect(props().at(-1)).toMatchObject({ top_b: true, hood: false, hair_bare: true });
   });
 });

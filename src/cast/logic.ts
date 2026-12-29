@@ -22,11 +22,23 @@ export const MOTION_SLOTS = [
 ] as const;
 export type MotionSlot = (typeof MOTION_SLOTS)[number]["id"];
 
+/** The shown character's first accessories (`flat2rig.wear`), and the next set of clothes. */
+export const ITEM_SLOTS = [
+  { id: "item1", label: "장신구 1" },
+  { id: "item2", label: "장신구 2" },
+  { id: "item3", label: "장신구 3" },
+  { id: "item4", label: "장신구 4" },
+  { id: "item5", label: "장신구 5" },
+  { id: "item6", label: "장신구 6" },
+] as const;
+export const OUTFIT_SLOT = { id: "outfit", label: "옷 갈아입기" } as const;
+export type WearSlot = (typeof ITEM_SLOTS)[number]["id"] | typeof OUTFIT_SLOT.id;
+
 // ---- Hotkeys ----
 
-/** Everything a global hotkey can do: a face, or one of the character's motions. */
-export const HOTKEY_ACTIONS = [...FACES, ...MOTION_SLOTS];
-export type HotkeyId = FaceId | MotionSlot;
+/** Everything a global hotkey can do: a face, one of the character's motions, or something to put on. */
+export const HOTKEY_ACTIONS = [...FACES, ...MOTION_SLOTS, ...ITEM_SLOTS, OUTFIT_SLOT];
+export type HotkeyId = FaceId | MotionSlot | WearSlot;
 /** Accelerators in the global-shortcut plugin's spelling; "" means no key. */
 export type Hotkeys = Record<HotkeyId, string>;
 export const HOTKEY_KEY = "flat2rig.castHotkeys";
@@ -42,6 +54,9 @@ export function defaultHotkeys(): Hotkeys {
   // The next two letters on the row.
   keys.motion1 = "Alt+Shift+KeyO";
   keys.motion2 = "Alt+Shift+KeyP";
+  // The row below: the next clothes on G, accessories on D F H J K L (A and S are often taken by other apps).
+  ["KeyD", "KeyF", "KeyH", "KeyJ", "KeyK", "KeyL"].forEach((code, i) => (keys[ITEM_SLOTS[i].id] = `Alt+Shift+${code}`));
+  keys.outfit = "Alt+Shift+KeyG";
   return keys;
 }
 

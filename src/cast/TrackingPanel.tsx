@@ -10,6 +10,7 @@ import * as host from "../engineHost";
 import { setArms } from "../engine-live/store";
 import { closeTracker, onTracker, openTracker } from "./api";
 import { createArms, drawnPoints, LOST_MS, type ArmPose, type ArmSetup, type Pose } from "./arms";
+import { armHeld, createHeld } from "./swing";
 import { armPoseText, trackingText, type CastSettings, type TrackerReport } from "./logic";
 
 interface Phone {
@@ -82,6 +83,7 @@ export default function TrackingPanel({
   const [arm, setArm] = useState<"" | "found" | "missing" | "error">("");
   const make = () => createArms(armMax, { open: openArms, rest: restArms }, armDeg);
   const arms = useRef(make());
+  const held = useRef(createHeld());
   const made = useRef(make);
   const setup = JSON.stringify([armMax, openArms, restArms, armDeg]);
   const limit = useRef(setup);
@@ -100,6 +102,7 @@ export default function TrackingPanel({
   useEffect(() => {
     if (following) return;
     arms.current = made.current();
+    held.current = createHeld();
     setPoses(null);
     setArm("");
     setBody(null);
@@ -122,7 +125,7 @@ export default function TrackingPanel({
         setPoses(seen ? poses : null);
         setArm(seen ? "found" : "missing");
         setBody(seen ? next.pose : null);
-        setArms(values, poses);
+        setArms(values, poses, held.current(armHeld(next.pose), performance.now()));
         return;
       }
       setTracker(next);

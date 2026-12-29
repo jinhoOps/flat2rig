@@ -1,6 +1,6 @@
 /** Puts a face on, from a button, a global hotkey or the tray menu. */
-import { getEngineState, playMotion, setExpression, toggleSmile } from "../engine-live/store";
-import { FACES, MOTION_SLOTS, type FaceId, type HotkeyId } from "./logic";
+import { chooseOutfit, getEngineState, playMotion, setExpression, toggleItem, toggleSmile } from "../engine-live/store";
+import { FACES, ITEM_SLOTS, MOTION_SLOTS, OUTFIT_SLOT, type FaceId, type HotkeyId } from "./logic";
 
 /** The same face twice takes it off. */
 export function fireFace(id: string) {
@@ -20,8 +20,15 @@ export function shownMotions() {
   return packs.find((p) => p.id === character)?.motions ?? [];
 }
 
-/** A global hotkey: a face, or the shown character's motion in that slot (again stops it). */
+/** A global hotkey: a face, the next clothes, or the shown character's accessory or motion in that slot (again undoes it). */
 export function fireHotkey(id: HotkeyId) {
+  if (id === OUTFIT_SLOT.id) return chooseOutfit();
+  const place = ITEM_SLOTS.findIndex((s) => s.id === id);
+  if (place >= 0) {
+    const { packs, character } = getEngineState();
+    const item = packs.find((p) => p.id === character)?.wear?.items[place];
+    return item && toggleItem(item.id);
+  }
   const slot = MOTION_SLOTS.findIndex((m) => m.id === id);
   if (slot < 0) return fireFace(id);
   const motion = shownMotions()[slot];
