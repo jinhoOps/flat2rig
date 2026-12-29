@@ -55,6 +55,8 @@ pub struct PackSummary {
     pub wear: Option<PackWear>,
     /// The ids of its rig's parts. The engine keeps a part hidden by id across characters.
     pub parts: Vec<String>,
+    /// Those of them the rig starts without (`visible: false`).
+    pub hidden: Vec<String>,
     /// When `pack.json` was last written (ms since the Unix epoch): when the pack was put in.
     pub modified: Option<u64>,
 }
@@ -689,18 +691,27 @@ pub(super) fn character_sources(folder: &Path) -> CharacterSources {
     found
 }
 
-/// The part ids of a rig, none when it cannot be read.
-fn rig_part_ids(rig: &Path) -> Vec<String> {
+/// The part ids of a rig and those of them it starts without, none when it cannot be read.
+fn rig_part_ids(rig: &Path) -> (Vec<String>, Vec<String>) {
     let value: Option<serde_json::Value> = std::fs::read(rig)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    value
+    let (mut ids, mut hidden) = (Vec::new(), Vec::new());
+    for part in value
         .as_ref()
         .and_then(|v| v["parts"].as_array())
         .into_iter()
         .flatten()
-        .filter_map(|p| p["id"].as_str().map(str::to_owned))
-        .collect()
+    {
+        let Some(id) = part["id"].as_str() else {
+            continue;
+        };
+        if part["visible"] == false {
+            hidden.push(id.to_owned());
+        }
+        ids.push(id.to_owned());
+    }
+    (ids, hidden)
 }
 
 /// Our own packs.
@@ -734,7 +745,7 @@ fn summaries(dir: &Path, ids: BTreeSet<String>) -> Vec<PackSummary> {
         .map(|id| {
             let public = dir.join(ROOTS[1]).join(&id);
             let manifest = dir.join(ROOTS[0]).join(&id).join("pack.json");
-            let parts = rig_part_ids(&public.join("rig.json"));
+            let (parts, hidden) = rig_part_ids(&public.join("rig.json"));
             let has = |part: &str| parts.iter().any(|p| p == part);
             let pack = read_json(&manifest).unwrap_or_default();
             PackSummary {
@@ -764,6 +775,7 @@ fn summaries(dir: &Path, ids: BTreeSet<String>) -> Vec<PackSummary> {
                     })
                     .unwrap_or(0),
                 parts,
+                hidden,
                 id,
             }
         })

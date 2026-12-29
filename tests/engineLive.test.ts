@@ -990,6 +990,35 @@ describe("clothes and accessories", () => {
     expect(props().at(-1)).toMatchObject({ hood: false, top_b: true, hair: false, hair_bare: true });
   });
 
+  it("shows the next character's own hair, which the one before had under a wig", async () => {
+    // The wig is on from the start: the hair under it is hidden in the pack as it is.
+    const wig = { items: [{ id: "silver", name: "은색", parts: ["shine"], on: false, swapOff: { bangs: "bangs_blue", brow: "brow_blue" } }], outfits: [{ id: "x", name: "x" }] };
+    host.engineListPacks.mockResolvedValue([
+      { id: "f2r-wig", wear: wig, parts: ["bangs", "bangs_blue", "brow", "brow_blue", "shine", "arm_L", "arm_R"], hidden: ["bangs", "brow", "shine"] },
+      { id: "f2r-dress", wear, parts: ["hood", "hair", "hair_bare", "bangs", "brow", "shine", "arm_L", "arm_R"], hidden: ["hair_bare", "shine"] },
+      { id: "f2r-plain", parts: ["bangs", "brow", "arm_L", "arm_R"], hidden: [] },
+    ]);
+    await store.refreshStatus();
+    for (const silver of [false, true])
+      for (const next of ["f2r-dress", "f2r-plain"]) {
+        await store.castCharacter("f2r-wig");
+        if (silver) store.toggleItem("silver");
+        await tick(store.BLEND_MS + store.WEAR_SOON_MS);
+        expect(props().at(-1)).toMatchObject({ bangs: silver, brow: silver });
+        await store.castCharacter(next);
+        for (const ms of [0, store.WEAR_SOON_MS, store.BLEND_MS + store.WEAR_SOON_MS, store.PROPS_MS * 4]) {
+          await tick(ms);
+          expect(props().at(-1)).toMatchObject({ bangs: true, brow: true });
+        }
+        // A part she starts without stays off, whatever the other one did with it.
+        if (next === "f2r-dress") expect(props().at(-1)).toMatchObject({ shine: false, hair: true, hair_bare: false });
+        if (silver) {
+          await store.castCharacter("f2r-wig");
+          store.toggleItem("silver");
+        }
+      }
+  });
+
   it("does not leave its clothes on the next character", async () => {
     store.chooseOutfit("b");
     store.toggleItem("hood");

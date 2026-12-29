@@ -631,6 +631,7 @@ fn starts_restarts_for_packs_and_kills_the_whole_tree() {
             motions: vec![],
             wear: None,
             parts: vec![],
+            hidden: vec![],
             modified: Some(written),
         }]
     );
@@ -1188,7 +1189,7 @@ fn packs_carry_what_can_be_worn_and_drop_parts_the_rig_lacks() {
     write(
         dir,
         "public/characters/f2r-w/rig.json",
-        r#"{"parts":[{"id":"hood"},{"id":"bow"},{"id":"hair"},{"id":"hair_bare"},{"id":"top"},{"id":"top_b"},{"id":"arm"}]}"#,
+        r#"{"parts":[{"id":"hood"},{"id":"bow"},{"id":"hair"},{"id":"hair_bare","visible":false},{"id":"top","visible":true},{"id":"top_b"},{"id":"arm"}]}"#,
     );
     write(dir, "src/characters/f2r-x/pack.json", "{}");
     let json = serde_json::to_value(super::pack::list(dir)).unwrap();
@@ -1208,4 +1209,6 @@ fn packs_carry_what_can_be_worn_and_drop_parts_the_rig_lacks() {
         })
     );
     assert!(json[1].get("wear").is_none());
+    assert_eq!(json[0]["hidden"], serde_json::json!(["hair_bare"]));
+    assert_eq!(json[1]["hidden"], serde_json::json!([]));
 }

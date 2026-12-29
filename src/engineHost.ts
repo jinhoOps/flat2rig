@@ -76,6 +76,8 @@ export interface EnginePackSummary {
   motions?: PackMotion[];
   /** The ids of its rig's parts. */
   parts?: string[];
+  /** Those of them its rig starts without (`visible: false`). */
+  hidden?: string[];
   /** Accessories and clothes to switch while live (`flat2rig.wear`). */
   wear?: PackWear;
   /** When the pack was put in (ms since the epoch). */

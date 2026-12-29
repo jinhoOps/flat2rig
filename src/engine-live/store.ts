@@ -751,9 +751,10 @@ let wearTimer: ReturnType<typeof setTimeout> | undefined;
 let worn: { wear: PackWear; has: ArmParts } | null = null;
 
 /**
- * Parts an earlier character had hidden, as they were before. The engine keeps a hidden part hidden for the
+ * Parts an earlier character had switched, as its own pack has them. The engine keeps a hidden part hidden for the
  * next character, and after the camera window has closed it even puts that back when a character loads (a
- * face stayed away): so they go out with everything sent for the characters after it.
+ * face stayed away): so they go out with everything sent for the characters after it. One that the shown character
+ * has too goes out as her own rig has it: hair that one pack hides under a wig is another's only hair.
  */
 let restored: Record<string, boolean> = {};
 /**
@@ -783,7 +784,10 @@ const shownWear = () => state.packs.find((p) => p.id === state.character)?.wear;
 const dressed = (props: Record<string, boolean>, held = swing?.held) => {
   const wear = shownWear();
   const own = partIds(state.character);
-  const earlier = Object.fromEntries(Object.entries(restored).filter(([id]) => !own || own.has(id)));
+  const hidden = state.packs.find((p) => p.id === state.character)?.hidden;
+  const earlier = own
+    ? Object.fromEntries(Object.keys(restored).filter((id) => own.has(id)).map((id) => [id, !hidden?.includes(id)]))
+    : restored;
   const worn = wear ? wearProps(wear, state.wear[state.character ?? ""] ?? {}, props, held) : props;
   if (wear && blend && Date.now() < blend.until)
     for (const { swap } of [...wear.outfits, ...wear.items.map((i) => ({ swap: i.swapOff }))])
