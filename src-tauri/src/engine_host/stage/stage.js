@@ -23,6 +23,8 @@ const makeCanvas = (width, height) => Object.assign(document.createElement("canv
 const scenes = new Map();
 let character = query.get("char");
 let move = null;
+/** Where the address puts the character. */
+const placed = Object.fromEntries(["zoom", "panX", "panY"].filter((k) => query.has(k)).map((k) => [k, Number(query.get(k))]));
 const stats = { pictures: 0, ms: 0, worst: 0, times: [] };
 
 /** The scene of a character with its pictures, ready before it is needed; null without one. */
@@ -98,7 +100,7 @@ function tick() {
     const [width, height] = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)];
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     const live = [...frame.contentDocument.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    move.scene.draw(ctx, f, { width, height, live, Path: Path2D });
+    move.scene.draw(ctx, f, { width, height, live, Path: Path2D, ...placed });
     canvas.style.display = "block";
     frame.style.opacity = "0";
   } catch (error) {

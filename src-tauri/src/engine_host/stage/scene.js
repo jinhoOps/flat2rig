@@ -393,13 +393,12 @@ export function createScene(data, images, makeCanvas) {
     /** A blade seen with too much depth: a band from `from` to `to`, `w` wide at each end, its shine running along. */
     blade(ctx, e, f) {
       if (f < e.at[0] || f >= e.at[1]) return;
-      const t = span(f, e.at[0], e.at[1] - 1);
       const g = out(clamp((f - e.at[0] + 1) / (e.grow ?? 2)));
       const at = (k) => (e.keys ? track(e.keys, f)[k] : null);
       const [x0, y0, x1, y1, w0, w1, bow] = e.keys ? [0, 1, 2, 3, 4, 5, 6].map(at) : [...e.from, ...e.to, ...e.w, e.bow ?? 0];
       const line = curve([[x0, y0], [lerp(x0, x1, 0.5 * g) - (y1 - y0) * bow, lerp(y0, y1, 0.5 * g) + (x1 - x0) * bow], [lerp(x0, x1, g), lerp(y0, y1, g)]], 30);
       const tones = e.tones ?? ["#0d0918", "#2b2540", "#8a63e6", "#efe6ff"];
-      const half = (u) => lerp(w0, w1, u * u * 0.75 + u * 0.25) / 2;
+      const half = (u) => lerp(w0, w1, u ** (e.near ?? 1.75)) / 2;
       const p = (i, v) => { const [x, y, a] = line[i]; const h = half(i / 30) * v; return [x - Math.sin(a) * h, y + Math.cos(a) * h]; };
       const strip = (a, b, v0, v1, colour) => {
         const [i0, i1] = [Math.round(clamp(a) * 30), Math.round(clamp(b) * 30)];
@@ -413,9 +412,12 @@ export function createScene(data, images, makeCanvas) {
         ctx.fill();
       };
       const last = line[30];
-      const point = [last[0] + Math.cos(last[2]) * w1 * 0.95, last[1] + Math.sin(last[2]) * w1 * 0.95];
+      // The end as drawn on the sheet of the pack, in halves of its width: a hook of bright steel.
+      const end = (u, v) => [last[0] + (Math.cos(last[2]) * u - Math.sin(last[2]) * v) * (w1 / 2), last[1] + (Math.sin(last[2]) * u + Math.cos(last[2]) * v) * (w1 / 2)];
+      const top = [[-0.5, -1], [0.7, -1.02], [1.7, -1.12], [2.5, -1.5]];
+      const belly = [[2.15, -0.62], [1.6, 0.18], [0.9, 0.82], [0.2, 1.24], [-0.36, 1.42], [-0.2, 1.02]];
       ctx.beginPath();
-      shape(ctx, [...line.map((_, i) => p(i, -1)), ...(e.open ? [] : [point]), ...line.map((_, i) => p(30 - i, 1))]);
+      shape(ctx, [...line.map((_, i) => p(i, -1)), ...(e.open ? [] : [...top, ...belly].map(([u, v]) => end(u, v))), ...line.map((_, i) => p(30 - i, 1))]);
       ctx.lineJoin = "round";
       ctx.strokeStyle = tones[3];
       ctx.lineWidth = 14;
@@ -425,21 +427,27 @@ export function createScene(data, images, makeCanvas) {
       ctx.stroke();
       ctx.fillStyle = tones[1];
       ctx.fill();
+      // Two faces: the one to the light, and the one turned away.
+      strip(0, 1, 0.12, 1, tones[0]);
+      strip(0, 1, -1, -0.45, tones[4] ?? tones[1]);
       // The bands of light run to the point.
       const run = (f - e.at[0]) * 0.19;
       for (const [a, long, colour] of [[0.0, 0.2, tones[2]], [0.05, 0.05, tones[3]], [0.42, 0.13, tones[2]], [0.7, 0.05, tones[2]]]) {
         const s = ((a + run) % 1.15) - 0.1;
         strip(s, s + long, -0.94, 0.94, colour);
       }
-      strip(0, 1, -0.98, -0.8, tones[3]);
-      strip(0, 1, 0.26, 0.34, tones[0]);
+      strip(0, 1, -0.98, -0.86, tones[3]);
       if (!e.open) {
-        ctx.fillStyle = tones[3];
-        ctx.beginPath();
-        shape(ctx, [p(27, -0.9), point, p(30, 0.2), p(28, 0)]);
-        ctx.fill();
+        const part = (points, colour) => {
+          ctx.fillStyle = colour;
+          ctx.beginPath();
+          shape(ctx, points.map(([u, v]) => end(u, v)));
+          ctx.fill();
+        };
+        part([[-0.12, -0.9], ...top.slice(1), ...belly.slice(0, 5), [-0.05, 0.86], [0.12, 0.2]], "#dfe3f4");
+        part([[0.5, 0.5], [1.5, -0.3], [2.5, -1.5], ...belly.slice(0, 5), [-0.05, 0.98]], "#a9aecb");
+        part([[0.1, -0.86], [0.7, -0.9], [1.7, -1.02], [2.4, -1.44], [1.5, -0.8], [0.4, -0.62]], "#ffffff");
       }
-      void t;
     },
     /** A glint: a hard star with one long ray along the edge it lies on. */
     glint(ctx, e, f) {
@@ -516,6 +524,12 @@ export function createScene(data, images, makeCanvas) {
       const c = layer("panel", view.width, view.height);
       const half = (e.high / 2) * (0.25 + 0.75 * open);
       const [cx, cy] = [e.x ?? 0, e.y ?? 0];
+      if (e.on === "face" && view.face) {
+        // Over the face it shows, wherever that is in this view.
+        const [x, y] = [clamp(view.face[0] - cx, -60, 60), Math.max(view.face[1] - cy, -500 + e.high * 0.62 - cy)];
+        view = { ...view, unit: [view.unit[0], 0, 0, view.unit[3], view.unit[4] + x * view.unit[0], view.unit[5] + y * view.unit[3]], face: null };
+        ctx.setTransform(...view.unit);
+      }
       const reach = view.w / 2 - 14;
       const a = ((e.tilt ?? -8) * Math.PI) / 180;
       const point = (u, v) => [cx + Math.cos(a) * u - Math.sin(a) * v, cy + Math.sin(a) * u + Math.cos(a) * v];
@@ -566,7 +580,7 @@ export function createScene(data, images, makeCanvas) {
   return {
     /** Where the engine's own picture is to be seen, and how: [scale, x, y] or null. */
     live: (f) => ((data.live ?? []).some(([a, b]) => f >= a && f < b) ? (data.view ? track(data.view, f) : [1, 0, 0]) : null),
-    draw(ctx, f, { width, height, live, Path }) {
+    draw(ctx, f, { width, height, live, Path, zoom, panX = 0, panY = 0 }) {
       const s = height / 1000;
       const wide = clamp(width / height / (720 / 1080), 1, 1.3);
       const shake = (data.shake ?? []).reduce((all, [at, long, far]) => {
@@ -579,6 +593,15 @@ export function createScene(data, images, makeCanvas) {
       const view = { width, height, w: width / s / wide, unit, Path, figure: null };
       const at = effectTime(f);
       const shown = this.live(f);
+      if (data.rig && zoom && shown) {
+        // The engine fits the rig's canvas into the view, scales it and moves it in halves of the view, up being +.
+        const { width: w, height: h, face } = data.rig;
+        const [model, seen] = [w / h, width / height];
+        const [sx, sy] = seen > model ? [model / seen, 1] : [1, seen / model];
+        const x = ((face[0] / w) * 2 - 1) * sx * zoom + panX;
+        const y = (1 - (face[1] / h) * 2) * sy * zoom + panY;
+        view.face = [(x * (width / s / 2) * shown[0] + shown[1]) / wide, -y * 500 * shown[0] + shown[2]];
+      }
       const back = layer("back", width, height);
       const front = layer("front", width, height);
       const paint = (target, side) => {
@@ -619,7 +642,10 @@ export function createScene(data, images, makeCanvas) {
       paint(back, "back");
       paint(front, "front");
       front.setTransform(...unit);
-      for (const e of data.play) if (e.k === "panel") kinds.panel(front, e, f, view);
+      for (const e of data.play) if (e.k === "panel") {
+        kinds.panel(front, e, f, view);
+        front.setTransform(...unit);
+      }
       // What is ours runs out before the edge of the view: no straight cut shows where the picture ends.
       for (const c of [back, cards, front]) {
         c.setTransform(1, 0, 0, 1, 0, 0);
@@ -677,7 +703,7 @@ export function createScene(data, images, makeCanvas) {
         flat.globalCompositeOperation = "source-over";
         // Her own dark lines come back into the white shape.
         const ink = layer("ink", width, height);
-        ink.filter = "grayscale(1) contrast(9) brightness(1.15)";
+        ink.filter = "grayscale(1) brightness(.84) contrast(9)";
         ink.drawImage(cards.canvas, 0, 0);
         ink.drawImage(figure.canvas, 0, 0);
         ink.filter = "none";
