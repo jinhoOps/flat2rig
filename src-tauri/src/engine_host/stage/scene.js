@@ -636,7 +636,9 @@ export function armAt(arm, f) {
  * `sway` [[picture, degrees, waves]] waves that go from the hand to the end (`flow` of them in a picture),
  * `soft` [[picture, 0..1]] how much of it, from the hand on, is a ribbon already: the rest is a straight blade,
  * `bow` how many degrees that is bent from the hilt to its end. `form` `{ path, held: [[picture, 0..1]] }` a way it lies along from the
- * hand on, and how much it does. `stem` how far it leaves the hilt straight (else `stiff`, in links). Places are on the ground she stands on (leaning is in it). Always worked out from the
+ * hand on, and how much it does. `stem` how far it leaves the hilt straight (else `stiff`, in links).
+ * `wrap` `{ paths: { name: [[x, y, behind her below 0], ...] }, keys: [[picture, name, how much of it from the hand on], ...], held, pulse: [[from, to, how high]] }`
+ * whole lines about her which it goes along and changes between, always one line from the hand; a pulse is a wave that runs to its end. Places are on the ground she stands on (leaning is in it). Always worked out from the
  * beginning in the same steps, so any picture can be asked for.
  */
 export function whip(data, w) {
@@ -656,8 +658,48 @@ export function whip(data, w) {
     const a = Math.atan2(formed[i + 1][1] - formed[i][1], formed[i + 1][0] - formed[i][0]);
     turned.push(i ? turned[i - 1] + Math.atan2(Math.sin(a - turned[i - 1]), Math.cos(a - turned[i - 1])) : a);
   }
+  const ways = Object.fromEntries(Object.entries(w.wrap?.paths ?? {}).map(([name, path]) => [name, bandOf(path.map(([x, y, z = 1]) => [x, y, z]), 200)]));
+  const on = (line, u) => {
+    const x = clamp(u) * (line.length - 1);
+    const i = Math.min(Math.floor(x), line.length - 2);
+    return line[i].map((v, k) => lerp(v, line[i + 1][k], x - i));
+  };
+  /** The line about her at `f` from `hand`, which it leaves the way the hilt points. */
+  const wrapped = (f, hand, way) => {
+    const { keys, pulse = [], sway: [high, waves, flow] = [0, 1, 0] } = w.wrap;
+    const i = clamp(keys.findIndex(([t]) => t > f) < 0 ? keys.length : keys.findIndex(([t]) => t > f), 1, keys.length - 1);
+    const [[f0, a, part0], [f1, b, part1]] = [keys[i - 1], keys[i]];
+    const t = clamp((f - f0) / (f1 - f0));
+    const at = (u) => {
+      if (a === b) return on(ways[a], u * lerp(part0, part1, t));
+      const [p, q] = [on(ways[a], u * part0), on(ways[b], u * part1)];
+      return p.map((v, k) => lerp(v, q[k], smooth(t)));
+    };
+    const [sx, sy] = at(0);
+    const list = Array.from({ length: count }, (_, k) => at(k / (count - 1)));
+    const line = list.map(([x, y, z], k) => {
+      const u = k / (count - 1);
+      const [p, q] = [list[Math.max(0, k - 1)], list[Math.min(count - 1, k + 1)]];
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      let off = high * smooth(clamp(u * 3)) * Math.sin(6.2832 * (u * waves - f * flow));
+      for (const [from, to, far] of pulse) {
+        const run = ((f - from) / (to - from)) * 1.2 - 0.1;
+        if (run > -0.1 && run < 1.1) off += far * Math.exp(-(((u - run) / 0.055) ** 2)) * Math.cos((u - run) * 26) * smooth(clamp(u * 8));
+      }
+      const near = (1 - u) ** 2;
+      return [x + (hand[0] - sx) * near - ((q[1] - p[1]) / d) * off, y + (hand[1] - sy) * near + ((q[0] - p[0]) / d) * off, z];
+    });
+    let gone = 0;
+    return line.map((p, k) => {
+      if (k) gone += Math.hypot(p[0] - line[k - 1][0], p[1] - line[k - 1][1]);
+      const t = smooth(clamp((gone - 24) / 90));
+      return [lerp(hand[0] + Math.cos(way) * gone, p[0], t), lerp(hand[1] + Math.sin(way) * gone, p[1], t), p[2]];
+    });
+  };
   const place = (f) => {
     const { guard, way } = armAt(arm, f);
+    const about = w.wrap ? track(w.wrap.held, f)[0] : 0;
+    if (about >= 1) return wrapped(f, through(leaning(data, f), guard), way);
     const link = track(w.long, f)[0] / (count - 1);
     const points = [through(leaning(data, f), guard)];
     const loose = w.soft ? track(w.soft, f)[0] * (count - 1) : count;
@@ -675,6 +717,10 @@ export function whip(data, w) {
       const a = lerp(way, own, smooth(clamp(w.stem === undefined ? (at - 1) / stiff : (at * link - w.stem) / (w.stem * 1.5)))) + bow * (i / (count - 1));
       const [x, y] = points[i - 1];
       points.push([x + Math.cos(a) * link, y + Math.sin(a) * link]);
+    }
+    if (about > 0) {
+      const to = wrapped(f, points[0], way);
+      return points.map((p, i) => [lerp(p[0], to[i][0], about), lerp(p[1], to[i][1], about), to[i][2]]);
     }
     return points;
   };
@@ -695,7 +741,7 @@ export function whip(data, w) {
   return { first, at: (f) => {
     const x = clamp((f - first) * kept, 0, all.length - 1);
     const i = Math.min(Math.floor(x), all.length - 2);
-    return all[i].map((p, k) => [lerp(p[0], all[i + 1][k][0], x - i), lerp(p[1], all[i + 1][k][1], x - i)]);
+    return all[i].map((p, k) => p.map((v, n) => lerp(v, all[i + 1][k][n] ?? v, x - i)));
   } };
 }
 
@@ -953,6 +999,60 @@ export function createScene(data, images, makeCanvas) {
       put(arm.cards[2]);
       ctx.restore();
     },
+    /**
+     * Light that stays where the blade of the scene's `whip` was at `of`: thin, long and pointed at both ends, clear enough to see her
+     * through. `span` which part of it from the hand on; it runs out from `fades` to `fade`.
+     */
+    after(ctx, e, f, view, side) {
+      if (f < e.at || f >= e.fade) return;
+      const own = data.play.find((p) => p.k === "whip");
+      if (!lines.has(own)) lines.set(own, whip(data, own));
+      if (!lines.has(e)) {
+        const [hx, hy, rx, ry] = own.head;
+        const free = (x, y) => ((x - hx) / rx) ** 2 + ((y - hy) / ry) ** 2 >= 1;
+        const places = lines.get(own).at(e.of);
+        lines.set(e, bandOf(places.slice(Math.round(e.span[0] * (places.length - 1)), Math.round(e.span[1] * (places.length - 1)) + 1).map(([x, y, z = 1]) => [x, y, z < 0 || !free(x, y) ? -1 : 1]), 160));
+      }
+      const line = lines.get(e);
+      const n = line.length - 1;
+      const [from, to] = [span(f, e.fades, e.fade), clamp((f - e.at + 1) / (e.grow ?? 2))];
+      if (to - from < 0.02) return;
+      const slim = clamp((to - from) / 0.5) ** 0.8;
+      const seen = [];
+      for (let i = Math.floor(from * n); i <= Math.ceil(to * n); i++) {
+        const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(n, i + 1)]];
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const t = clamp((i / n - from) / (to - from));
+        seen.push({ x: line[i][0], y: line[i][1], nx: -(b[1] - a[1]) / d, ny: (b[0] - a[0]) / d, back: line[i][2] < 0, half: (e.w / 2) * slim * Math.sin(Math.PI * t) ** 1.5 });
+      }
+      const tones = e.tones ?? ["#c21f70", "#f55aa6", "#ffc6e0", "#fff6fb"];
+      const clear = e.clear ?? 0.68;
+      const runs = [];
+      for (const p of seen) {
+        const last = runs[runs.length - 1];
+        if (last && last.back === p.back) last.list.push(p);
+        else runs.push({ back: p.back, list: [p] });
+      }
+      const strip = (list, a, b, more, colour, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        shape(ctx, list.map((p) => [p.x + p.nx * (p.half * a), p.y + p.ny * (p.half * a)]).concat([...list].reverse().map((p) => [p.x + p.nx * (p.half * b + more), p.y + p.ny * (p.half * b + more)])));
+        ctx.fill();
+      };
+      for (const { back, list } of runs) {
+        if (back !== (side === "back") || list.length < 2) continue;
+        strip(list, -1, -0.88, 0, tones[0], 0.86);
+        strip(list, 0.88, 1, 0, tones[0], 0.86);
+        strip(list, -0.88, 0.88, 0, tones[1], clear);
+        strip(list, -0.5, 0.36, 0, tones[2], clear);
+        strip(list, -0.24, 0.06, 0.8, tones[3], 0.94);
+        // One or two loose lines beside it.
+        strip(list, 1.35, 1.43, 0.4, tones[1], 0.7);
+        strip(list, -1.6, -1.53, 0.4, tones[1], 0.6);
+      }
+      ctx.globalAlpha = 1;
+    },
     /** The blade of an `arm` as a ribbon that follows the hand; `wake` [[picture, how much of its way stays in the air]]. */
     whip(ctx, e, f, view, side) {
       if (f < e.at[0] || f >= e.at[1]) return;
@@ -965,11 +1065,11 @@ export function createScene(data, images, makeCanvas) {
       const within = ([x, y]) => ((x - hx) / rx) ** 2 + ((y - hy) / ry) ** 2 < 1;
       // The ribbon itself goes on smoothly; only its root stays in the hand.
       const [hand, held] = [chain.at(f)[0], chain.at(pose)[0]];
-      const places = chain.at(f).map(([x, y], i, all) => [x + (held[0] - hand[0]) * (1 - i / (all.length - 1)), y + (held[1] - hand[1]) * (1 - i / (all.length - 1))]);
+      const places = chain.at(f).map(([x, y, z = 1], i, all) => [x + (held[0] - hand[0]) * (1 - i / (all.length - 1)), y + (held[1] - hand[1]) * (1 - i / (all.length - 1)), z]);
       // From the hand it comes before the head; once it is past the edge of that it only goes by behind. All of it is before it where `before` says so.
       const free = places.findIndex((p) => !within(p));
       const before = e.before && track(e.before, f)[0] > 0.5;
-      const points = places.map((p, i) => [...p, !before && i > Math.min(free < 0 ? 0 : free, e.near ?? 14) && within(p) ? -1 : 1]);
+      const points = places.map((p, i) => [p[0], p[1], p[2] < 0 || (!before && i > Math.min(free < 0 ? 0 : free, e.near ?? 14) && within(p)) ? -1 : 1]);
       const strong = e.wake ? track(e.wake, f)[0] : 0;
       if (strong > 0.02) {
         // What the blade has swept over in the last pictures: each place of it draws its own way.
@@ -1363,7 +1463,7 @@ export function createScene(data, images, makeCanvas) {
       const paint = (target, side) => {
         target.setTransform(...unit);
         for (const e of data.play) {
-          if (["panel", "card", "doll", "impact"].includes(e.k) || (!["ribbon", "thread", "whip"].includes(e.k) && (e.side ?? "front") !== side)) continue;
+          if (["panel", "card", "doll", "impact"].includes(e.k) || (!["ribbon", "thread", "whip", "after"].includes(e.k) && (e.side ?? "front") !== side)) continue;
           if (e.on === "rig" && !view.rig) continue;
           // Places on her: where the engine draws her, or where the drawn figure is.
           const own = e.on === "follow" ? view.follow : e.on === "rig" && e.k !== "ribbon" ? view.rig.unit : null;

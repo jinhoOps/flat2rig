@@ -96,6 +96,23 @@ describe("an arm that swings a ribbon blade", () => {
     expect(ends(chain.at(20))).toBeLessThan(450);
   });
 
+  it("stays one line in the hand while it changes from one way about her to the next", () => {
+    const round = [[0, 0], [0, 200], [300, 260], [500, 100], [300, 0, -1], [0, 60, -1], [-60, 200]];
+    const wide = [[0, 0], [-60, 200], [200, 400], [560, 200], [300, -200]];
+    const about = whip(swing, { ...blade, wrap: { paths: { round, wide }, held: [[0, 0], [8, 0], [10, 1]], pulse: [[14, 18, 40]],
+      keys: [[8, "round", 0.4], [14, "round", 1], [17, "wide", 1]] } });
+    for (let f = 10; f < 24; f += 0.5) {
+      const line = about.at(f);
+      const { guard } = armAt(swing.arms.right, f);
+      expect(far(line[0], [guard[0] + 0.1 * (900 - guard[1]), guard[1]])).toBeLessThan(6);
+      const steps = line.slice(1).map((p: number[], i: number) => far(p, line[i]));
+      expect(Math.max(...steps)).toBeLessThan(90);
+    }
+    // Behind her only where the line says so.
+    expect(about.at(14).some((p: number[]) => p[2] < 0)).toBe(true);
+    expect(about.at(20).every((p: number[]) => p[2] > 0)).toBe(true);
+  });
+
   it("can be asked for any picture in any order", () => {
     const chain = whip(swing, blade);
     const late = chain.at(20.5);
