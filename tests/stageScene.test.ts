@@ -179,3 +179,21 @@ describe("a change of her drawing behind a cover", () => {
     expect(drawn.filter((p) => p.f >= 5).some((p) => p.early)).toBe(false);
   });
 });
+
+describe("accessories of a drawn figure", () => {
+  const box = [0, 0, 10, 10];
+  const doll = { layers: [{ card: "hat", item: "hat" }, { card: "specs", item: "specs", off: true }], box: { hat: box, specs: box }, pel: [0, 0], head: { at: [0, 0], to: [0, 0], turn: 0 }, eye: {}, breath: { at: [0, 0], every: 40 } };
+  const scene = { length: 10, tones: data.tones, images: {}, dolls: { her: doll }, live: [], view: [[0, 1, 0, 0]], play: [{ k: "doll", at: [0, 10], doll: "her", view: [[0, 1, 0, 0]] }] };
+  const shown = (props: Record<string, boolean>) => {
+    const log: string[] = [];
+    const out = canvas(100, 100, log);
+    createScene(scene, { hat: canvas(1, 1), specs: canvas(1, 1) }, (w: number, h: number) => canvas(w, h, log)).draw(out.getContext(), 2, { width: 100, height: 100, live: canvas(100, 100), props, Path: class {} });
+    return log.filter((l) => l === "drawImage0.00,0.00,10.00,10.00").length;
+  };
+  it("follow what is switched on; what is not worn by itself stays off until then", () => {
+    expect(shown({})).toBe(1);
+    expect(shown({ hat: false })).toBe(0);
+    expect(shown({ hat: false, specs: true })).toBe(1);
+    expect(shown({ specs: true })).toBe(2);
+  });
+});

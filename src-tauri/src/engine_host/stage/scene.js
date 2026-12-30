@@ -1334,8 +1334,9 @@ export function createScene(data, images, makeCanvas) {
       ctx.translate(0, -doll.breath.at[1]);
       for (const part of doll.layers) {
         const image = images[part.card];
-        // An accessory that is switched off is not in the drawing either.
-        if ((part.item && view.props?.[part.item] === false) || e.without?.includes(part.card)) continue;
+        // An accessory that is switched off is not in the drawing either; `off`: one that is not worn unless it is switched on.
+        const worn = view.props?.[part.item] ?? !part.off;
+        if ((part.item && !worn) || e.without?.includes(part.card)) continue;
         if (!image || (part.mouth && part.mouth !== (e.mouth ?? "closed"))) continue;
         const [bx, by, bw, bh] = doll.box[part.card];
         const alpha = part.is === "spark" ? spark : part.is === "sub" ? 0.35 + 0.65 * spark : part.is === "glow" ? glow : part.is === "dark" ? dark : 1;
