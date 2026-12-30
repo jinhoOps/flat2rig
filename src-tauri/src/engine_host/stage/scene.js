@@ -508,6 +508,95 @@ export function createScene(data, images, makeCanvas) {
       ctx.drawImage(images[e.card], -ax, -ay);
       ctx.restore();
     },
+    /**
+     * A figure of layers (`data.dolls`) that never stands quite still: each breathes, sways and trails in its own time.
+     * `eyes`: tracks for `spark` (their usual shine), `glow`, `dark` and `lid` (1 is open); `brow`: [down, turn]; `life`: how much of it moves.
+     */
+    doll(ctx, e, f, view) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const doll = data.dolls[e.doll];
+      const [scale, x, y, more = 0] = track(e.view, f);
+      if (e.dark) {
+        // Only its shape, in one colour.
+        const c = layer("doll", view.width, view.height);
+        c.setTransform(ctx.getTransform());
+        kinds.doll(c, { ...e, dark: null }, f, view);
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalCompositeOperation = "source-in";
+        c.fillStyle = e.dark;
+        c.fillRect(0, 0, view.width, view.height);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(c.canvas, 0, 0);
+        ctx.restore();
+        return;
+      }
+      const life = e.life ?? 1;
+      const swing = (every, late) => Math.sin(6.2832 * (f / every + late)) * 0.8 + Math.sin(6.2832 * (f / (every * 0.43) + late * 3)) * 0.2;
+      const eyes = (name, normal) => (e.eyes?.[name] ? track(e.eyes[name], f)[0] : normal);
+      const [spark, glow, dark, lid] = [eyes("spark", 1), eyes("glow", 0), eyes("dark", 0), eyes("lid", 1)];
+      // Eyes are never still: small starts that hold for a moment.
+      const start = (k) => (noise(17, Math.floor(f / 3), k) - 0.5) * 0.7 * life;
+      const [mx, my] = e.mid ?? doll.pel;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.rotate((((e.turn ?? 0) + more) * Math.PI) / 180);
+      ctx.translate(-mx, -my);
+      const breath = 1 + 0.0035 * life * swing(doll.breath.every, 0);
+      ctx.translate(0, doll.breath.at[1]);
+      ctx.scale(1, breath);
+      ctx.translate(0, -doll.breath.at[1]);
+      for (const part of doll.layers) {
+        const image = images[part.card];
+        if (!image) continue;
+        const [bx, by, bw, bh] = doll.box[part.card];
+        const alpha = part.is === "spark" ? spark : part.is === "sub" ? 0.35 + 0.65 * spark : part.is === "glow" ? glow : part.is === "dark" ? dark : 1;
+        if (alpha <= 0.01) continue;
+        ctx.save();
+        ctx.globalAlpha *= clamp(alpha);
+        if (part.head) {
+          const { at, to, turn } = doll.head;
+          ctx.translate(to[0] + 0.9 * life * swing(43, 0.1), to[1] + 0.5 * life * swing(31, 0.35));
+          ctx.rotate(((turn + 0.75 * life * swing(37, 0.28)) * Math.PI) / 180);
+          ctx.translate(-at[0], -at[1]);
+        }
+        const { turn = 0, lean = 0, at = [0, 0], every = 30, late = 0 } = part.sway ?? {};
+        if (turn || lean) {
+          const k = swing(every, late) * life;
+          ctx.translate(...at);
+          if (turn) ctx.rotate((turn * k * Math.PI) / 180);
+          // Blown a little to one side, and swinging about that.
+          if (lean) ctx.transform(1, 0, lean * (k + 0.5 * life), 1, 0, 0);
+          ctx.translate(-at[0], -at[1]);
+        }
+        if (part.brow && e.brow) {
+          ctx.translate(bx + bw / 2, by + bh / 2 + e.brow[0]);
+          ctx.rotate((part.brow * e.brow[1] * Math.PI) / 180);
+          ctx.translate(-bx - bw / 2, -by - bh / 2);
+        }
+        if (part.eye) {
+          const [, low] = doll.eye[part.eye];
+          if (part.is === "crease") ctx.translate(0, (1 - lid) * 14);
+          else {
+            ctx.translate(0, low + (part.is === "lash" ? 0.25 * life * swing(23, 0.6) : 0));
+            ctx.scale(1, lid);
+            ctx.translate(0, -low);
+          }
+          if (["iris", "spark", "sub", "glow", "dark"].includes(part.is)) ctx.translate(start(1), start(2) * 0.5);
+          if (part.is === "spark") {
+            const size = 0.6 + 0.4 * spark;
+            ctx.translate(bx + bw / 2, by + bh / 2);
+            ctx.scale(size, size);
+            ctx.translate(-bx - bw / 2, -by - bh / 2);
+          }
+        }
+        if (part.is === "dark") ctx.globalCompositeOperation = "multiply";
+        ctx.drawImage(image, bx, by, bw, bh);
+        ctx.restore();
+      }
+      ctx.restore();
+    },
     /** Shadow falling over a close-up from above. */
     shade(ctx, e, f) {
       if (f < e.at[0] || f >= e.at[1]) return;
@@ -607,7 +696,7 @@ export function createScene(data, images, makeCanvas) {
       const paint = (target, side) => {
         target.setTransform(...unit);
         for (const e of data.play) {
-          if (e.k === "panel" || e.k === "card" || e.k === "impact" || (e.side ?? "front") !== side) continue;
+          if (["panel", "card", "doll", "impact"].includes(e.k) || (e.side ?? "front") !== side) continue;
           kinds[e.k](target, e, e.clock === "real" ? f : at, view);
         }
       };
@@ -630,10 +719,11 @@ export function createScene(data, images, makeCanvas) {
       }
       const cards = layer("cards", width, height);
       cards.setTransform(...unit);
-      for (const e of data.play) if (e.k === "card" && f >= e.at[0] && f < e.at[1]) {
+      for (const e of data.play) if ((e.k === "card" || e.k === "doll") && f >= e.at[0] && f < e.at[1]) {
         cards.save();
-        cards.transform(1 / wide, 0, 0, 1, e.x * (1 - 1 / wide), 0);
-        kinds.card(cards, e, f);
+        const x = e.k === "doll" ? track(e.view, f)[1] : e.x;
+        cards.transform(1 / wide, 0, 0, 1, x * (1 - 1 / wide), 0);
+        kinds[e.k](cards, e, f, view);
         cards.restore();
       }
       // The first picture of a swarm from the figure needs it even when it is not shown any more.

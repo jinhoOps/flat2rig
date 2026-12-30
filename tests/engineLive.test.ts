@@ -849,6 +849,15 @@ describe("clothes and accessories", () => {
     expect(wearProps(pajamas, {}, raised)).toMatchObject({ arm_R: false, arm_R_open: true, arm_R_p: false });
   });
 
+  it("gives back a part of the face that a move put away", () => {
+    const [hoodie, panda] = pajamas.outfits;
+    const face = { ...pajamas, outfits: [hoodie, { ...panda, swing: { ...panda.swing!, hide: ["pole_back", "mouth_closed"], held: [[300, ["mouth_line"]], [1400, ["mouth_closed"]], [1500, []]] as [number, string[]][] } }] };
+    expect(wearProps(face, { outfit: "panda" }, {}, ["mouth_line"])).toMatchObject({ mouth_closed: false, mouth_line: true });
+    // Said aloud: the engine keeps a part it was told to hide hidden.
+    expect(wearProps(face, { outfit: "panda" })).toMatchObject({ mouth_closed: true, mouth_line: false, pole_back: true });
+    expect(wearProps(face, {})).toMatchObject({ mouth_closed: true, mouth_line: false, pole_back: false });
+  });
+
   describe("swinging what the clothes carry", () => {
     const params = () => calls(host.engineAgentState).filter((b) => b.params).map((b) => (b.params as Record<string, number>).ParamArmR);
     const still = { ParamArmL: 0.3, ParamArmR: -0.4 };

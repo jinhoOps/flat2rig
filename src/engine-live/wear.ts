@@ -138,10 +138,13 @@ export function wearProps(wear: PackWear, choice: WearChoice, base: Record<strin
       }
   for (const o of wear.outfits) {
     const { held: main = [], skill } = o.swing ?? {};
-    const drawn = [...main, ...(skill?.fromOpen ?? []), ...(skill?.toOpen ?? [])].flatMap(([, parts]) => parts);
+    // One that is put away and held again later in the move is an ordinary part, not one of the move's drawings.
+    const drawn = [...main, ...(skill?.fromOpen ?? []), ...(skill?.toOpen ?? [])].flatMap(([, parts]) => parts).filter((part) => !o.swing?.hide.includes(part));
     for (const part of [...(o.parts ?? []), ...drawn]) props[part] = false;
     // What only other clothes hide is shown with these.
     for (const part of o.hide ?? []) props[part] ??= true;
+    // What a move put away comes back after it, also a part of the face nothing else here switches.
+    for (const part of o.swing?.hide ?? []) props[part] ??= true;
   }
   for (const part of outfit?.parts ?? []) props[part] = true;
   for (const part of outfit?.hide ?? []) props[part] = false;
