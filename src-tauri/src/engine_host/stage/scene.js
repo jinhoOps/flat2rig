@@ -189,6 +189,36 @@ export function trail(ctx, { line, w, tones = ["#8e0f55", "#f23d97", "#ff9fd0", 
   }
 }
 
+/** Many thin lines side by side, as a quick blade leaves them: closed in the middle, open at both ends. */
+export function streaks(ctx, { line, w, tones = ["#8e0f55", "#f23d97", "#ff9fd0", "#fff3fa"], seed = 1 }, { grown = 1, tail = 0 }) {
+  if (grown <= tail) return;
+  const rows = Math.max(6, Math.round(w / 5));
+  for (let i = 0; i < rows * 2; i++) {
+    const r = (k) => noise(seed, 33, i, k);
+    // First the ground of it, then lighter lines over that.
+    const over = i >= rows;
+    const v = ((i % rows) + 0.5) / rows - 0.5;
+    const edge = Math.abs(v) * 2;
+    const from = lerp(tail, grown, 0.02 + (0.1 + 0.22 * edge) * r(1) + (over ? 0.3 * r(5) : 0));
+    const to = lerp(tail, grown, 1 - (0.06 + 0.26 * edge) * r(2) - (over ? 0.25 * r(6) : 0));
+    if (to - from < 0.03) continue;
+    const half = (over ? 0.2 + 0.32 * r(3) : 0.72) * (w / rows);
+    const [a, b] = [[], []];
+    for (let k = 0; k <= 26; k++) {
+      const at = lerp(from, to, k / 26) * (line.length - 1);
+      const n = Math.min(Math.floor(at), line.length - 2);
+      const [x, y, turn] = [lerp(line[n][0], line[n + 1][0], at - n), lerp(line[n][1], line[n + 1][1], at - n), line[n][2]];
+      const wide = 0.35 + 0.65 * Math.sin(Math.PI * clamp(at / (line.length - 1))) ** 0.7;
+      const h = half * Math.sin(Math.PI * (k / 26)) ** 0.45;
+      for (const [list, side] of [[a, -1], [b, 1]]) list.push([x - Math.sin(turn) * (v * w * wide + side * h), y + Math.cos(turn) * (v * w * wide + side * h)]);
+    }
+    ctx.fillStyle = tones[over ? (r(4) < 0.25 ? 0 : r(4) < 0.6 ? 2 : 3) : edge > 0.72 ? 0 : 1];
+    ctx.beginPath();
+    shape(ctx, a.concat(b.reverse()));
+    ctx.fill();
+  }
+}
+
 // ---- A blade like a ribbon ----
 
 /** A band with two faces through places [x, y, depth] (behind the figure below 0), `u` 0..1 along it. */
@@ -481,6 +511,85 @@ function flame(ctx, tones) {
 
 const FLYING = { butterfly: winged, petal, shard, flame };
 
+// ---- An arm that swings a blade ----
+
+/** Leaning about the feet: how a place on her moves. `lean` [[picture, sideways for each unit above the feet, height]]. */
+const leaning = (data, f) => {
+  if (!data.lean) return null;
+  const [k, tall = 1] = track(data.lean.keys, f);
+  const low = data.lean.feet;
+  return [1, 0, -k * tall, tall, k * low * tall, low * (1 - tall)];
+};
+const through = (m, [x, y]) => (m ? [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] : [x, y]);
+const RAD = Math.PI / 180;
+/** Keys that may jump: straight from one picture to the next, so that a swing is as sudden as it is written. */
+const sharp = (keys, f) => {
+  const i = keys.findIndex(([t]) => t > f);
+  if (i < 1) return (i ? keys[keys.length - 1] : keys[0]).slice(1);
+  const [a, b] = [keys[i - 1], keys[i]];
+  const t = (f - a[0]) / (b[0] - a[0]);
+  return a.slice(1).map((v, k) => lerp(v, b[k + 1], b[0] - a[0] > 2 ? smooth(t) : t));
+};
+
+/** Where the arm is: `turn` and `wrist` in degrees, the guard of the sword and the way the blade leaves it (on her, before she leans). */
+export function armAt(arm, f) {
+  const [turn, wrist] = sharp(arm.keys, f);
+  const [c, s] = [Math.cos(turn * RAD), Math.sin(turn * RAD)];
+  const spin = ([x, y]) => [arm.shoulder[0] + c * (x - arm.shoulder[0]) - s * (y - arm.shoulder[1]), arm.shoulder[1] + s * (x - arm.shoulder[0]) + c * (y - arm.shoulder[1])];
+  const fist = spin(arm.fist);
+  const way = (arm.blade + wrist + turn) * RAD;
+  return { turn, wrist, fist, way, guard: [fist[0] + Math.cos(way) * arm.grip, fist[1] + Math.sin(way) * arm.grip] };
+}
+
+/**
+ * The ribbon of that arm as a chain whose root is held: each link turns after the one before it, so what the hand does runs
+ * along it to the end. `drive` [[picture, degrees]] the way it leaves the hilt; `lag` how many pictures the end is behind,
+ * `fall` how much its end hangs, `curl` [[picture, degrees]] how far it is rolled of itself. Places are on the ground she stands on (leaning is in it). Always worked out from the
+ * beginning in the same steps, so any picture can be asked for.
+ */
+export function whip(data, w) {
+  const arm = data.arms[w.arm];
+  const [first, last] = [Math.floor(w.at[0]), Math.ceil(w.at[1])];
+  const count = w.links ?? 44;
+  const steps = 24;
+  const kept = 12;
+  const stiff = w.stiff ?? 8;
+  const root = (f) => sharp(w.drive, f)[0] * RAD;
+  const curl = (f) => (w.curl ? (track(w.curl, f)[0] * RAD) / (count - 1) : 0);
+  const angles = Array.from({ length: count }, (_, i) => root(first) + i * curl(first));
+  const place = (f) => {
+    const { guard, way } = armAt(arm, f);
+    const link = track(w.long, f)[0] / (count - 1);
+    const points = [through(leaning(data, f), guard)];
+    for (let i = 1; i < count; i++) {
+      // Out of the hilt the way that points, then its own.
+      const a = lerp(way, angles[i], smooth(clamp((i - 1) / stiff)));
+      const [x, y] = points[i - 1];
+      points.push([x + Math.cos(a) * link, y + Math.sin(a) * link]);
+    }
+    return points;
+  };
+  const all = [place(first)];
+  for (let s = 1; s <= (last - first) * steps; s++) {
+    const t = first + s / steps;
+    const pull = Math.min(0.9, count / track(w.lag, t)[0] / steps);
+    const fall = track(w.fall ?? [[0, 0]], t)[0] / steps;
+    const roll = curl(t);
+    angles[0] = root(t);
+    for (let i = count - 1; i > 0; i--) {
+      const u = i / (count - 1);
+      const drift = ((w.gust ?? 0.02) * u * Math.sin(t * 0.21 + u * 5)) / steps;
+      angles[i] += (angles[i - 1] + roll - angles[i]) * pull + fall * u * u * Math.cos(angles[i]) + drift;
+    }
+    if (s % (steps / kept) === 0) all.push(place(t));
+  }
+  return { first, at: (f) => {
+    const x = clamp((f - first) * kept, 0, all.length - 1);
+    const i = Math.min(Math.floor(x), all.length - 2);
+    return all[i].map((p, k) => [lerp(p[0], all[i + 1][k][0], x - i), lerp(p[1], all[i + 1][k][1], x - i)]);
+  } };
+}
+
 /** Drawn once at a good size, then only placed. */
 function sprite(cache, make, kind, tones) {
   const key = kind + tones;
@@ -580,7 +689,7 @@ export function createScene(data, images, makeCanvas) {
       const old = e.old ? smooth(span(f, e.old, e.old + 5)) * (lit ? 0.45 : 1) : 0;
       const target = old ? layer("old", view.width, view.height) : ctx;
       if (old) target.setTransform(...view.unit);
-      (e.look === "trail" ? trail : e.look === "light" ? light : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim }, {
+      (e.look === "trail" ? trail : e.look === "light" ? light : e.look === "streaks" ? streaks : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim }, {
         grown: clamp((f - e.at + 1) / (e.grow ?? 2)), tail: e.fade ? span(f, e.fades ?? e.at + (e.grow ?? 2), e.fade) * 0.98 : 0.45 * old,
         gone: f >= broken ? clamp((f - broken + 1) / (e.breaks ?? 6)) : 0, lit, old, step: Math.floor((f - e.at) / 2) });
       if (old) {
@@ -672,6 +781,119 @@ export function createScene(data, images, makeCanvas) {
       ctx.arc(e.x, e.y, far, 0, 7);
       ctx.fill();
       ctx.globalAlpha = 1;
+    },
+    /**
+     * An arm of pictures turned about the shoulder as one piece (`data.arms`), its hand round the hilt. `smear`: pictures in
+     * which it goes so far that it is drawn as the sweep it makes. Nothing of it lies over what is right of `behind`.
+     */
+    arm(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const arm = data.arms[e.arm];
+      const lean = leaning(data, f);
+      const { turn, wrist } = armAt(arm, f);
+      const before = armAt(arm, f - 1).turn;
+      const way = turn - before;
+      ctx.save();
+      if (lean) ctx.transform(...lean);
+      ctx.beginPath();
+      shape(ctx, [...arm.behind, [arm.behind[arm.behind.length - 1][0], 3000], [-3000, 3000], [-3000, -3000], [arm.behind[0][0], -3000]]);
+      ctx.clip();
+      const [sx, sy] = arm.shoulder;
+      if (e.smear && Math.abs(way) > e.smear) {
+        // Rings of its colours behind it, whole near the arm and torn where they end.
+        const back = Math.sign(-way);
+        const far = Math.min(Math.abs(way), 62) * RAD;
+        const lead = (arm.toward + turn) * RAD;
+        const step = Math.floor(f);
+        const end = (r) => far * clamp(0.62 + 0.3 * wave(step, r / 23) + 0.42 * Math.max(0, wave(step + 5, r / 4.5)), 0.2, 1.15);
+        const at = (r, a) => [sx + Math.cos(lead + back * a) * r, sy + Math.sin(lead + back * a) * r];
+        for (const [r0, r1, colour] of arm.sweep) {
+          const q = [];
+          for (let k = 0; k <= 8; k++) q.push(at(r0, (end(r0) * k) / 8));
+          for (let r = r0; r <= r1; r += 1.5) q.push(at(r, end(r)));
+          for (let k = 8; k >= 0; k--) q.push(at(r1, (end(r1) * k) / 8));
+          ctx.fillStyle = colour[0];
+          ctx.beginPath();
+          shape(ctx, q);
+          ctx.fill();
+          // Streaks of its shade in it.
+          for (let r = r0 + 4, i = 0; r < r1 - 3; r += 5 + 7 * noise(step, i), i++) {
+            const [a, b] = [0.1 * end(r), end(r) * (0.55 + 0.4 * noise(step, i, 2))];
+            ctx.fillStyle = colour[1];
+            ctx.beginPath();
+            shape(ctx, [...Array.from({ length: 9 }, (_, k) => at(r, lerp(a, b, k / 8))), ...Array.from({ length: 9 }, (_, k) => at(r + 2.6 * Math.sin((Math.PI * k) / 8), lerp(b, a, k / 8)))]);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.translate(sx, sy);
+      ctx.rotate(turn * RAD);
+      ctx.translate(-sx, -sy);
+      const put = (name) => images[name] && ctx.drawImage(images[name], ...arm.box[name]);
+      put(arm.cards[0]);
+      ctx.save();
+      const [hx, hy] = arm.fist;
+      ctx.translate(hx, hy);
+      ctx.rotate((arm.blade + wrist) * RAD);
+      ctx.translate(arm.grip, 0);
+      put(arm.cards[1]);
+      ctx.restore();
+      put(arm.cards[2]);
+      ctx.restore();
+    },
+    /** The blade of an `arm` as a ribbon that follows the hand; `wake` [[picture, how much of its way stays in the air]]. */
+    whip(ctx, e, f, view, side) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      if (!lines.has(e)) lines.set(e, whip(data, e));
+      const chain = lines.get(e);
+      const lean = leaning(data, f);
+      const [hx, hy] = through(lean, e.head);
+      const [rx, ry] = e.head.slice(2);
+      const within = ([x, y]) => ((x - hx) / rx) ** 2 + ((y - hy) / ry) ** 2 < 1;
+      const places = chain.at(f);
+      // From the hand it comes before the head; once it is past the edge of that it only goes by behind.
+      const free = places.findIndex((p) => !within(p));
+      const points = places.map((p, i) => [...p, i > Math.min(free < 0 ? 0 : free, e.near ?? 14) && within(p) ? -1 : 1]);
+      const strong = e.wake ? track(e.wake, f)[0] : 0;
+      if (strong > 0.02) {
+        // What the blade has swept over in the last pictures: each place of it draws its own way.
+        const past = Array.from({ length: 13 }, (_, k) => chain.at(f - (k / 12) * (e.lasts ?? 3)));
+        const inside = ([x, y]) => ((x - hx) / rx) ** 2 + ((y - hy) / ry) ** 2 < 1.04;
+        const n = points.length;
+        const tones = e.wakes ?? ["#8e0f55", "#f23d97", "#ff9fd0", "#fff3fa"];
+        for (let i = 4; i < n - 1; i++) {
+          if ((points[i][2] < 0) !== (side === "back")) continue;
+          const u = i / (n - 1);
+          for (let j = 0; j < 3; j++) {
+            const r = (k) => noise(71, i, j, k);
+            const k1 = Math.max(2, Math.round(12 * strong * (0.35 + 0.65 * r(1))));
+            let on = past.slice(0, k1 + 1).map((p) => [lerp(p[i][0], p[i + 1][0], j / 3), lerp(p[i][1], p[i + 1][1], j / 3)]);
+            // Never over the face: it ends where it came out from behind the head.
+            const cut = side === "back" ? -1 : on.findIndex(inside);
+            if (cut >= 0) on = on.slice(0, cut);
+            if (on.length < 3) continue;
+            const way = on.reduce((sum, p, k) => (k ? sum + Math.hypot(p[0] - on[k - 1][0], p[1] - on[k - 1][1]) : 0), 0);
+            if (way < 26) continue;
+            const half = lerp(5.2, 2.4, u) * (0.7 + 0.6 * r(2));
+            const [left, right] = [[], []];
+            on.forEach((p, k) => {
+              const [a, b] = [on[Math.max(0, k - 1)], on[Math.min(on.length - 1, k + 1)]];
+              const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+              const h = half * (1 - k / (on.length - 1)) ** 0.8;
+              left.push([p[0] - ((b[1] - a[1]) / d) * h, p[1] + ((b[0] - a[0]) / d) * h]);
+              right.push([p[0] + ((b[1] - a[1]) / d) * h, p[1] - ((b[0] - a[0]) / d) * h]);
+            });
+            ctx.globalAlpha = 0.9;
+            ctx.fillStyle = tones[Math.min(3, Math.floor(r(3) * 1.6 + u * 2.4))];
+            ctx.beginPath();
+            shape(ctx, [...left, ...right.reverse()]);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+      const now = (keys, normal) => (keys ? track(keys, f)[0] : normal);
+      ribbon(ctx, points, { w: now(e.w, 14), turns: now(e.turns, 3), phase: now(e.phase, 0), window: e.window ? track(e.window, f) : [0, 1], taper: e.taper ?? 0.75, root: e.root ?? 1, tones: e.tones, side }, f);
     },
     /** Straight strokes of speed, from everywhere towards a place or along one direction. */
     lines(ctx, e, f) {
@@ -1025,7 +1247,7 @@ export function createScene(data, images, makeCanvas) {
       const paint = (target, side) => {
         target.setTransform(...unit);
         for (const e of data.play) {
-          if (["panel", "card", "doll", "impact"].includes(e.k) || (!["ribbon", "thread"].includes(e.k) && (e.side ?? "front") !== side)) continue;
+          if (["panel", "card", "doll", "impact"].includes(e.k) || (!["ribbon", "thread", "whip"].includes(e.k) && (e.side ?? "front") !== side)) continue;
           if (e.on === "rig" && !view.rig) continue;
           // Places on her: where the engine draws her, or where the drawn figure is.
           const own = e.on === "follow" ? view.follow : e.on === "rig" && e.k !== "ribbon" ? view.rig.unit : null;
@@ -1038,6 +1260,13 @@ export function createScene(data, images, makeCanvas) {
       if (shown && live) {
         const [scale, x, y] = shown;
         figure.setTransform(scale, 0, 0, scale, width / 2 + (x + shake[0]) * s, height / 2 + (y + shake[1]) * s);
+        const lean = view.rig && leaning(data, f);
+        if (lean) {
+          // She leans as she is drawn on the view: the same places as for what is `on: "rig"`, about the feet.
+          const [k, tall] = [-lean[2], lean[3]];
+          const low = (view.rig.place(0, data.lean.feet)[1] - y) * (s / scale);
+          figure.transform(1, 0, -k, tall, k * low, low * (1 - tall));
+        }
         figure.drawImage(live, -width / 2, -height / 2, width, height);
         // Behind a close-up she is only a dark shape: one face at a time.
         const dim = Math.max(0, ...(data.dim ?? []).map(([a, b]) => Math.min(span(f, a - 1, a + 1), span(f, b + 1, b - 1))));
