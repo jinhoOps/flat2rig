@@ -99,7 +99,7 @@ PSD 레이어 이름이 귀걸이(`earring`)면 앱이 좌우로 나눠 `hair_ba
 | `dolls` | 숨 쉬는 겹 그림. 겹에 `item`을 적으면 그 파츠를 켜고 끈 대로 따른다. `off: true`면 켰을 때만 보인다 |
 | `play` | 그릴 것의 목록 |
 
-- `play`의 `k`: `stroke` 붓선(`look`: `trail` 찢긴 자국, `streaks` 여러 가는 줄, `light` 맑은 빛이며 `glow`로 번짐을 줄인다), `ribbon`·`thread`·`whip` 띠와 띠가 되는 칼날, `after` 띠가 지나간 자리의 빛, `arm` 휘두르는 팔(`smear` 빠른 소매), `swarm` 나비·꽃잎·파편·불꽃, `blade` 원근을 준 날, `picture`·`spin`·`card`·`doll` 팩의 그림, `panel` 붓 모양 테두리의 확대 컷, `lines` 속도선, `glint`·`bloom` 빛, `shade` 그늘, `impact` 흑백 그림.
+- `play`의 `k`: `stroke` 붓선(`look`: `trail` 찢긴 자국, `streaks` 여러 가는 줄, `light` 맑은 빛이며 `glow`로 번짐을 줄인다, `ray` 양끝이 길게 가늘어지는 비치는 빛줄기), `ribbon`·`thread`·`whip` 띠와 띠가 되는 칼날, `after` 띠가 지나간 자리의 빛, `arm` 휘두르는 팔(`smear` 빠른 소매), `swarm` 나비·꽃잎·파편·불꽃, `blade` 원근을 준 날, `picture`·`spin`·`card`·`doll` 팩의 그림, `panel` 붓 모양 테두리의 확대 컷, `lines` 속도선, `glint`·`bloom` 빛, `shade` 그늘, `impact` 흑백 그림.
 - 장 번호가 정확히 걸치는 시각은 소수 오차로 한 장 빠지거나 겹친다. 가리는 그림의 시각은 0.3장쯤 앞당겨 적는다.
 
 ### 연출 원칙

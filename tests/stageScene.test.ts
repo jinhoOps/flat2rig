@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain page script, not part of the app's own code
-import { armAt, createCover, createScene, curve, noise, track, whip } from "../src-tauri/src/engine_host/stage/scene.js";
+import { armAt, createCover, createScene, curve, noise, ray, track, whip } from "../src-tauri/src/engine_host/stage/scene.js";
 
 /** A 2D context that writes down what is drawn. */
 function canvas(width: number, height: number, log: string[] = []) {
@@ -195,5 +195,20 @@ describe("accessories of a drawn figure", () => {
     expect(shown({ hat: false })).toBe(0);
     expect(shown({ hat: false, specs: true })).toBe(1);
     expect(shown({ specs: true })).toBe(2);
+  });
+});
+
+describe("a ray", () => {
+  const line = [[0, 0, 0], [50, 0, 0], [100, 0, 0]];
+  const ends = (state: object) => {
+    const log: string[] = [];
+    ray((canvas(100, 100, log).getContext()), { line, w: 20 }, state);
+    const x = log.filter((l) => l.startsWith("lineTo")).map((l) => Number(l.slice(6).split(",")[0]));
+    return x.length ? [Math.min(...x), Math.max(...x)] : null;
+  };
+  it("runs out from where it began", () => {
+    expect(ends({ grown: 1 })![1]).toBeCloseTo(100, 0);
+    expect(ends({ grown: 1, tail: 0.6 })![0]).toBeGreaterThan(59);
+    expect(ends({ grown: 1, tail: 0.99 })).toBeNull();
   });
 });

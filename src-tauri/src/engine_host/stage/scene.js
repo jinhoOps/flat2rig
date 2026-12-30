@@ -488,6 +488,39 @@ export function light(ctx, { line, w, glow = 1, tones = ["#8e0f55", "#f8419c", "
   ctx.globalAlpha = 1;
 }
 
+/** Thin light clear enough to see through: `list` of places [x, y, nx, ny, half]; its broad part lets `clear` of itself be seen. */
+function clearBand(ctx, list, tones, clear) {
+  const strip = (a, b, more, colour, alpha) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    shape(ctx, list.map((p) => [p.x + p.nx * (p.half * a), p.y + p.ny * (p.half * a)]).concat([...list].reverse().map((p) => [p.x + p.nx * (p.half * b + more), p.y + p.ny * (p.half * b + more)])));
+    ctx.fill();
+  };
+  strip(-1, -0.88, 0, tones[0], 0.86);
+  strip(0.88, 1, 0, tones[0], 0.86);
+  strip(-0.88, 0.88, 0, tones[1], clear);
+  strip(-0.5, 0.36, 0, tones[2], clear);
+  strip(-0.24, 0.06, 0.8, tones[3], 0.94);
+  // One or two loose lines beside it.
+  strip(1.35, 1.43, 0.4, tones[1], 0.7);
+  strip(-1.6, -1.53, 0.4, tones[1], 0.6);
+  ctx.globalAlpha = 1;
+}
+
+/** The line a quick point leaves across the view: long, thin, pointed at both ends. Takes what `stroke` takes. */
+export function ray(ctx, { line, w, tones = ["#c21f70", "#f55aa6", "#ffc6e0", "#fff6fb"], clear = 0.68 }, { grown = 1, tail = 0 }) {
+  if (grown - tail < 0.02) return;
+  const n = 80;
+  const list = Array.from({ length: n + 1 }, (_, i) => {
+    const at = lerp(tail, grown, i / n) * (line.length - 1);
+    const j = Math.min(Math.floor(at), line.length - 2);
+    const [x, y, turn] = [lerp(line[j][0], line[j + 1][0], at - j), lerp(line[j][1], line[j + 1][1], at - j), line[j][2]];
+    return { x, y, nx: -Math.sin(turn), ny: Math.cos(turn), half: (w / 2) * clamp((grown - tail) / 0.5) ** 0.8 * Math.sin((Math.PI * i) / n) ** 1.5 };
+  });
+  clearBand(ctx, list, tones, clear);
+}
+
 // ---- Small things that fly ----
 
 function winged(ctx, tones) {
@@ -890,7 +923,7 @@ export function createScene(data, images, makeCanvas) {
       const old = e.old ? smooth(span(f, e.old, e.old + 5)) * (lit ? 0.45 : 1) : 0;
       const target = old ? layer("old", view.width, view.height) : ctx;
       if (old) target.setTransform(...view.unit);
-      (e.look === "trail" ? trail : e.look === "light" ? light : e.look === "streaks" ? streaks : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim, glow: e.glow }, {
+      (e.look === "trail" ? trail : e.look === "light" ? light : e.look === "streaks" ? streaks : e.look === "ray" ? ray : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim, glow: e.glow, clear: e.clear }, {
         grown: clamp((f - e.at + 1) / (e.grow ?? 2)), tail: e.fade ? span(f, e.fades ?? e.at + (e.grow ?? 2), e.fade) * 0.98 : 0.45 * old,
         gone: f >= broken ? clamp((f - broken + 1) / (e.breaks ?? 6)) : 0, lit, old, step: Math.floor((f - e.at) / 2) });
       if (old) {
@@ -1076,25 +1109,7 @@ export function createScene(data, images, makeCanvas) {
           runs.push({ back: p.back, list: [p] });
         }
       }
-      const strip = (list, a, b, more, colour, alpha) => {
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = colour;
-        ctx.beginPath();
-        shape(ctx, list.map((p) => [p.x + p.nx * (p.half * a), p.y + p.ny * (p.half * a)]).concat([...list].reverse().map((p) => [p.x + p.nx * (p.half * b + more), p.y + p.ny * (p.half * b + more)])));
-        ctx.fill();
-      };
-      for (const { back, list } of runs) {
-        if (back !== (side === "back") || list.length < 2) continue;
-        strip(list, -1, -0.88, 0, tones[0], 0.86);
-        strip(list, 0.88, 1, 0, tones[0], 0.86);
-        strip(list, -0.88, 0.88, 0, tones[1], clear);
-        strip(list, -0.5, 0.36, 0, tones[2], clear);
-        strip(list, -0.24, 0.06, 0.8, tones[3], 0.94);
-        // One or two loose lines beside it.
-        strip(list, 1.35, 1.43, 0.4, tones[1], 0.7);
-        strip(list, -1.6, -1.53, 0.4, tones[1], 0.6);
-      }
-      ctx.globalAlpha = 1;
+      for (const { back, list } of runs) if (back === (side === "back") && list.length > 1) clearBand(ctx, list, tones, clear);
     },
     /** The blade of an `arm` as a ribbon that follows the hand; `wake` [[picture, how much of its way stays in the air]]. */
     whip(ctx, e, f, view, side) {
