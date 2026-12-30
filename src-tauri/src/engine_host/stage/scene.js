@@ -306,6 +306,82 @@ function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0,
   }
 }
 
+/**
+ * A long thin blade that only shines where it moves and bends: `heat` 0..1 how bright the running end is.
+ * Under it lies a thin deep line, so that it is seen on a light picture too.
+ */
+function thread(ctx, points, { w, window: [from, to], turns, phase, heat, tones = ["#5c0f3c", "#e23a8e", "#ff9ccd", "#fff4fa"], side }, f) {
+  if (to - from < 1e-3) return;
+  const line = bandOf(points, 900);
+  const n = line.length - 1;
+  const seen = [];
+  for (let i = Math.floor(from * n); i <= Math.min(n, Math.ceil(to * n)); i++) {
+    const [a, b] = [line[Math.max(0, i - 4)], line[Math.min(n, i + 4)]];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const u = i / n;
+    const v = clamp((u - from) / (to - from));
+    const left = (to - u) * line.long;
+    const turn = Math.abs(Math.cos(6.2832 * turns * u + phase));
+    // Bright at the running end and where it bends round.
+    const bend = Math.abs(Math.atan2(b[1] - line[i][1], b[0] - line[i][0]) - Math.atan2(line[i][1] - a[1], line[i][0] - a[0]));
+    const bright = heat * Math.max(Math.exp(-((left / 190) ** 2)), clamp((Math.min(bend, 6.2832 - bend) * 60) / line.long * n / 60 - 0.35) * 0.9);
+    const ends = clamp(left / 60) ** 0.6 * clamp((v * (to - from) * line.long) / 90) ** 0.6;
+    seen.push({ x: line[i][0], y: line[i][1], nx: -(b[1] - a[1]) / d, ny: (b[0] - a[0]) / d, z: line[i][2], half: (w / 2) * (0.4 + 0.6 * turn) * (0.75 + 0.45 * bright) * ends, bright, ends });
+  }
+  const pieces = [];
+  for (const p of seen) {
+    const last = pieces[pieces.length - 1];
+    if (last && last.behind === p.z < 0) last.list.push(p);
+    else {
+      if (last) last.list.push(p);
+      pieces.push({ behind: p.z < 0, list: [p] });
+    }
+  }
+  const mine = pieces.filter((p) => p.behind === (side === "back") && p.list.length > 1);
+  const strip = (list, half, colour, alpha = 1) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    shape(ctx, [...list.map((p) => [p.x + p.nx * half(p), p.y + p.ny * half(p)]), ...[...list].reverse().map((p) => [p.x - p.nx * half(p), p.y - p.ny * half(p)])]);
+    ctx.fill();
+  };
+  for (const [far, alpha] of [[13, 0.07], [8, 0.1], [4.5, 0.16]]) for (const { list } of mine) strip(list, (p) => (p.half + far * (0.5 + p.bright)) * p.ends, tones[1], alpha);
+  for (const { list } of mine) strip(list, (p) => p.half + 1.3 * p.ends, tones[0]);
+  for (const { list } of mine) strip(list, (p) => p.half, tones[1]);
+  for (const { list } of mine) strip(list, (p) => p.half * 0.45 * Math.max(0.35, clamp(p.bright * 2)), tones[2]);
+  for (const { list } of mine) strip(list, (p) => p.half * 0.95 * clamp((p.bright - 0.25) / 0.5), tones[3]);
+  ctx.globalAlpha = 1;
+}
+
+/** What one swing leaves: a thin crescent of light, white inside, deep along its rim. Takes what `stroke` takes. */
+export function light(ctx, { line, w, tones = ["#8e0f55", "#f8419c", "#ffb3d9", "#ffffff"] }, { grown = 1, tail = 0, gone = 0 }) {
+  if (grown <= tail || gone >= 1) return;
+  const n = 60;
+  const lens = (k, more, colour, alpha) => {
+    const [a, b] = [[], []];
+    for (let i = 0; i <= n; i++) {
+      const at = lerp(tail, grown, i / n) * (line.length - 1);
+      const j = Math.min(Math.floor(at), line.length - 2);
+      const [x, y, turn] = [lerp(line[j][0], line[j + 1][0], at - j), lerp(line[j][1], line[j + 1][1], at - j), line[j][2]];
+      const swell = Math.sin(Math.PI * (i / n) ** 1.5) ** 0.9;
+      const half = ((w / 2) * k + more) * swell * (1 - gone) ** 1.3;
+      a.push([x - Math.sin(turn) * half, y + Math.cos(turn) * half]);
+      b.push([x + Math.sin(turn) * half, y - Math.cos(turn) * half]);
+    }
+    ctx.globalAlpha = alpha * (1 - gone * 0.4);
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    shape(ctx, a.concat(b.reverse()));
+    ctx.fill();
+  };
+  for (const [far, alpha] of [[34, 0.06], [24, 0.09], [15, 0.14], [8, 0.22]]) lens(1, far, tones[1], alpha);
+  lens(1, 2.5, tones[0], 0.9);
+  lens(1, 0, tones[1], 1);
+  lens(0.72, 0, tones[2], 1);
+  lens(0.46, 0, tones[3], 1);
+  ctx.globalAlpha = 1;
+}
+
 // ---- Small things that fly ----
 
 function winged(ctx, tones) {
@@ -504,7 +580,7 @@ export function createScene(data, images, makeCanvas) {
       const old = e.old ? smooth(span(f, e.old, e.old + 5)) * (lit ? 0.45 : 1) : 0;
       const target = old ? layer("old", view.width, view.height) : ctx;
       if (old) target.setTransform(...view.unit);
-      (e.look === "trail" ? trail : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look === "trail" ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim }, {
+      (e.look === "trail" ? trail : e.look === "light" ? light : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim }, {
         grown: clamp((f - e.at + 1) / (e.grow ?? 2)), tail: e.fade ? span(f, e.fades ?? e.at + (e.grow ?? 2), e.fade) * 0.98 : 0.45 * old,
         gone: f >= broken ? clamp((f - broken + 1) / (e.breaks ?? 6)) : 0, lit, old, step: Math.floor((f - e.at) / 2) });
       if (old) {
@@ -575,6 +651,27 @@ export function createScene(data, images, makeCanvas) {
       }
       const now = (keys, normal) => (keys ? track(keys, f) : normal);
       ribbon(ctx, points, { w: now(e.w, [10])[0] * k, turns: now(e.turns, [0])[0], phase: now(e.phase, [0])[0], wave: e.wave && [now(e.wave, [0, 0])[0] * k, now(e.wave, [0, 0])[1], e.speed ?? 0.05], window: now(e.window, [0, 1]), taper: e.taper, root: e.root, tones: e.tones, side }, f);
+    },
+    /** A thin long blade along `path` ([x, y, depth]); `window` as with `ribbon`, `heat` [[picture, how bright its running end is]]. */
+    thread(ctx, e, f, view, side) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      thread(ctx, e.path, { w: track(e.w, f)[0], window: track(e.window, f), turns: e.turns ?? 5, phase: f * (e.speed ?? 0.12), heat: e.heat ? track(e.heat, f)[0] : 1, tones: e.tones, side }, f);
+    },
+    /** Light that opens and is gone: `keys` [[picture, how far, how strong]]. Nothing of it reaches further than that. */
+    bloom(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const [far, strong] = track(e.keys, f);
+      if (far < 1 || strong < 0.01) return;
+      const [a, b, c] = e.tones ?? ["255,250,253", "255,140,200", "240,50,145"];
+      const g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, far);
+      const full = e.full ?? 0;
+      for (const [at, colour, alpha] of [[0, a, 1], [full, a, 1], [lerp(full, 1, 0.22), b, 0.8], [lerp(full, 1, 0.5), c, 0.32], [lerp(full, 1, 0.75), c, 0.1], [1, c, 0]]) g.addColorStop(at, `rgba(${colour},${alpha})`);
+      ctx.globalAlpha = strong;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, far, 0, 7);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     },
     /** Straight strokes of speed, from everywhere towards a place or along one direction. */
     lines(ctx, e, f) {
@@ -928,7 +1025,7 @@ export function createScene(data, images, makeCanvas) {
       const paint = (target, side) => {
         target.setTransform(...unit);
         for (const e of data.play) {
-          if (["panel", "card", "doll", "impact"].includes(e.k) || (e.k !== "ribbon" && (e.side ?? "front") !== side)) continue;
+          if (["panel", "card", "doll", "impact"].includes(e.k) || (!["ribbon", "thread"].includes(e.k) && (e.side ?? "front") !== side)) continue;
           if (e.on === "rig" && !view.rig) continue;
           // Places on her: where the engine draws her, or where the drawn figure is.
           const own = e.on === "follow" ? view.follow : e.on === "rig" && e.k !== "ribbon" ? view.rig.unit : null;
