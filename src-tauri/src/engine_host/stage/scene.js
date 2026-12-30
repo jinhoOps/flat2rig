@@ -1,0 +1,702 @@
+// A short scene around a character: brush strokes, butterflies, petals, close-ups in brushed frames and still
+// drawings of the whole figure, from a list a pack brings along (`f2r-fx.json`, see docs/outfit-toggle.md).
+//
+// Everything here is a function of the picture number, so a skipped or repeated picture changes nothing.
+// Places are in stage units: the middle of the view is 0,0 and it is 1000 high; `wide` views spread x a little.
+
+export const FPS = 24;
+
+const lerp = (a, b, t) => a + (b - a) * t;
+export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+const smooth = (t) => t * t * (3 - 2 * t);
+const out = (t) => 1 - (1 - t) ** 3;
+/** There at once, then drifting on. */
+const rush = (t) => 0.86 * (1 - (1 - t) ** 7) + 0.14 * t;
+const span = (v, a, b) => clamp((v - a) / (b - a));
+
+/** The same number for the same names. */
+export function noise(...names) {
+  let h = 2166136261;
+  for (const n of names) h = Math.imul(h ^ (Math.round(n * 97) + 0x9e37), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const wave = (seed, x) => {
+  const i = Math.floor(x);
+  return lerp(noise(seed, i), noise(seed, i + 1), smooth(x - i)) * 2 - 1;
+};
+
+/** `[[picture, ...values], ...]` at a picture. */
+export function track(keys, f) {
+  const i = keys.findIndex(([t]) => t > f);
+  if (i < 1) return (i ? keys[keys.length - 1] : keys[0]).slice(1);
+  const [a, b] = [keys[i - 1], keys[i]];
+  const t = smooth((f - a[0]) / (b[0] - a[0]));
+  return a.slice(1).map((v, k) => lerp(v, b[k + 1], t));
+}
+
+// ---- Brush strokes ----
+
+const STEPS = 44;
+
+/** Points along a curve through `path`, evenly spaced, with the direction at each. */
+export function curve(path, steps = STEPS) {
+  const at = (i) => path[clamp(i, 0, path.length - 1)];
+  const dense = [];
+  for (let i = 0; i < path.length - 1; i++)
+    for (let k = 0; k < 24; k++) {
+      const [t, a, b, c, d] = [k / 24, at(i - 1), at(i), at(i + 1), at(i + 2)];
+      dense.push([0, 1].map((n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t ** 3)));
+    }
+  dense.push(path[path.length - 1]);
+  const length = [0];
+  for (let i = 1; i < dense.length; i++) length.push(length[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const total = length[length.length - 1];
+  const points = [];
+  for (let s = 0, i = 0; s <= steps; s++) {
+    const to = (s / steps) * total;
+    while (i < dense.length - 2 && length[i + 1] < to) i++;
+    const t = clamp((to - length[i]) / (length[i + 1] - length[i] || 1));
+    points.push([lerp(dense[i][0], dense[i + 1][0], t), lerp(dense[i][1], dense[i + 1][1], t)]);
+  }
+  return points.map((p, i) => {
+    const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(steps, i + 1)]];
+    return [...p, Math.atan2(b[1] - a[1], b[0] - a[0])];
+  });
+}
+
+/** One hair of the brush: the outline of a shape that swells and runs out, `off` beside the curve. */
+function hair(line, { from, to, off, half, curl = 0, seed, rough = 0.25, step = 0 }) {
+  const [left, right] = [[], []];
+  const n = 22;
+  let bent = null;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const t = lerp(from, to, u);
+    const at = clamp(t) * (line.length - 1);
+    const k = Math.min(Math.floor(at), line.length - 2);
+    let [x, y, a] = [lerp(line[k][0], line[k + 1][0], at - k), lerp(line[k][1], line[k + 1][1], at - k), line[k][2]];
+    const side = off * (0.35 + 0.65 * Math.sin(Math.PI * clamp(t * 0.86 + 0.12)));
+    x -= Math.sin(a) * side;
+    y += Math.cos(a) * side;
+    // The end rolls up on its own.
+    if (curl && u > 0.72) {
+      if (!bent) bent = { x, y, a, d: 0 };
+      else {
+        const d = Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) * (line.length - 1) * ((to - from) / n);
+        bent.a += curl * (u - 0.72) * 3.4;
+        bent.x += Math.cos(bent.a) * d;
+        bent.y += Math.sin(bent.a) * d;
+        [x, y, a] = [bent.x, bent.y, bent.a];
+      }
+    }
+    const w = half * Math.sin(Math.PI * Math.pow(u, 0.72)) ** 0.75 * (1 + rough * wave(seed + step * 7, u * 7));
+    left.push([x + Math.sin(a) * w, y - Math.cos(a) * w]);
+    right.push([x - Math.sin(a) * w, y + Math.cos(a) * w]);
+  }
+  return left.concat(right.reverse());
+}
+
+function shape(ctx, points) {
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.closePath();
+}
+
+const TONES = ["#1b1230", "#6a4bb8", "#b9a3f2", "#e9f4ff"];
+
+/**
+ * A stroke as wide as a body: dark rim, two or three flat tones, a grain that runs along it, split and curling ends.
+ * `grown` 0..1 how much of it is drawn, `gone` 0..1 how far it has broken up, `lit` 0..1 how bright, `step`: its shape changes with it, `old` 0..1 how far it has stepped back behind newer ones.
+ */
+export function stroke(ctx, { line, w, tones = TONES, seed = 1, rim = 4 }, { grown = 1, tail = 0, gone = 0, old = 0, lit = 0, step = 0 }) {
+  if (grown <= tail || gone >= 1) return;
+  const thin = (1 - gone) ** 1.4 * (1 - 0.5 * old);
+  const place = (t) => lerp(tail, grown, t);
+  const spread = 1 + gone * 0.7;
+  const hairs = (n, name, make) => Array.from({ length: n }, (_, i) => hair(line, { seed: seed * 31 + i * 5 + name, step, ...make(i, (k) => noise(seed, name, i, k)) }));
+  const body = hairs(9, 1, (i, r) => ({
+    from: place(r(1) * 0.16), to: place(0.8 + r(2) * 0.2), off: (i / 8 - 0.5) * 1.5 * w * 0.62 * spread, half: w * (0.13 + r(3) * 0.12) * thin, curl: r(4) > 0.45 ? (i / 8 - 0.5) * 5 * r(5) : 0, rough: 0.3 }));
+  const loose = hairs(3, 2, (i, r) => ({
+    from: place(0.1 + r(1) * 0.5), to: place(0.62 + r(2) * 0.38), off: (i % 2 ? 1 : -1) * w * (0.62 + r(3) * 0.35) * spread, half: w * (0.02 + r(4) * 0.035) * thin, curl: (r(5) - 0.5) * 6 }));
+  const fill = (list, colour) => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    for (const h of list) shape(ctx, h);
+    ctx.fill();
+  };
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = tones[0];
+  ctx.lineWidth = rim * 2 * thin;
+  ctx.beginPath();
+  for (const h of [...body, ...loose]) shape(ctx, h);
+  ctx.stroke();
+  fill(body, lit > 0.5 ? tones[2] : tones[1]);
+  const flow = (i) => ((step * 0.09 + i * 0.37) % 1) * 0.5;
+  fill(hairs(4, 3, (i, r) => ({ from: place(flow(i) * r(1)), to: place(0.5 + flow(i) + r(2) * 0.1), off: (-0.5 + i * 0.24 + r(3) * 0.1) * w * spread, half: w * (0.05 + r(4) * 0.07) * thin })), lit > 0.5 ? tones[3] : tones[2]);
+  fill(hairs(3, 4, (i, r) => ({ from: place(flow(i + 3)), to: place(0.45 + flow(i + 3) + r(2) * 0.2), off: (-0.5 + r(3) * 0.75) * w * 0.9 * spread, half: w * (0.012 + r(4) * 0.03) * thin })), tones[3]);
+  fill(loose, tones[2]);
+  if (lit < 0.5) fill(hairs(1, 5, (i, r) => ({ from: place(r(1) * 0.3), to: place(0.55 + r(2) * 0.4), off: (0.1 + r(3) * 0.4) * w * spread, half: w * 0.022 * thin })), tones[0]);
+}
+
+// ---- Small things that fly ----
+
+function winged(ctx, tones) {
+  const wing = (k, colour, rim) => {
+    ctx.beginPath();
+    ctx.moveTo(0, 0.05);
+    ctx.bezierCurveTo(0.1 * k, -0.7 * k, 0.7 * k, -1.02 * k, 1 * k, -0.68 * k);
+    ctx.bezierCurveTo(1.05 * k, -0.3 * k, 0.72 * k, -0.02, 0.34 * k, 0.06);
+    ctx.bezierCurveTo(0.8 * k, 0.12 * k, 0.76 * k, 0.6 * k, 0.56 * k, 0.72 * k);
+    ctx.lineTo(0.5 * k, 0.98 * k);
+    ctx.lineTo(0.4 * k, 0.74 * k);
+    ctx.bezierCurveTo(0.2 * k, 0.7 * k, 0.06, 0.42 * k, 0, 0.05);
+    if (rim) {
+      ctx.strokeStyle = tones[0];
+      ctx.lineWidth = 0.12;
+      ctx.stroke();
+    }
+    ctx.fillStyle = colour;
+    ctx.fill();
+  };
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    wing(1, tones[1], true);
+    ctx.translate(0.07, 0);
+    wing(0.8, tones[2]);
+    ctx.translate(0.05, 0);
+    wing(0.46, tones[3]);
+    ctx.fillStyle = tones[3];
+    for (const [x, y, r] of [[0.8, -0.72, 0.06], [0.88, -0.5, 0.05], [0.55, 0.62, 0.05]]) {
+      ctx.beginPath();
+      ctx.arc(x - 0.12, y, r, 0, 7);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function petal(ctx, tones) {
+  const one = (k) => {
+    ctx.beginPath();
+    ctx.moveTo(0, 0.8 * k);
+    ctx.bezierCurveTo(-0.95 * k, 0.25 * k, -0.7 * k, -0.75 * k, -0.16 * k, -0.8 * k);
+    ctx.lineTo(0, -0.56 * k);
+    ctx.lineTo(0.16 * k, -0.8 * k);
+    ctx.bezierCurveTo(0.7 * k, -0.75 * k, 0.95 * k, 0.25 * k, 0, 0.8 * k);
+  };
+  one(1);
+  ctx.strokeStyle = tones[0];
+  ctx.lineWidth = 0.16;
+  ctx.stroke();
+  ctx.fillStyle = tones[1];
+  ctx.fill();
+  one(0.8);
+  ctx.fillStyle = tones[2];
+  ctx.fill();
+  one(0.4);
+  ctx.fillStyle = tones[3];
+  ctx.fill();
+}
+
+function shard(ctx, tones) {
+  ctx.beginPath();
+  ctx.moveTo(-0.9, 0.12);
+  ctx.lineTo(-0.1, -0.3);
+  ctx.lineTo(1, -0.05);
+  ctx.lineTo(0.1, 0.28);
+  ctx.closePath();
+  ctx.strokeStyle = tones[0];
+  ctx.lineWidth = 0.2;
+  ctx.stroke();
+  ctx.fillStyle = tones[3];
+  ctx.fill();
+}
+
+const FLYING = { butterfly: winged, petal, shard };
+
+/** Drawn once at a good size, then only placed. */
+function sprite(cache, make, kind, tones) {
+  const key = kind + tones;
+  if (!cache.has(key)) {
+    const canvas = make(160, 160);
+    const ctx = canvas.getContext("2d");
+    ctx.translate(80, 80);
+    ctx.scale(66, 66);
+    FLYING[kind](ctx, tones);
+    cache.set(key, canvas);
+  }
+  return cache.get(key);
+}
+
+// ---- The scene ----
+
+/**
+ * `images`: the pack's pictures by name; `makeCanvas(w, h)`. `draw(ctx, f, { width, height, live })` draws picture `f`
+ * (at 24 a second) into a context of that size; `live` is the engine's canvas as it is now.
+ */
+export function createScene(data, images, makeCanvas) {
+  const sprites = new Map();
+  const lines = new Map();
+  const layers = {};
+  const silhouettes = new Map();
+  const curved = (e) => {
+    if (!lines.has(e)) lines.set(e, curve(e.path));
+    return lines.get(e);
+  };
+  const layer = (name, w, h) => {
+    const c = (layers[name] ??= makeCanvas(w, h));
+    if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
+    const ctx = (c.ctx ??= c.getContext("2d"));
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, w, h);
+    return ctx;
+  };
+
+  /** Between two pictures nothing of the effects moves. */
+  const effectTime = (f) => (data.still ? (f < data.still[0] ? f : f < data.still[1] ? data.still[0] : f - (data.still[1] - data.still[0])) : f);
+  /** Where the figure is drawn, to start butterflies from. */
+  const outline = (e, canvas) => {
+    if (!silhouettes.has(e)) {
+      const [w, h] = [48, 64];
+      const small = makeCanvas(w, h);
+      const ctx = small.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(canvas, 0, 0, w, h);
+      const { data: pixels } = ctx.getImageData(0, 0, w, h);
+      const places = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (pixels[(y * w + x) * 4 + 3] > 100) places.push([x / w - 0.5, y / h - 0.5]);
+      silhouettes.set(e, places);
+    }
+    return silhouettes.get(e);
+  };
+
+  /** One of the pack's pictures as a flat shape. */
+  const shadow = (name, colour) => {
+    const key = `${name} ${colour}`;
+    if (!sprites.has(key)) {
+      const c = makeCanvas(images[name].width, images[name].height);
+      const ctx = c.getContext("2d");
+      ctx.drawImage(images[name], 0, 0);
+      ctx.globalCompositeOperation = "source-in";
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, c.width, c.height);
+      sprites.set(key, c);
+    }
+    return sprites.get(key);
+  };
+
+  const kinds = {
+    card(ctx, e, f) {
+      const { image, w, h, k = 1, ...marks } = { ...data.images[e.card], image: images[e.card] };
+      if (!image) return;
+      const t = span(f, e.at[0], Math.max(e.at[0] + 1, e.at[1] - 1));
+      const [x, y] = e.to ? [lerp(e.x, e.to[0], rush(t)), lerp(e.y, e.to[1], rush(t))] : [e.x, e.y];
+      const [ax, ay] = marks[e.by ?? "pel"] ?? [w / 2, h / 2];
+      const scale = (e.scale * (1 + (e.grow ?? 0) * t)) / k;
+      const place = (dx, dy, alpha) => {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x + dx, y + dy);
+        ctx.scale(e.flip ? -scale : scale, scale);
+        ctx.rotate(((e.turn ?? 0) * Math.PI) / 180);
+        ctx.drawImage(e.dark ? shadow(e.card, e.dark) : image, -ax, -ay);
+        ctx.restore();
+      };
+      place(0, 0, 1);
+    },
+    stroke(ctx, e, f, view) {
+      const end = e.until ?? 1e9;
+      if (f < e.at || f >= end) return;
+      const broken = e.burst ?? 1e9;
+      const lit = e.lit && f >= e.lit ? 1 : 0;
+      const old = e.old ? smooth(span(f, e.old, e.old + 5)) * (lit ? 0.45 : 1) : 0;
+      const target = old ? layer("old", view.width, view.height) : ctx;
+      if (old) target.setTransform(...view.unit);
+      stroke(target, { line: curved(e), w: e.w, tones: e.tones ?? data.tones, seed: e.seed ?? e.at, rim: e.rim }, {
+        grown: clamp((f - e.at + 1) / (e.grow ?? 2)), tail: e.fade ? span(f, e.at + (e.grow ?? 2), e.fade) * 0.98 : 0.45 * old,
+        gone: f >= broken ? clamp((f - broken + 1) / (e.breaks ?? 6)) : 0, lit, old, step: Math.floor((f - e.at) / 2) });
+      if (old) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1 - 0.5 * old;
+        ctx.drawImage(target.canvas, 0, 0);
+        ctx.restore();
+      }
+    },
+    /** `from`: "figure" (where she is drawn), or [x, y, how far around]; `path`: swept along behind what goes that way. */
+    swarm(ctx, e, f, view) {
+      if (f < e.at || f >= e.until) return;
+      const image = sprite(sprites, makeCanvas, e.what ?? "butterfly", e.tones ?? data.tones);
+      const places = e.from === "figure" ? outline(e, view.figure) : null;
+      const end = e.until - 2.5;
+      for (let i = 0; i < e.count; i++) {
+        const r = (k) => noise(e.seed ?? e.at, i, k);
+        const along = e.path && curved(e)[Math.floor(r(1) * STEPS)];
+        const born = e.at + r(1) * (e.over ?? 1);
+        const age = f - born;
+        const life = lerp(...(e.life ?? [200, 200]), r(2));
+        if (age < 0 || age > life) continue;
+        let [x, y] = places ? places[Math.floor(r(3) * places.length)] ?? [0, 0] : [0, 0];
+        if (along) [x, y] = [along[0] + (r(3) - 0.5) * 90, along[1] + (r(4) - 0.5) * 90];
+        else if (places) [x, y] = [x * view.w, y * 1000];
+        else [x, y] = [e.from[0] + Math.cos(r(3) * 6.283) * e.from[2] * r(4), e.from[1] + Math.sin(r(3) * 6.283) * e.from[2] * r(4)];
+        const angle = along ? along[2] + (r(5) - 0.5) * 1.3 : e.aim ? ((e.aim[0] + (r(5) - 0.5) * 2 * e.aim[1]) * Math.PI) / 180 : r(5) * 6.283;
+        const far = lerp(...e.out, r(6) ** 1.4);
+        // Thrown out fast, then only drifting.
+        const go = e.gather ? -(1 - out(clamp(age / e.gather))) : 1 - Math.exp(-age / (e.slow ?? 5));
+        x += Math.cos(angle) * far * go + Math.sin(age * 0.33 + r(7) * 6) * 11 * Math.min(1, age / 6);
+        y += Math.sin(angle) * far * go * 1.1 - (e.rise ?? 4) * age + Math.cos(age * 0.45 + r(8) * 6) * 8 * Math.min(1, age / 6);
+        if (e.clear) {
+          // Never over the face for long.
+          const [dx, dy] = [x - e.clear[0], y - e.clear[1]];
+          const d = Math.hypot(dx, dy) || 1;
+          const push = Math.max(0, e.clear[2] - d) * clamp((age - 2) / 6);
+          [x, y] = [x + (dx / d) * push * (Math.abs(dx) < 20 ? 1.2 : 1), y + (dy / d) * push];
+        }
+        const size = lerp(...e.size, r(9) ** 2.2) * clamp((age + 1.1) / 1.6) * clamp((life - age) / 3) * (f > end ? 1 - (f - end) / 3 : 1);
+        if (size < 1) continue;
+        const flap = e.what === "shard" ? 1 : 0.22 + 0.78 * Math.abs(Math.cos((Math.floor(age / 1.5) * 1.5) * (0.55 + r(10) * 0.25) + r(11) * 3));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(e.what === "shard" ? angle : (r(12) - 0.5) * 1.8 + Math.sin(age * 0.2 + r(7) * 6) * 0.35);
+        ctx.scale(size / 66, (size / 66) * 1);
+        ctx.scale(flap, 1);
+        ctx.drawImage(image, -80, -80);
+        ctx.restore();
+      }
+    },
+    /** Straight strokes of speed, from everywhere towards a place or along one direction. */
+    lines(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const step = Math.floor(f);
+      for (let i = 0; i < (e.count ?? 26); i++) {
+        const r = (k) => noise(e.seed ?? 3, step, i, k);
+        const angle = e.along === undefined ? r(1) * 6.283 : (e.along * Math.PI) / 180;
+        const [cx, cy] = [e.x ?? 0, e.y ?? 0];
+        const [side, near, long, half] = e.along === undefined
+          ? [0, lerp(...e.reach, r(2)), 160 + 260 * r(3), 2 + 7 * r(4)]
+          : [(r(1) - 0.5) * 2 * e.reach[1], (r(2) - 0.7) * 1100, 200 + 420 * r(3), 1.5 + 5 * r(4)];
+        const [c, s] = [Math.cos(angle), Math.sin(angle)];
+        const p = (u, v) => [cx + c * u - s * (v + side), cy + s * u + c * (v + side)];
+        ctx.fillStyle = (e.tones ?? ["#dfeaff", "#8d7fd0"])[i % 2];
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        shape(ctx, [p(near, 0), p(near + long * 0.7, -half), p(near + long, 0), p(near + long * 0.7, half)]);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    /** A blade seen with too much depth: a band from `from` to `to`, `w` wide at each end, its shine running along. */
+    blade(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const t = span(f, e.at[0], e.at[1] - 1);
+      const g = out(clamp((f - e.at[0] + 1) / (e.grow ?? 2)));
+      const at = (k) => (e.keys ? track(e.keys, f)[k] : null);
+      const [x0, y0, x1, y1, w0, w1, bow] = e.keys ? [0, 1, 2, 3, 4, 5, 6].map(at) : [...e.from, ...e.to, ...e.w, e.bow ?? 0];
+      const line = curve([[x0, y0], [lerp(x0, x1, 0.5 * g) - (y1 - y0) * bow, lerp(y0, y1, 0.5 * g) + (x1 - x0) * bow], [lerp(x0, x1, g), lerp(y0, y1, g)]], 30);
+      const tones = e.tones ?? ["#0d0918", "#2b2540", "#8a63e6", "#efe6ff"];
+      const half = (u) => lerp(w0, w1, u * u * 0.75 + u * 0.25) / 2;
+      const p = (i, v) => { const [x, y, a] = line[i]; const h = half(i / 30) * v; return [x - Math.sin(a) * h, y + Math.cos(a) * h]; };
+      const strip = (a, b, v0, v1, colour) => {
+        const [i0, i1] = [Math.round(clamp(a) * 30), Math.round(clamp(b) * 30)];
+        if (i1 <= i0) return;
+        const q = [];
+        for (let i = i0; i <= i1; i++) q.push(p(i, v0));
+        for (let i = i1; i >= i0; i--) q.push(p(i, v1));
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        shape(ctx, q);
+        ctx.fill();
+      };
+      const last = line[30];
+      const point = [last[0] + Math.cos(last[2]) * w1 * 0.95, last[1] + Math.sin(last[2]) * w1 * 0.95];
+      ctx.beginPath();
+      shape(ctx, [...line.map((_, i) => p(i, -1)), ...(e.open ? [] : [point]), ...line.map((_, i) => p(30 - i, 1))]);
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = tones[3];
+      ctx.lineWidth = 14;
+      ctx.stroke();
+      ctx.strokeStyle = tones[0];
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.fillStyle = tones[1];
+      ctx.fill();
+      // The bands of light run to the point.
+      const run = (f - e.at[0]) * 0.19;
+      for (const [a, long, colour] of [[0.0, 0.2, tones[2]], [0.05, 0.05, tones[3]], [0.42, 0.13, tones[2]], [0.7, 0.05, tones[2]]]) {
+        const s = ((a + run) % 1.15) - 0.1;
+        strip(s, s + long, -0.94, 0.94, colour);
+      }
+      strip(0, 1, -0.98, -0.8, tones[3]);
+      strip(0, 1, 0.26, 0.34, tones[0]);
+      if (!e.open) {
+        ctx.fillStyle = tones[3];
+        ctx.beginPath();
+        shape(ctx, [p(27, -0.9), point, p(30, 0.2), p(28, 0)]);
+        ctx.fill();
+      }
+      void t;
+    },
+    /** A glint: a hard star with one long ray along the edge it lies on. */
+    glint(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const t = span(f, e.at[0], e.at[1] - 1);
+      const [x, y] = [lerp(e.from[0], e.to[0], t), lerp(e.from[1], e.to[1], t)];
+      const angle = Math.atan2(e.to[1] - e.from[1], e.to[0] - e.from[0]);
+      const size = e.size * (0.45 + 0.55 * Math.sin(Math.PI * clamp(t * 0.9 + 0.08)));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      for (const [k, colour] of [[1.35, e.tones?.[0] ?? "#2b5bff"], [1, e.tones?.[1] ?? "#8fc4ff"], [0.62, "#ffffff"]]) {
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        shape(ctx, [[-size * k * 1.5, 0], [-size * 0.13 * k, -size * 0.09 * k], [0, -size * 0.5 * k], [size * 0.13 * k, -size * 0.09 * k], [size * k * 1.5, 0], [size * 0.13 * k, size * 0.09 * k], [0, size * 0.5 * k], [-size * 0.13 * k, size * 0.09 * k]]);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+    /** A picture turning quickly about a point of it, with the arcs it leaves. */
+    spin(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const image = images[e.card];
+      const info = data.images[e.card];
+      const t = span(f, e.at[0], e.at[1] - 1);
+      const angle = lerp(e.turn[0], e.turn[1], e.even ? t : out(t));
+      const before = lerp(e.turn[0], e.turn[1], e.even ? span(f - 1, e.at[0], e.at[1] - 1) : out(span(f - 1, e.at[0], e.at[1] - 1)));
+      const [scale, x, y] = e.view ? track(e.view, f) : [e.scale, e.x, e.y];
+      ctx.save();
+      ctx.translate(x, y);
+      const [a0, a1] = [(before * Math.PI) / 180, (angle * Math.PI) / 180];
+      const way = Math.min(Math.abs(a1 - a0), 2.4) * Math.sign(a1 - a0);
+      if (Math.abs(way) > 0.25)
+        for (const base of [0, Math.PI])
+          for (let i = 0; i < 9; i++) {
+            const r = scale * (150 + i * 74 + 30 * noise(i, Math.floor(f)));
+            ctx.strokeStyle = ["#e9f4ff", "#8d7fd0", "#4a9c94"][i % 3];
+            ctx.lineWidth = scale * (8 + 26 * noise(i, 7, Math.floor(f)));
+            ctx.beginPath();
+            ctx.arc(0, 0, r, base + a1 - way * (0.55 + 0.45 * noise(i, 3, Math.floor(f))), base + a1 - way * 0.12, way < 0);
+            ctx.stroke();
+          }
+      ctx.rotate(a1);
+      ctx.scale(scale, scale);
+      ctx.drawImage(image, -info.mid[0], -info.mid[1]);
+      ctx.restore();
+    },
+    /** A picture filling a frame, moved by a track of [scale, x, y]. */
+    picture(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1] || !images[e.card]) return;
+      const [scale, x, y, more = 0] = track(e.view, f);
+      const info = data.images[e.card];
+      const [ax, ay] = info.mid ?? [info.w / 2, info.h / 2];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(e.flip ? -scale : scale, scale);
+      ctx.rotate((((e.turn ?? 0) + more) * Math.PI) / 180);
+      ctx.drawImage(images[e.card], -ax, -ay);
+      ctx.restore();
+    },
+    /** Shadow falling over a close-up from above. */
+    shade(ctx, e, f) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const g = ctx.createLinearGradient(0, e.from, 0, e.to);
+      g.addColorStop(0, e.colour ?? "rgba(24,14,58,.8)");
+      g.addColorStop(1, "rgba(24,14,58,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(-1000, -1000, 2000, 2000);
+    },
+    /** A close-up in a frame like one broad stroke of a dark brush. It opens and closes in a picture or two. */
+    panel(ctx, e, f, view) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const open = Math.min((f - e.at[0] + 1) / (e.opens ?? 2), (e.at[1] - f) / (e.closes ?? 2), 1);
+      const c = layer("panel", view.width, view.height);
+      const half = (e.high / 2) * (0.25 + 0.75 * open);
+      const [cx, cy] = [e.x ?? 0, e.y ?? 0];
+      const reach = view.w / 2 - 14;
+      const a = ((e.tilt ?? -8) * Math.PI) / 180;
+      const point = (u, v) => [cx + Math.cos(a) * u - Math.sin(a) * v, cy + Math.sin(a) * u + Math.cos(a) * v];
+      const seed = e.seed ?? e.at[0];
+      const step = Math.floor(f / 2) % 3;
+      // Hairs of different lengths side by side: the ends stay inside the view, ragged.
+      const rows = 15;
+      const mask = new view.Path();
+      for (let i = 0; i < rows; i++) {
+        const v = ((i + 0.5) / rows - 0.5) * 2 * half;
+        const short = (k) => reach * (0.02 + 0.2 * noise(seed, i, k) + (Math.abs(i / (rows - 1) - 0.5) > 0.42 ? 0.16 : 0));
+        const [l, r] = [-reach + short(1), reach - short(2)];
+        const b = (half / rows) * 1.32;
+        const q = [];
+        for (let k = 0; k <= 10; k++) q.push(point(lerp(l, r, k / 10), v - b * (k % 10 ? 1 : 0.15) + wave(seed + i + step, k * 1.3) * 3));
+        for (let k = 10; k >= 0; k--) q.push(point(lerp(l, r, k / 10), v + b * (k % 10 ? 1 : 0.15) + wave(seed + i + 40 + step, k * 1.3) * 3));
+        shape(mask, q);
+      }
+      c.setTransform(...view.unit);
+      c.fillStyle = e.back?.[0] ?? "#120c22";
+      c.fill(mask);
+      c.globalCompositeOperation = "source-atop";
+      const g = c.createLinearGradient(...point(0, -half), ...point(0, half));
+      (e.back ?? ["#120c22", "#2a2050", "#0d0a1a"]).forEach((colour, i, all) => g.addColorStop(i / (all.length - 1), colour));
+      c.fillStyle = g;
+      c.fillRect(-1500, -1500, 3000, 3000);
+      // Everything of it is drawn beside, then only where the frame is.
+      const inner = layer("inner", view.width, view.height);
+      inner.setTransform(...view.unit);
+      for (const part of e.inside) kinds[part.k](inner, part, f, view);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(inner.canvas, 0, 0);
+      ctx.save();
+      // Light and dark rim: seen over any picture behind.
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = e.rim ?? "#d9ccff";
+      ctx.lineWidth = 13;
+      ctx.stroke(mask);
+      ctx.strokeStyle = "#0b0716";
+      ctx.lineWidth = 7;
+      ctx.stroke(mask);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(c.canvas, 0, 0);
+      ctx.restore();
+    },
+  };
+
+  return {
+    /** Where the engine's own picture is to be seen, and how: [scale, x, y] or null. */
+    live: (f) => ((data.live ?? []).some(([a, b]) => f >= a && f < b) ? (data.view ? track(data.view, f) : [1, 0, 0]) : null),
+    draw(ctx, f, { width, height, live, Path }) {
+      const s = height / 1000;
+      const wide = clamp(width / height / (720 / 1080), 1, 1.3);
+      const shake = (data.shake ?? []).reduce((all, [at, long, far]) => {
+        if (f < at || f >= at + long) return all;
+        const k = far * (1 - (f - at) / long);
+        return [all[0] + (noise(Math.floor(f), 1) - 0.5) * 2 * k, all[1] + (noise(Math.floor(f), 2) - 0.5) * 2 * k];
+      }, [0, 0]);
+      const unit = [s * wide, 0, 0, s, width / 2 + shake[0] * s, height / 2 + shake[1] * s];
+      // Figures and close-ups keep their shape; only the space around them is wider.
+      const view = { width, height, w: width / s / wide, unit, Path, figure: null };
+      const at = effectTime(f);
+      const shown = this.live(f);
+      const back = layer("back", width, height);
+      const front = layer("front", width, height);
+      const paint = (target, side) => {
+        target.setTransform(...unit);
+        for (const e of data.play) {
+          if (e.k === "panel" || e.k === "card" || e.k === "impact" || (e.side ?? "front") !== side) continue;
+          kinds[e.k](target, e, e.clock === "real" ? f : at, view);
+        }
+      };
+      const figure = layer("figure", width, height);
+      if (shown && live) {
+        const [scale, x, y] = shown;
+        figure.setTransform(scale, 0, 0, scale, width / 2 + (x + shake[0]) * s, height / 2 + (y + shake[1]) * s);
+        figure.drawImage(live, -width / 2, -height / 2, width, height);
+        // Behind a close-up she is only a dark shape: one face at a time.
+        const dim = Math.max(0, ...(data.dim ?? []).map(([a, b]) => Math.min(span(f, a - 1, a + 1), span(f, b + 1, b - 1))));
+        if (dim) {
+          figure.setTransform(1, 0, 0, 1, 0, 0);
+          figure.globalCompositeOperation = "source-atop";
+          figure.globalAlpha = dim * 0.93;
+          figure.fillStyle = data.dark ?? "#1c1436";
+          figure.fillRect(0, 0, width, height);
+          figure.globalAlpha = 1;
+          figure.globalCompositeOperation = "source-over";
+        }
+      }
+      const cards = layer("cards", width, height);
+      cards.setTransform(...unit);
+      for (const e of data.play) if (e.k === "card" && f >= e.at[0] && f < e.at[1]) {
+        cards.save();
+        cards.transform(1 / wide, 0, 0, 1, e.x * (1 - 1 / wide), 0);
+        kinds.card(cards, e, f);
+        cards.restore();
+      }
+      // The first picture of a swarm from the figure needs it even when it is not shown any more.
+      view.figure = shown && live ? figure.canvas : cards.canvas;
+      if (shown && live) for (const e of data.play) if (e.from === "figure" && f >= e.at - 3) outline(e, view.figure);
+      paint(back, "back");
+      paint(front, "front");
+      front.setTransform(...unit);
+      for (const e of data.play) if (e.k === "panel") kinds.panel(front, e, f, view);
+      // What is ours runs out before the edge of the view: no straight cut shows where the picture ends.
+      for (const c of [back, cards, front]) {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalCompositeOperation = "destination-out";
+        const m = Math.round(26 * s);
+        for (const [x, y, w, h, gx, gy] of [[0, 0, m, height, m, 0], [width - m, 0, m, height, -m, 0], [0, 0, width, m, 0, m], [0, height - m, width, m, 0, -m]]) {
+          const g = c.createLinearGradient(gx < 0 ? width : 0, gy < 0 ? height : 0, gx < 0 ? width - m : gx, gy < 0 ? height - m : gy);
+          g.addColorStop(0, "#000");
+          g.addColorStop(1, "transparent");
+          c.fillStyle = g;
+          c.fillRect(x, y, w, h);
+        }
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const hit = data.play.find((e) => e.k === "impact" && f >= e.at[0] && f < e.at[1]);
+      for (const c of [back, figure, cards, front]) if (!hit) ctx.drawImage(c.canvas, 0, 0);
+      if (hit) {
+        // One drawing in black and white: the figure and the strokes as light in a dark, torn patch.
+        const all = layer("all", width, height);
+        for (const c of [back, figure, cards, front]) all.drawImage(c.canvas, 0, 0);
+        const dark = layer("dark", width, height);
+        dark.setTransform(...unit);
+        // A dark burst with torn ends, inside the view on every side.
+        const spikes = (seed, size, colour) => {
+          const q = [];
+          for (let i = 0; i < 88; i++) {
+            const a = (i / 88) * 6.283;
+            const k = size * (i % 2 ? 0.97 - 0.05 * noise(seed, i) : 0.92 - 0.3 * noise(seed, i));
+            const edge = Math.min((view.w / 2 - 8) / Math.max(1e-3, Math.abs(Math.cos(a))), 492 / Math.max(1e-3, Math.abs(Math.sin(a))));
+            q.push([Math.cos(a) * edge * k, Math.sin(a) * edge * k]);
+          }
+          dark.fillStyle = colour;
+          dark.beginPath();
+          shape(dark, q);
+          dark.fill();
+        };
+        spikes(1, 1, "#08050f");
+        for (let i = 0; i < 46; i++) {
+          const a = noise(5, i) * 6.283;
+          const [near, far, half] = [lerp(240, 350, noise(6, i)), 640, lerp(2, 9, noise(7, i) ** 2)];
+          const q = (d, v) => [hit.x + Math.cos(a) * d - Math.sin(a) * v, hit.y + (Math.sin(a) * d + Math.cos(a) * v) * 1.2];
+          dark.globalCompositeOperation = "source-atop";
+          dark.fillStyle = "#fff";
+          dark.beginPath();
+          shape(dark, [q(near, 0), q(far, -half), q(far, half)]);
+          dark.fill();
+        }
+        const flat = layer("flat", width, height);
+        flat.drawImage(cards.canvas, 0, 0);
+        flat.drawImage(figure.canvas, 0, 0);
+        flat.globalCompositeOperation = "source-in";
+        flat.fillStyle = "#fff";
+        flat.fillRect(0, 0, width, height);
+        flat.globalCompositeOperation = "source-over";
+        // Her own dark lines come back into the white shape.
+        const ink = layer("ink", width, height);
+        ink.filter = "grayscale(1) contrast(9) brightness(1.15)";
+        ink.drawImage(cards.canvas, 0, 0);
+        ink.drawImage(figure.canvas, 0, 0);
+        ink.filter = "none";
+        flat.globalCompositeOperation = "multiply";
+        flat.drawImage(ink.canvas, 0, 0);
+        flat.globalCompositeOperation = "source-over";
+        const glow = layer("glow", width, height);
+        glow.drawImage(back.canvas, 0, 0);
+        glow.globalCompositeOperation = "source-in";
+        glow.fillStyle = "#4a3a86";
+        glow.fillRect(0, 0, width, height);
+        dark.setTransform(1, 0, 0, 1, 0, 0);
+        dark.globalCompositeOperation = "source-atop";
+        dark.globalAlpha = 0.55;
+        dark.drawImage(glow.canvas, 0, 0);
+        dark.globalAlpha = 1;
+        ctx.drawImage(dark.canvas, 0, 0);
+        ctx.drawImage(flat.canvas, 0, 0);
+      }
+    },
+  };
+}

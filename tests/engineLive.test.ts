@@ -942,6 +942,18 @@ describe("clothes and accessories", () => {
       });
       afterEach(() => tick(5100));
 
+      it("names what it sends by the place in the move, and says once that it is over", async () => {
+        const tags = () => calls(host.engineAgentState).flatMap((b) => ("requestId" in b ? [b.requestId as string] : []));
+        store.playSkill();
+        await tick(5100);
+        const places = tags().slice(0, -1).map((t) => t.split(":").map(Number).slice(1));
+        expect(tags().every((t) => t.startsWith("f2r-skill:"))).toBe(true);
+        expect(places.length).toBeGreaterThan(3);
+        expect(places.every(([at, played]) => at === played && at < 5000)).toBe(true);
+        expect(tags().filter((t) => t === "f2r-skill:end")).toHaveLength(1);
+        expect(tags().at(-1)).toBe("f2r-skill:end");
+      });
+
       it("leaves the arms to the camera until the key, whatever they do", async () => {
         store.setArms(still, OPEN, true);
         await tick(SWING_REST_MS);
@@ -985,6 +997,29 @@ describe("clothes and accessories", () => {
         expect(shown()).toEqual(["arm_R_s1"]);
         await tick(200);
         expect([last(), shown()]).toEqual([null, ["arm_R_p", "pole_back"]]);
+      });
+
+      it("moves the rest of the body, but never the head of someone on camera, and eases back", async () => {
+        const moving = structuredClone(sword) as typeof sword & { outfits: { swing?: { skill?: { move?: Record<string, [number, number][]> } } }[] };
+        moving.outfits[1].swing!.skill!.move = { ParamBodyPosX: [[0, 0], [1000, -1], [4000, -1], [5000, 0]], ParamAngleX: [[0, 0], [1000, 10], [5000, 0]], ParamArmL: [[0, 0], [1000, 1], [5000, 0]] };
+        host.engineListPacks.mockResolvedValue([{ id: "f2r-dress", openArms: true, restArms: true, wear: moving }]);
+        await store.refreshStatus();
+        store.setArms(still, OPEN, true);
+        await tick();
+        store.setFaceFollowed(true);
+        store.playSkill();
+        await tick(2000);
+        expect(last()).toMatchObject({ ParamBodyPosX: -1, ParamArmR: 0 });
+        expect(last()).not.toHaveProperty("ParamAngleX");
+        expect(last()!.ParamArmL).toBeGreaterThan(0.6);
+        await tick(3100);
+        const sent = calls(host.engineAgentState).filter((b) => "params" in b).map((b) => b.params);
+        // Let go of at once, which the engine answers by easing, then the arms alone again.
+        expect(sent.slice(-2)).toEqual([null, still]);
+        store.setFaceFollowed(false);
+        store.playSkill();
+        await tick(1000);
+        expect(last()!.ParamAngleX).toBeGreaterThan(5);
       });
 
       it("plays each stretch in the time the pack gives it", async () => {

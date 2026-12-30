@@ -36,7 +36,7 @@ import {
 } from "./logic";
 import { nextOutfit, readWear, swingOf, switchItem, wearProps, writeWear, type PackWear, type WearChoice, type WearChoices, type WearSkill, type WearSwing } from "./wear";
 import { armDrawing, armLimit, type ArmParts, type ArmPose } from "../cast/arms";
-import { SKILL_TICK_MS, SWING_REST_MS, SWING_TICK_MS, skillHeld, skillLength, skillPlace, swingDegrees, swingHeld, swingLength, swingValue } from "../cast/swing";
+import { SKILL_TICK_MS, SWING_REST_MS, SWING_TICK_MS, skillHeld, skillLength, skillMove, skillPlace, swingDegrees, swingHeld, swingLength, swingValue } from "../cast/swing";
 import { steadyInterval } from "../cast/steadyTimer";
 
 export const DIR_KEY = "flat2rig.engineDir";
@@ -632,9 +632,13 @@ export async function syncCast() {
 
 // ---- Controls ----
 
-const sendParams = latestOnly((params: Record<string, number> | null) =>
-  host.engineAgentState({ params }),
-);
+/** Everything held has to be let go of once before the next values: only then does the engine ease back from it. */
+let letGo = false;
+const sendParams = latestOnly(async (params: Record<string, number> | null) => {
+  if (letGo && params) await host.engineAgentState({ params: null });
+  letGo = false;
+  return host.engineAgentState({ params, ...skillTag() });
+});
 let lastSent = "null";
 
 function hold(params: Record<string, number> | null) {
@@ -667,7 +671,8 @@ function current() {
   const params = controlParams(state.mode, state.sliders, pointerAt, id && { id, blush, laughed });
   // A motion held frame by frame (see streamMotion) is under our face and the streamer's arms.
   const base = streamFrame ? { ...streamFrame, ...params } : params;
-  return arms ? { ...base, ...arms } : base;
+  // A skill moves the body over what is held; the arm it does not draw moves with it.
+  return arms || skill ? { ...base, ...arms, ...skill?.body } : base;
 }
 
 /** A change of one step (0.14° on screen) is the pose model trembling, not an arm moving. */
@@ -731,7 +736,7 @@ function sendArmProps(poses: Poses = armPoses, has = partsOf()) {
 
 function sendProps(props: Record<string, boolean>) {
   propsSent = propsSent
-    .then(() => host.engineAgentState({ props }))
+    .then(() => host.engineAgentState({ props, ...skillTag() }))
     // A stopped engine is noticed elsewhere, and the next repeat makes up for a lost one.
     .catch(() => {});
   return propsSent;
@@ -960,14 +965,33 @@ interface Skill {
   to: ArmPose | null;
   /** What the arms would do now; null while they are not followed. */
   arms: { values: { ParamArmL: number; ParamArmR: number }; poses: Poses } | null;
+  /** The rest of the body at this moment (WearSkill.move). */
+  body: Record<string, number>;
   stop: () => void;
 }
 let skill: Skill | null = null;
+/** The page with the scene has to be told that it is over (see `stage/stage.js`). */
+let skillOver = false;
+
+/** Names a message after the place in the move, by which the page keeps time. */
+function skillTag(): { requestId?: string } {
+  if (skill) {
+    const ms = Date.now() - skill.start;
+    return { requestId: `f2r-skill:${Math.round(skillPlace(ms, skill.spec.skill))}:${ms}` };
+  }
+  if (!skillOver) return {};
+  skillOver = false;
+  return { requestId: "f2r-skill:end" };
+}
 
 const shownSkill = () => {
   const spec = shownCarried();
   return spec?.skill ? (spec as Skill["spec"]) : undefined;
 };
+let faceFollowed = false;
+/** The camera shows a face: its own turning goes on during a skill. */
+export const setFaceFollowed = (on: boolean) => void (faceFollowed = on);
+
 const drawnRight = (poses: Poses) => armDrawing(poses[1], partsOf());
 
 function skillTick() {
@@ -978,6 +1002,8 @@ function skillTick() {
   const at = skillPlace(ms, spec.skill);
   // Decided once, a little before it matters, so that an arm moving at the end does not change the way back.
   if (at >= spec.skill.cuts[1]) skill.to ??= skill.arms ? drawnRight(skill.arms.poses) : "clasped";
+  skill.body = skillMove(ms, spec.skill, faceFollowed);
+  hold(current());
   const held = skillHeld(at, spec.held, spec.skill, skill.from, skill.to ?? "clasped");
   if (String(held) === String(skill.held)) return;
   skill.held = held;
@@ -987,12 +1013,15 @@ function skillTick() {
 /** Gives the arms back, at its end or in the middle of it; `send`: with their drawings, when nobody else does. */
 function endSkill(send = true) {
   if (!skill) return;
-  const { stop, arms: now } = skill;
+  const { stop, arms: now, body } = skill;
   stop();
   skill = null;
+  skillOver = true;
   set({ skill: false });
   // Not turned, as the last picture was: from here the engine eases on.
-  arms = { ...NO_ARMS, ParamArmL: arms?.ParamArmL ?? 0 };
+  arms = { ...NO_ARMS, ParamArmL: body.ParamArmL ?? arms?.ParamArmL ?? 0 };
+  // From here into what the engine follows itself.
+  letGo = Object.keys(body).length > 0;
   if (!now) armPoses = ["clasped", "clasped"];
   else armPoses = now.poses;
   outKey = JSON.stringify(armProps(armPoses, partsOf()));
@@ -1013,6 +1042,7 @@ export function playSkill() {
     held: [],
     from: drawnRight(poses),
     to: null,
+    body: {},
     arms: resend && arms ? { values: { ParamArmL: arms.ParamArmL, ParamArmR: arms.ParamArmR }, poses } : null,
     stop: steadyInterval(skillTick, SKILL_TICK_MS),
   };

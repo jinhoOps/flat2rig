@@ -1,0 +1,139 @@
+// What the broadcast address (`/?obs=1&char=…`) shows when a character has a scene: the engine's own page in a frame,
+// untouched, and a canvas over it that shows only while a move of the clothes is played.
+//
+// During the move the canvas takes the place of the engine's page: it draws the engine's picture, the strokes and the
+// close-ups together, 24 (or 30) times a second, so that everything seen changes at once. The engine goes on at full
+// speed underneath and is seen again the moment the move is over, is cut off, or anything here goes wrong.
+import { createScene, FPS } from "./scene.js";
+
+/** Shown this much late, so that what the app sends for a picture has arrived. */
+const LATE_MS = 28;
+/** A page opened in the middle of a move leaves that one out. */
+const BEGIN_MS = 600;
+
+const query = new URLSearchParams(location.search);
+const frame = document.createElement("iframe");
+frame.allow = "autoplay";
+query.set("f2rInner", "1");
+frame.src = `/?${query}`;
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d");
+const makeCanvas = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
+
+const scenes = new Map();
+let character = query.get("char");
+let move = null;
+const stats = { pictures: 0, ms: 0, worst: 0, times: [] };
+
+/** The scene of a character with its pictures, ready before it is needed; null without one. */
+async function load(id) {
+  if (!id || scenes.has(id)) return;
+  scenes.set(id, null);
+  try {
+    const home = `/characters/${encodeURIComponent(id)}`;
+    const response = await fetch(`${home}/f2r-fx.json`);
+    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("json")) return;
+    const data = await response.json();
+    const images = {};
+    await Promise.all(
+      Object.keys(data.images ?? {}).map(async (name) => {
+        const image = new Image();
+        image.src = `${home}/parts/f2r_${name}.png`;
+        await image.decode();
+        images[name] = await createImageBitmap(image);
+      }),
+    );
+    scenes.set(id, { data, images });
+  } catch (error) {
+    console.warn("flat2rig: no scene for", id, error);
+  }
+}
+
+/** The app names its messages `f2r-skill:<place in the move, ms>:<ms played>` and `f2r-skill:end`. */
+function heard(text) {
+  let message;
+  try {
+    message = JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (message?.type !== "state") return;
+  if (typeof message.payload?.characterId === "string" && message.payload.characterId !== character) {
+    character = message.payload.characterId;
+    stop();
+    void load(character);
+  }
+  const [tag, at, played] = String(message.requestId ?? "").split(":");
+  if (tag !== "f2r-skill") return;
+  if (at === "end") return stop();
+  const began = performance.now() - Number(played);
+  if (!move) {
+    const scene = scenes.get(character);
+    if (!scene || !(Number(at) < BEGIN_MS)) return;
+    const fps = Number(query.get("fps")) || scene.data.fps || FPS;
+    move = { scene: createScene(scene.data, scene.images, makeCanvas), length: scene.data.length ?? 5 * FPS, gap: 1000 / fps, shown: -1, began };
+  }
+  // The message that was held up least tells best when it began.
+  move.began = Math.min(move.began, began);
+  Object.assign(move, { place: Number(at), placeAt: Number(played) });
+}
+
+function stop() {
+  move = null;
+  canvas.style.display = "none";
+  frame.style.opacity = "";
+}
+
+function tick() {
+  requestAnimationFrame(tick);
+  if (!move) return;
+  const played = performance.now() - move.began - LATE_MS;
+  const n = Math.floor((move.place + played - move.placeAt) / move.gap);
+  if (n < 0 || n === move.shown) return;
+  move.shown = n;
+  const f = (n * move.gap * FPS) / 1000;
+  if (f >= move.length) return stop();
+  const began = performance.now();
+  try {
+    const [width, height] = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)];
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+    const live = [...frame.contentDocument.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    move.scene.draw(ctx, f, { width, height, live, Path: Path2D });
+    canvas.style.display = "block";
+    frame.style.opacity = "0";
+  } catch (error) {
+    // Whatever it is, she must not be gone.
+    console.warn("flat2rig: scene stopped", error);
+    stop();
+  }
+  const took = performance.now() - began;
+  stats.pictures++;
+  stats.ms += took;
+  stats.worst = Math.max(stats.worst, took);
+  stats.times.push(began);
+}
+
+/** Into the engine's page before any of its scripts have run: only listens to what the app sends it. */
+function listen(win) {
+  const Socket = win.WebSocket;
+  win.WebSocket = class extends Socket {
+    constructor(...args) {
+      super(...args);
+      if (String(args[0]).includes("/ws/agent-driver")) this.addEventListener("message", (e) => heard(e.data));
+    }
+  };
+}
+
+document.body.append(frame, canvas);
+{
+  const blank = frame.contentDocument;
+  const look = () => {
+    const win = frame.contentWindow;
+    if (frame.contentDocument === blank || win.location.href === "about:blank") return void setTimeout(look, 0);
+    listen(win);
+  };
+  look();
+}
+window.f2rStage = { stats, get playing() { return !!move; } };
+void load(character);
+requestAnimationFrame(tick);

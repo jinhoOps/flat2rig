@@ -36,8 +36,8 @@ export function createHeld() {
 export const SWING_REST_MS = 4000;
 /** How often a swing is sent. */
 export const SWING_TICK_MS = 25;
-/** Of a skill, whose pictures are 40 ms apart. */
-export const SKILL_TICK_MS = 20;
+/** Of a skill, whose pictures are at least 33 ms apart. */
+export const SKILL_TICK_MS = 16;
 
 /** When (ms since the start) what. */
 type Track<T> = [number, T][];
@@ -65,6 +65,28 @@ export function skillPlace(ms: number, { cuts, lasts }: WearSkill): number {
     from = to;
   }
   return from;
+}
+
+/** The engine eases what it is sent, by this much a second (measured on version 5147056). */
+const EASE_PER_S = 8.5;
+const SPAN_MS = 20;
+
+/** Whether the skill may move it: the head and the face stay the streamer's own. */
+const mayMove = (id: string, faceFollowed: boolean) => !faceFollowed || !/^Param(Angle|Eye|Brow|Mouth)/.test(id);
+
+/**
+ * What to send at `ms` of playing so that the eased body is where `move` says at that moment: ahead of it by as much
+ * as the engine lags behind. The engine keeps every value inside its own range.
+ */
+export function skillMove(ms: number, skill: WearSkill, faceFollowed: boolean): Record<string, number> {
+  const at = (track: Track<number>, t: number) => swingDegrees(skillPlace(Math.max(0, t), skill), track);
+  const sent = Object.entries(skill.move ?? {}).filter(([id]) => mayMove(id, faceFollowed));
+  return Object.fromEntries(
+    sent.map(([id, track]) => {
+      const perSecond = ((at(track, ms + SPAN_MS / 2) - at(track, ms - SPAN_MS / 2)) / SPAN_MS) * 1000;
+      return [id, Math.round((at(track, ms) + perSecond / EASE_PER_S) * 1000) / 1000 || 0];
+    }),
+  );
 }
 
 /** The parts held at a place in it, from and to the way the arm is held outside it. */

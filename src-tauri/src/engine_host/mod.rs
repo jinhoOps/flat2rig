@@ -9,6 +9,7 @@ mod link;
 mod pack;
 mod process;
 mod relay;
+mod stage;
 #[cfg(test)]
 mod tests;
 

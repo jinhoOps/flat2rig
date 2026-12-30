@@ -46,6 +46,28 @@ fn write(root: &Path, rel: &str, content: &str) {
     std::fs::write(path, content).unwrap();
 }
 
+#[test]
+fn the_stage_is_used_only_with_a_scene_and_changes_no_engine_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let engine = "export default { plugins: [] };";
+    write(dir, "config/vite.config.ts", engine);
+    write(dir, "public/characters/f2r-a/rig.json", "{}");
+    assert_eq!(super::stage::config(dir), "config/vite.config.ts");
+    assert!(!dir.join("public/f2r").exists());
+
+    write(dir, "public/characters/f2r-a/f2r-fx.json", "{}");
+    write(dir, "public/f2r/scene.js", "from an older app");
+    let config = super::stage::config(dir);
+    assert_eq!(config, ".flat2rig/vite.config.mjs");
+    for file in [config, "public/f2r/index.html", "public/f2r/stage.js"] {
+        assert!(dir.join(file).is_file(), "{file}");
+    }
+    let read = |file: &str| std::fs::read_to_string(dir.join(file)).unwrap();
+    assert!(read("public/f2r/scene.js").contains("createScene"));
+    assert_eq!(read("config/vite.config.ts"), engine);
+}
+
 fn fake_engine(dir: &Path, vite: &str) {
     write(
         dir,
@@ -206,6 +228,7 @@ fn pack_ids_and_paths_are_restricted() {
         "src/characters/f2r-a/pack.json",
         "public/characters/f2r-a/rig.json",
         "public/characters/f2r-a/avatar.png",
+        "public/characters/f2r-a/f2r-fx.json",
         "public/characters/f2r-a/parts/eyeL_upper.png",
     ] {
         assert!(allowed_pack_path(id, ok), "{ok}");
@@ -1182,7 +1205,7 @@ fn packs_carry_what_can_be_worn_and_drop_parts_the_rig_lacks() {
                 {"id":"hood","parts":["bow"]}
             ],
             "outfits":[{"id":"a","name":"기본"},{"id":"b","swap":{"top":"top_b","arm":"gone"},
-                "parts":["bow","gone"],"hide":["hair"],"swing":{"item":"hood","hide":["gone"],"turn":[[0,0],[500,80],[900,0]],"held":[[100,["arm","gone"]],[800,[]]],"skill":{"cuts":[100,800,900],"lasts":[200,900,200],"fromOpen":[[0,["bow","gone"]]]}}},
+                "parts":["bow","gone"],"hide":["hair"],"swing":{"item":"hood","hide":["gone"],"turn":[[0,0],[500,80],[900,0]],"held":[[100,["arm","gone"]],[800,[]]],"skill":{"cuts":[100,800,900],"lasts":[200,900,200],"fromOpen":[[0,["bow","gone"]]],"move":{"ParamBodyPosX":[[0,0],[500,3]],"ParamMouthOpenY":[[0,0],[500,1]],"ParamArmL":[[0,0]]}}}},
                 {"id":"d","swing":{"item":"hood","turn":[[0,0],[500,0]],"held":[[100,["arm"]]],"skill":{"cuts":[800,100,900]}}},{"id":"c","swing":{"item":"hood","turn":[[0,0],[500,900]],"held":[[100,["arm"]]]}},{"id":"Bad Id"}]
         }}}"#,
     );
@@ -1204,7 +1227,7 @@ fn packs_carry_what_can_be_worn_and_drop_parts_the_rig_lacks() {
                 {"id": "a", "name": "기본"},
                 {"id": "b", "name": "b", "swap": {"top": "top_b"}, "parts": ["bow"], "hide": ["hair"],
                  "swing": {"item": "hood", "hide": [], "turn": [[0.0, 0.0], [500.0, 80.0], [900.0, 0.0]], "held": [[100.0, ["arm"]], [800.0, []]],
-                    "skill": {"cuts": [100.0, 800.0, 900.0], "lasts": [200.0, 900.0, 200.0], "fromOpen": [[0.0, ["bow"]]]}}},
+                    "skill": {"cuts": [100.0, 800.0, 900.0], "lasts": [200.0, 900.0, 200.0], "fromOpen": [[0.0, ["bow"]]], "move": {"ParamBodyPosX": [[0.0, 0.0], [500.0, 1.0]]}}}},
                 {"id": "d", "name": "d"},
                 {"id": "c", "name": "c"}
             ]

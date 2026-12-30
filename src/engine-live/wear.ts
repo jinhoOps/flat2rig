@@ -61,6 +61,11 @@ export interface WearSkill {
   fromOpen?: [number, string[]][];
   /** Held instead from its first line on when the arm will be raised afterwards. */
   toOpen?: [number, string[]][];
+  /**
+   * The rest of the body: engine parameter → its way, as [ms, value]. `ParamAngle*` only counts while no camera is
+   * followed; the streamer's own head is never taken away.
+   */
+  move?: Record<string, [number, number][]>;
 }
 
 export interface PackWear {

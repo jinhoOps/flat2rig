@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 const MAX_FILES: usize = 512;
 const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PACK_BYTES: usize = 512 * 1024 * 1024;
+/// A character's scene, read by `stage/stage.js`.
+const SCENE_FILE: &str = "f2r-fx.json";
 const ROOTS: [&str; 2] = ["src/characters", "public/characters"];
 
 #[derive(Deserialize, Clone, Debug)]
@@ -130,6 +132,9 @@ pub struct WearSkill {
     pub from_open: Vec<(f64, Vec<String>)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub to_open: Vec<(f64, Vec<String>)>,
+    /// The rest of the body: engine parameter to its way, as (ms, value).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub r#move: BTreeMap<String, Vec<(f64, f64)>>,
 }
 
 /// Where each arm drawing is drawn: tilt is measured from it. A drawing left out uses the app's default.
@@ -249,6 +254,7 @@ pub(super) fn allowed_pack_path(id: &str, path: &str) -> bool {
     };
     rest == "rig.json"
         || rest == "avatar.png"
+        || rest == SCENE_FILE
         || rest.strip_prefix("parts/").is_some_and(valid_part_name)
 }
 
@@ -503,6 +509,26 @@ const MAX_SWING_DEG: f64 = 180.0;
 const MAX_SWING_MS: f64 = 20_000.0;
 const MAX_SWING_STEPS: usize = 256;
 const MIN_SKILL_MS: f64 = 100.0;
+/// What a skill may move, and how far.
+const SKILL_MOVES: [(&str, f64); 17] = [
+    ("ParamMouthForm", 1.0),
+    ("ParamEyeLOpen", 1.0),
+    ("ParamEyeROpen", 1.0),
+    ("ParamBrowLY", 1.0),
+    ("ParamBrowRY", 1.0),
+    ("ParamBrowLAngle", 1.0),
+    ("ParamBrowRAngle", 1.0),
+    ("ParamBodyPosX", 1.0),
+    ("ParamBodyPosY", 1.0),
+    ("ParamBodyPosZ", 1.0),
+    ("ParamBodyAngleX", 15.0),
+    ("ParamBodyAngleY", 10.0),
+    ("ParamBodyAngleZ", 12.0),
+    ("ParamAngleX", 30.0),
+    ("ParamAngleY", 30.0),
+    ("ParamAngleZ", 30.0),
+    ("ParamArmL", 4.0),
+];
 
 /// `flat2rig.wear`: a part the rig does not have is left out, and so is an item left with none.
 fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
@@ -560,6 +586,16 @@ fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
                 lasts: three(&s["lasts"]),
                 from_open: held(&s["fromOpen"]).unwrap_or_default(),
                 to_open: held(&s["toOpen"]).unwrap_or_default(),
+                r#move: SKILL_MOVES
+                    .iter()
+                    .filter_map(|(id, max)| {
+                        let way = steps(&s["move"][*id])?
+                            .into_iter()
+                            .map(|(ms, v)| Some((ms, v.as_f64()?.clamp(-max, *max))))
+                            .collect::<Option<Vec<_>>>()?;
+                        (way.len() > 1).then(|| (id.to_string(), way))
+                    })
+                    .collect(),
             }),
         };
         let swing = WearSwing {
@@ -634,6 +670,7 @@ fn read_pack(folder: &Path, id: &str) -> Result<Vec<PackFile>, String> {
         format!("src/characters/{id}/pack.json"),
         format!("public/characters/{id}/rig.json"),
         format!("public/characters/{id}/avatar.png"),
+        format!("public/characters/{id}/{SCENE_FILE}"),
     ];
     let parts = format!("public/characters/{id}/parts");
     if let Ok(entries) = std::fs::read_dir(folder.join(&parts)) {
@@ -753,6 +790,13 @@ fn rig_part_ids(rig: &Path) -> (Vec<String>, Vec<String>) {
 }
 
 /// Our own packs.
+/// Whether a character brings a scene, which only our page shows (`stage.rs`).
+pub(super) fn any_scene(dir: &Path) -> bool {
+    folders(dir, &ROOTS[1..], valid_pack_id)
+        .iter()
+        .any(|id| dir.join(ROOTS[1]).join(id).join(SCENE_FILE).is_file())
+}
+
 pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
     summaries(dir, folders(dir, &ROOTS, valid_pack_id))
 }
