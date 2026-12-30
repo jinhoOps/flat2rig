@@ -1031,6 +1031,32 @@ describe("clothes and accessories", () => {
         expect(last()!.ParamAngleX).toBeGreaterThan(5);
       });
 
+      it("does not blink in a move that has the eyes, unless somebody's face is followed", async () => {
+        const seeing = structuredClone(sword) as typeof sword & { outfits: { swing?: { skill?: { move?: Record<string, [number, number][]> } } }[] };
+        seeing.outfits[1].swing!.skill!.move = { ParamAngleX: [[0, 0], [1000, 10], [5000, 0]], ParamEyeLOpen: [[0, 1], [5000, 1]], ParamEyeROpen: [[0, 1], [5000, 1]] };
+        host.engineListPacks.mockResolvedValue([{ id: "f2r-dress", openArms: true, restArms: true, wear: seeing }]);
+        await store.refreshStatus();
+        await tick();
+        store.setFaceFollowed(true);
+        store.playSkill();
+        await tick(5100);
+        expect(host.engineAgentPerform).not.toHaveBeenCalled();
+        store.setFaceFollowed(false);
+        host.engineAgentInterrupt.mockClear();
+        store.playSkill();
+        await tick(1000);
+        expect(host.engineAgentPerform).toHaveBeenCalledTimes(1);
+        const clip = calls(host.engineAgentPerform)[0].keyframes as { t: number; params: Record<string, number> }[];
+        expect(clip.at(-1)!.t).toBe(5);
+        expect(clip.every((k) => k.params.ParamEyeLOpen === 1 && k.params.ParamArmR === 0)).toBe(true);
+        expect(clip.find((k) => k.t === 1)!.params.ParamAngleX).toBe(10);
+        // A face that comes on camera in the middle of it has its eyes back at once.
+        store.setFaceFollowed(true);
+        expect(host.engineAgentInterrupt).toHaveBeenCalledTimes(1);
+        await tick(4100);
+        store.setFaceFollowed(false);
+      });
+
       it("plays each stretch in the time the pack gives it", async () => {
         const timed = structuredClone(sword) as typeof sword & { outfits: { swing?: { skill?: { lasts?: number[] } } }[] };
         timed.outfits[1].swing!.skill!.lasts = [500, 600, 2000];

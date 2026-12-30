@@ -86,6 +86,16 @@ describe("an arm that swings a ribbon blade", () => {
     expect(far(chain.at(13).at(-1), chain.at(30).at(-1))).toBeGreaterThan(150);
   });
 
+  it("lies along the form it is given, from the hand on, and is a straight blade before", () => {
+    const path = [[0, 0], [0, 200], [200, 300], [400, 200], [200, 100], [-100, 150]];
+    const formed = { ...blade, stem: 10, long: [[0, 200], [5, 200], [10, 900]], soft: [[0, 0], [5, 0], [10, 1]], sway: undefined, form: { path, held: [[0, 0], [5, 0], [6, 1]] } };
+    const chain = whip(swing, formed);
+    const ends = (p: number[][]) => far(p[0], p.at(-1)!);
+    expect(ends(chain.at(4))).toBeGreaterThan(198);
+    // Gone round, its end is much nearer to the hand than it is long.
+    expect(ends(chain.at(20))).toBeLessThan(450);
+  });
+
   it("can be asked for any picture in any order", () => {
     const chain = whip(swing, blade);
     const late = chain.at(20.5);

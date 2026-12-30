@@ -36,7 +36,7 @@ import {
 } from "./logic";
 import { nextOutfit, readWear, swingOf, switchItem, wearProps, writeWear, type PackWear, type WearChoice, type WearChoices, type WearSkill, type WearSwing } from "./wear";
 import { armDrawing, armLimit, type ArmParts, type ArmPose } from "../cast/arms";
-import { SKILL_TICK_MS, SWING_REST_MS, SWING_TICK_MS, skillHeld, skillLength, skillMove, skillPlace, swingDegrees, swingHeld, swingLength, swingValue } from "../cast/swing";
+import { SKILL_TICK_MS, SWING_REST_MS, SWING_TICK_MS, skillClip, skillHeld, skillLength, skillMove, skillPlace, swingDegrees, swingHeld, swingLength, swingValue } from "../cast/swing";
 import { steadyInterval } from "../cast/steadyTimer";
 
 export const DIR_KEY = "flat2rig.engineDir";
@@ -967,6 +967,8 @@ interface Skill {
   arms: { values: { ParamArmL: number; ParamArmR: number }; poses: Poses } | null;
   /** The rest of the body at this moment (WearSkill.move). */
   body: Record<string, number>;
+  /** The engine plays it as a performance, so that the eyes do not blink (see skillClip). */
+  clip: boolean;
   stop: () => void;
 }
 let skill: Skill | null = null;
@@ -989,8 +991,28 @@ const shownSkill = () => {
   return spec?.skill ? (spec as Skill["spec"]) : undefined;
 };
 let faceFollowed = false;
-/** The camera shows a face: its own turning goes on during a skill. */
-export const setFaceFollowed = (on: boolean) => void (faceFollowed = on);
+/** The camera shows a face: its own turning and blinking go on during a skill. */
+export const setFaceFollowed = (on: boolean) => {
+  faceFollowed = on;
+  if (on) dropClip();
+};
+
+/** Ends the performance of a skill; what is held for it goes on from there. */
+function dropClip() {
+  if (!skill?.clip) return;
+  skill.clip = false;
+  void host.engineAgentInterrupt({ target: "all" }).catch(() => {});
+}
+
+/** Performs the skill where the eyes are nobody's: no face followed, no smile held, no motion or voice playing. */
+function performSkill(base: Record<string, number> | null) {
+  if (!skill || faceFollowed || state.smile || opening || state.motion || state.talking) return;
+  const keyframes = skillClip(skill.spec.skill, base ?? {});
+  if (!keyframes) return;
+  skill.clip = true;
+  // Without it the move is still there, held step by step.
+  void host.engineAgentPerform({ mode: "interrupt", target: "all", keyframes }).catch(() => {});
+}
 
 const drawnRight = (poses: Poses) => armDrawing(poses[1], partsOf());
 
@@ -1013,6 +1035,8 @@ function skillTick() {
 /** Gives the arms back, at its end or in the middle of it; `send`: with their drawings, when nobody else does. */
 function endSkill(send = true) {
   if (!skill) return;
+  // Broken off: its performance would go on without it.
+  if (Date.now() - skill.start < skillLength(skill.spec.skill)) dropClip();
   const { stop, arms: now, body } = skill;
   stop();
   skill = null;
@@ -1043,12 +1067,14 @@ export function playSkill() {
     from: drawnRight(poses),
     to: null,
     body: {},
+    clip: false,
     arms: resend && arms ? { values: { ParamArmL: arms.ParamArmL, ParamArmR: arms.ParamArmR }, poses } : null,
     stop: steadyInterval(skillTick, SKILL_TICK_MS),
   };
   set({ skill: true });
   arms = { ParamArmL: arms?.ParamArmL ?? 0, ParamArmR: 0 };
   if (state.motion && !streamTimer) return streamMotion();
+  performSkill(current());
   hold(current());
 }
 

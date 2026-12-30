@@ -193,6 +193,8 @@ export function trail(ctx, { line, w, tones = ["#8e0f55", "#f23d97", "#ff9fd0", 
 export function streaks(ctx, { line, w, tones = ["#8e0f55", "#f23d97", "#ff9fd0", "#fff3fa"], seed = 1 }, { grown = 1, tail = 0 }) {
   if (grown <= tail) return;
   const rows = Math.max(6, Math.round(w / 5));
+  // What is left of it at its end is a thin line, not a short piece as wide as it was.
+  const slim = tail > 0 ? clamp((grown - tail) / 0.55) ** 0.9 : 1;
   for (let i = 0; i < rows * 2; i++) {
     const r = (k) => noise(seed, 33, i, k);
     // First the ground of it, then lighter lines over that.
@@ -208,8 +210,8 @@ export function streaks(ctx, { line, w, tones = ["#8e0f55", "#f23d97", "#ff9fd0"
       const at = lerp(from, to, k / 26) * (line.length - 1);
       const n = Math.min(Math.floor(at), line.length - 2);
       const [x, y, turn] = [lerp(line[n][0], line[n + 1][0], at - n), lerp(line[n][1], line[n + 1][1], at - n), line[n][2]];
-      const wide = 0.35 + 0.65 * Math.sin(Math.PI * clamp(at / (line.length - 1))) ** 0.7;
-      const h = half * Math.sin(Math.PI * (k / 26)) ** 0.45;
+      const wide = slim * (0.35 + 0.65 * Math.sin(Math.PI * clamp(at / (line.length - 1))) ** 0.7);
+      const h = slim * half * Math.sin(Math.PI * (k / 26)) ** 0.45;
       for (const [list, side] of [[a, -1], [b, 1]]) list.push([x - Math.sin(turn) * (v * w * wide + side * h), y + Math.cos(turn) * (v * w * wide + side * h)]);
     }
     ctx.fillStyle = tones[over ? (r(4) < 0.25 ? 0 : r(4) < 0.6 ? 2 : 3) : edge > 0.72 ? 0 : 1];
@@ -334,6 +336,73 @@ function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0,
       fill(strip(tip, (p) => 0.5 - 0.4 * wedge(p), (p) => 0.5 + 0.4 * wedge(p)), tones[4]);
     }
   }
+}
+
+const FLAT = { ink: "#2a2032", back: "#231a2c", flame: "#cf2c74", edge: "#ee7bae", pale: "#ffc4dc", mark: "#fff6fb" };
+
+/**
+ * A flat blade or band with one picture on it from the hilt to the end: a dark back and an edge like flames, the same whether it is
+ * hard or soft. It keeps its width and only its end is pointed: `soft` 0 cut aslant like a sword, 1 like a ribbon. Where it turns over
+ * it is narrow and the edge comes out on the other side. Where it crosses itself the part nearer the hand is on top.
+ */
+function flatBand(ctx, points, { w, turns = 0, phase = 0, soft = 0, wide = 1, flip = 1, line = 1.6, letters = "", tones = FLAT, side }) {
+  const long = points.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) : 0), 0);
+  if (long < 1) return;
+  const band = bandOf(points, Math.round(clamp(long / 2.5, 60, 900)));
+  const n = band.length - 1;
+  const period = w * 2.1;
+  const all = band.map(([x, y, z], i) => {
+    const [a, b] = [band[Math.max(0, i - 1)], band[Math.min(n, i + 1)]];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const s = (band.long * i) / n;
+    const left = band.long - s;
+    const turn = Math.cos(6.2832 * turns * (i / n) + phase * Math.min(1, s / 160));
+    const half = (w / 2) * lerp(1, wide, smooth(clamp(s / 150))) * flip * (Math.abs(turn) < 0.16 ? (turn < 0 ? -0.16 : 0.16) : turn);
+    const slim = clamp(left / (w * 4.5)) ** 0.75;
+    const cut = lerp(-1, 1, clamp(left / (w * 1.5)) ** 0.6);
+    // One tongue of the flame after another, none as long as the one before.
+    const at = s / period + 0.32 * Math.sin((s / period) * 1.7);
+    const q = at - Math.floor(at);
+    const tongue = (q < 0.72 ? smooth(q / 0.72) ** 1.6 : 1 - smooth((q - 0.72) / 0.28)) * (0.65 + 0.35 * noise(5, Math.floor(at)));
+    return { x, y, z, s, turn, half, nx: -(b[1] - a[1]) / d, ny: (b[0] - a[0]) / d, from: lerp(-1, -slim, soft), to: lerp(cut, slim, soft), flame: 0.22 - 0.5 * tongue };
+  });
+  const place = (p, v, more = 0) => {
+    const off = p.half * clamp(v, p.from, p.to) + more;
+    return [p.x + p.nx * off, p.y + p.ny * off];
+  };
+  const strip = (list, a, b, more, colour) => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    shape(ctx, list.map((p) => place(p, a(p), -more)).concat([...list].reverse().map((p) => place(p, b(p), more))));
+    ctx.fill();
+  };
+  const each = Math.max(6, Math.round((w * 1.4 * n) / band.long));
+  for (let i = Math.floor((n - 1) / each) * each; i >= 0; i -= each) {
+    const list = all.slice(i, i + each + 2);
+    if (list.length < 2 || list[0].z < 0 !== (side === "back")) continue;
+    // Its outline does not cross over where it turns.
+    strip(list, (p) => -Math.sign(p.half), (p) => Math.sign(p.half), line, tones.ink);
+    strip(list, () => -1, () => 1, 0, tones.back);
+    strip(list, (p) => p.flame, () => 1, 0, tones.flame);
+    strip(list, (p) => Math.max(0.42, p.flame * 0.5 + 0.5), () => 1, 0, tones.edge);
+    strip(list, () => 0.82, () => 1, 0, tones.pale);
+  }
+  if (side === "back") return;
+  const size = w * 0.6;
+  [...letters].forEach((letter, k) => {
+    const p = all[Math.round(((w * 0.7 + (letters.length - 1 - k + 0.5) * size * 1.12) / band.long) * n)];
+    if (!p || p.turn < 0.7) return;
+    const [x, y] = place(p, -0.3);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(-p.nx, p.ny) + Math.PI / 2);
+    ctx.font = `600 ${size}px serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = tones.mark;
+    ctx.fillText(letter, 0, 0);
+    ctx.restore();
+  });
 }
 
 /**
@@ -558,7 +627,9 @@ export function armAt(arm, f) {
  * along it to the end. `drive` [[picture, degrees]] the way it leaves the hilt; `lag` how many pictures the end is behind,
  * `fall` how much its end hangs, `curl` [[picture, degrees]] how far it is rolled of itself,
  * `sway` [[picture, degrees, waves]] waves that go from the hand to the end (`flow` of them in a picture),
- * `soft` [[picture, 0..1]] how much of it, from the hand on, is a ribbon already: the rest is a straight blade. Places are on the ground she stands on (leaning is in it). Always worked out from the
+ * `soft` [[picture, 0..1]] how much of it, from the hand on, is a ribbon already: the rest is a straight blade,
+ * `bow` how many degrees that is bent from the hilt to its end. `form` `{ path, held: [[picture, 0..1]] }` a way it lies along from the
+ * hand on, and how much it does. `stem` how far it leaves the hilt straight (else `stiff`, in links). Places are on the ground she stands on (leaning is in it). Always worked out from the
  * beginning in the same steps, so any picture can be asked for.
  */
 export function whip(data, w) {
@@ -571,18 +642,30 @@ export function whip(data, w) {
   const root = (f) => sharp(w.drive, f)[0] * RAD;
   const curl = (f) => (w.curl ? (track(w.curl, f)[0] * RAD) / (count - 1) : 0);
   const angles = Array.from({ length: count }, (_, i) => root(first) + i * curl(first));
+  // The way of its form by how far it is from the hand, without a jump where it goes round.
+  const formed = w.form && bandOf(w.form.path, 160);
+  const turned = [];
+  for (let i = 0; formed && i < formed.length - 1; i++) {
+    const a = Math.atan2(formed[i + 1][1] - formed[i][1], formed[i + 1][0] - formed[i][0]);
+    turned.push(i ? turned[i - 1] + Math.atan2(Math.sin(a - turned[i - 1]), Math.cos(a - turned[i - 1])) : a);
+  }
   const place = (f) => {
     const { guard, way } = armAt(arm, f);
     const link = track(w.long, f)[0] / (count - 1);
     const points = [through(leaning(data, f), guard)];
     const loose = w.soft ? track(w.soft, f)[0] * (count - 1) : count;
     const [high, waves] = w.sway ? track(w.sway, f) : [0, 0];
+    const held = formed ? track(w.form.held, f)[0] : 0;
+    const round = formed ? Math.round((way - turned[0]) / 6.283185307) * 6.283185307 : 0;
+    const bow = w.bow ? track(w.bow, f)[0] * RAD : 0;
     for (let i = 1; i < count; i++) {
       const at = Math.min(i, loose);
       const u = at / (count - 1);
-      const own = lerp(angles[Math.floor(at)], angles[Math.min(count - 1, Math.ceil(at))], at % 1) + high * RAD * smooth(clamp(u * 2.2)) * Math.sin(6.2832 * (u * waves - f * (w.flow ?? 0.05)));
+      let own = lerp(angles[Math.floor(at)], angles[Math.min(count - 1, Math.ceil(at))], at % 1);
+      if (held > 0) own = lerp(own, turned[Math.min(turned.length - 1, Math.round(((at * link) / formed.long) * turned.length))] + round, held);
+      own += high * RAD * smooth(clamp(u * 2.2)) * Math.sin(6.2832 * (u * waves - f * (w.flow ?? 0.05)));
       // Out of the hilt the way that points, then its own.
-      const a = lerp(way, own, smooth(clamp((Math.min(i, loose) - 1) / stiff)));
+      const a = lerp(way, own, smooth(clamp(w.stem === undefined ? (at - 1) / stiff : (at * link - w.stem) / (w.stem * 1.5)))) + bow * (i / (count - 1));
       const [x, y] = points[i - 1];
       points.push([x + Math.cos(a) * link, y + Math.sin(a) * link]);
     }
@@ -876,9 +959,10 @@ export function createScene(data, images, makeCanvas) {
       // The ribbon itself goes on smoothly; only its root stays in the hand.
       const [hand, held] = [chain.at(f)[0], chain.at(pose)[0]];
       const places = chain.at(f).map(([x, y], i, all) => [x + (held[0] - hand[0]) * (1 - i / (all.length - 1)), y + (held[1] - hand[1]) * (1 - i / (all.length - 1))]);
-      // From the hand it comes before the head; once it is past the edge of that it only goes by behind.
+      // From the hand it comes before the head; once it is past the edge of that it only goes by behind. All of it is before it where `before` says so.
       const free = places.findIndex((p) => !within(p));
-      const points = places.map((p, i) => [...p, i > Math.min(free < 0 ? 0 : free, e.near ?? 14) && within(p) ? -1 : 1]);
+      const before = e.before && track(e.before, f)[0] > 0.5;
+      const points = places.map((p, i) => [...p, !before && i > Math.min(free < 0 ? 0 : free, e.near ?? 14) && within(p) ? -1 : 1]);
       const strong = e.wake ? track(e.wake, f)[0] : 0;
       if (strong > 0.02) {
         // What the blade has swept over in the last pictures: each place of it draws its own way.
@@ -917,6 +1001,7 @@ export function createScene(data, images, makeCanvas) {
         ctx.globalAlpha = 1;
       }
       const now = (keys, normal) => (keys ? track(keys, f)[0] : normal);
+      if (e.flat) return flatBand(ctx, points, { ...e.flat, w: e.flat.w ?? 14, wide: now(e.flat.wide, 1), turns: now(e.turns, 0), phase: now(e.phase, 0), soft: now(e.soft, 1), side });
       ribbon(ctx, points, { w: now(e.w, 14), turns: now(e.turns, 3), phase: now(e.phase, 0), window: e.window ? track(e.window, f) : [0, 1], taper: now(e.taper?.length ? e.taper : null, e.taper ?? 0.75), root: e.root ?? 1, tones: e.tones, side }, f);
     },
     /** Straight strokes of speed, from everywhere towards a place or along one direction. */

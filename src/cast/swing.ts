@@ -89,6 +89,31 @@ export function skillMove(ms: number, skill: WearSkill, faceFollowed: boolean): 
   );
 }
 
+const CLIP_STEP_MS = 40;
+const CLIP_IN_MS = 240;
+
+/**
+ * The same move as one performance, for eyes that must not blink in it: the engine blinks over held parameters, but not
+ * over a performance that has the eyes in it. It holds nothing else meanwhile, so `base` (what is held now) is in it too.
+ * None when the move leaves the eyes alone.
+ */
+export function skillClip(skill: WearSkill, base: Record<string, number>): { t: number; ease: "linear"; params: Record<string, number> }[] | null {
+  const move = Object.entries(skill.move ?? {});
+  if (!move.some(([id]) => /^ParamEye[LR]Open$/.test(id))) return null;
+  const length = skillLength(skill);
+  const round = (v: number) => Math.round(v * 1000) / 1000 || 0;
+  return Array.from({ length: Math.ceil(length / CLIP_STEP_MS) + 1 }, (_, i) => {
+    const ms = Math.min(length, i * CLIP_STEP_MS);
+    // From what is held into the move, without a jump.
+    const into = Math.min(1, ms / CLIP_IN_MS);
+    const own = move.map(([id, track]) => {
+      const to = swingDegrees(skillPlace(ms, skill), track);
+      return [id, round(id in base ? base[id] + (to - base[id]) * into : to)] as const;
+    });
+    return { t: ms / 1000, ease: "linear" as const, params: { ...base, ...Object.fromEntries(own) } };
+  });
+}
+
 /** The parts held at a place in it, from and to the way the arm is held outside it. */
 export function skillHeld(at: number, held: Track<string[]>, skill: WearSkill, from: ArmPose, to: ArmPose): string[] {
   const { fromOpen = [], toOpen = [] } = skill;
