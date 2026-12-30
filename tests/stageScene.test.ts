@@ -146,7 +146,7 @@ describe("a change of her drawing behind a cover", () => {
     for (let k = 0; k < 40; k++) {
       let now = k * gap + 28;
       if (now > stall[0]) now += stall[1];
-      drawn.push({ now, ...cover(((now - 28) * 24) / 1000, now, () => (now >= sent ? sent : null)) });
+      drawn.push({ now, ...cover(((now - 28) * 24) / 1000, now, () => (now >= sent ? { at: sent, ticks: 9 } : null)) });
     }
     return drawn;
   };

@@ -745,15 +745,32 @@ export function whip(data, w) {
   } };
 }
 
-/** How long after the app's message the engine shows what it says; how long a cover waits for one that does not come. */
+const chains = new WeakMap();
+const chainOf = (data, e) => {
+  if (!chains.has(e)) chains.set(e, whip(data, e));
+  return chains.get(e);
+};
+
+/** Works out beforehand what would hold up a picture in the middle of the move. */
+export function prepare(data) {
+  for (const e of data.play ?? []) if (e.k === "whip") chainOf(data, e);
+}
+
+/**
+ * How long after the app's message the engine shows what it says, and how many times the page is drawn until then; how long a
+ * cover waits for one that does not come.
+ */
 const SETTLE_MS = 30;
+const SETTLE_TICKS = 2;
+/** While a camera is followed it comes by way of the page that follows it. */
+const CAMERA_SETTLE_MS = 90;
 const WAIT_MS = 400;
 
 /**
  * Her drawing changes only behind a picture that hides it, however slowly pictures are drawn. `covers`
  * `[{ from, to, swap }]` in their order: the pictures that hide the change, and the one at which the app sends it (left out
  * where only the scene itself changes). Asked with the picture that is due, says which to draw: a cover passed over comes first,
- * and stays until the change has arrived. `heard(swap)` when that was (ms), or null. `early`: it has arrived too soon, she is
+ * and stays until the change has arrived. `heard(swap)` `{ at, ticks, camera }`: when that was (ms) and how often the page was drawn since, or null. `early`: it has arrived too soon, she is
  * still to be shown as she was; `soon`: that may come.
  */
 export function createCover(covers = []) {
@@ -762,9 +779,9 @@ export function createCover(covers = []) {
   return (f, now, heard) => {
     for (; i < covers.length; i++, since = null) {
       const { from, to, swap } = covers[i];
-      const came = swap === undefined ? -Infinity : heard(swap);
+      const came = swap === undefined ? { at: -Infinity, ticks: Infinity } : heard(swap);
       if (f < from) return { f, early: swap !== undefined && came !== null, soon: swap !== undefined && f > from - 12 };
-      if (since !== null && f >= to && ((came !== null && now - came >= SETTLE_MS) || now - since > WAIT_MS)) continue;
+      if (since !== null && f >= to && ((came && now - came.at >= (came.camera ? CAMERA_SETTLE_MS : SETTLE_MS) && came.ticks >= SETTLE_TICKS) || now - since > WAIT_MS)) continue;
       since ??= now;
       return { f: f < to ? f : (from + to) / 2, early: false };
     }
@@ -1029,11 +1046,10 @@ export function createScene(data, images, makeCanvas) {
     after(ctx, e, f, view, side) {
       if (f < e.at || f >= e.fade) return;
       const own = data.play.find((p) => p.k === "whip");
-      if (!lines.has(own)) lines.set(own, whip(data, own));
       if (!lines.has(e)) {
         const [hx, hy, rx, ry] = own.head;
         const free = (x, y) => ((x - hx) / rx) ** 2 + ((y - hy) / ry) ** 2 >= 1;
-        const places = lines.get(own).at(e.of);
+        const places = chainOf(data, own).at(e.of);
         lines.set(e, bandOf(places.slice(Math.round(e.span[0] * (places.length - 1)), Math.round(e.span[1] * (places.length - 1)) + 1).map(([x, y, z = 1]) => [x, y, z < 0 || !free(x, y) ? -1 : 1]), 160));
       }
       const line = lines.get(e);
@@ -1083,8 +1099,7 @@ export function createScene(data, images, makeCanvas) {
     /** The blade of an `arm` as a ribbon that follows the hand; `wake` [[picture, how much of its way stays in the air]]. */
     whip(ctx, e, f, view, side) {
       if (f < e.at[0] || f >= e.at[1]) return;
-      if (!lines.has(e)) lines.set(e, whip(data, e));
-      const chain = lines.get(e);
+      const chain = chainOf(data, e);
       const pose = posed(data, f);
       const lean = leaning(data, pose);
       const [hx, hy] = through(lean, e.head);

@@ -4,7 +4,7 @@
 // During the move the canvas takes the place of the engine's page: it draws the engine's picture, the strokes and the
 // close-ups together, 24 (or 30) times a second, so that everything seen changes at once. The engine goes on at full
 // speed underneath and is seen again the moment the move is over, is cut off, or anything here goes wrong.
-import { createCover, createScene, FPS } from "./scene.js";
+import { createCover, createScene, FPS, prepare } from "./scene.js";
 
 /** Shown this much late, so that what the app sends for a picture has arrived. */
 const LATE_MS = 28;
@@ -47,29 +47,23 @@ async function load(id) {
         images[name] = await createImageBitmap(image);
       }),
     );
+    prepare(data);
     scenes.set(id, { data, images });
   } catch (error) {
     console.warn("flat2rig: no scene for", id, error);
   }
 }
 
-/** The app names its messages `f2r-skill:<place in the move, ms>:<ms played>` and `f2r-skill:end`. */
-function heard(text) {
-  let message;
-  try {
-    message = JSON.parse(text);
-  } catch {
-    return;
-  }
-  if (message?.type !== "state") return;
-  if (typeof message.payload?.characterId === "string" && message.payload.characterId !== character) {
-    character = message.payload.characterId;
+/** The app names its messages `f2r-skill:<place in the move, ms>:<ms played>` (`:c` while a camera is followed) and `f2r-skill:end`. */
+function heard(message) {
+  if (typeof message.characterId === "string" && message.characterId !== character) {
+    character = message.characterId;
     props = {};
     stop();
     void load(character);
   }
-  if (message.payload?.props) props = { ...props, ...message.payload.props };
-  const [tag, at, played] = String(message.requestId ?? "").split(":");
+  if (message.props) props = { ...props, ...message.props };
+  const [tag, at, played, camera] = String(message.requestId ?? "").split(":");
   if (tag !== "f2r-skill") return;
   if (at === "end") return stop();
   const began = performance.now() - Number(played);
@@ -82,7 +76,7 @@ function heard(text) {
   // The message that was held up least tells best when it began.
   move.began = Math.min(move.began, began);
   Object.assign(move, { place: Number(at), placeAt: Number(played) });
-  if (message.payload?.props) move.changes.push([Number(at), performance.now()]);
+  if (message.props) move.changes.push({ place: Number(at), at: performance.now(), tick: ticks, camera: camera === "c" });
 }
 
 /** The engine's picture as it was last shown. */
@@ -101,8 +95,12 @@ function stop() {
   frame.style.opacity = "";
 }
 
+/** How often the page has been drawn. */
+let ticks = 0;
+
 function tick() {
   requestAnimationFrame(tick);
+  ticks++;
   if (!move) return;
   const played = performance.now() - move.began - LATE_MS;
   const n = Math.floor((move.place + played - move.placeAt) / move.gap);
@@ -112,7 +110,10 @@ function tick() {
   if (due >= move.length) return stop();
   const began = performance.now();
   const { changes } = move;
-  const { f, early, soon } = move.cover(due, began, (swap) => changes.find(([at]) => at >= (swap * 1000) / FPS - 1)?.[1] ?? null);
+  const { f, early, soon } = move.cover(due, began, (swap) => {
+    const change = changes.find(({ place }) => place >= (swap * 1000) / FPS - 1);
+    return change ? { at: change.at, ticks: ticks - change.tick, camera: change.camera } : null;
+  });
   try {
     const [width, height] = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)];
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
@@ -133,27 +134,9 @@ function tick() {
   stats.times.push(began);
 }
 
-/** Into the engine's page before any of its scripts have run: only listens to what the app sends it. */
-function listen(win) {
-  const Socket = win.WebSocket;
-  win.WebSocket = class extends Socket {
-    constructor(...args) {
-      super(...args);
-      if (String(args[0]).includes("/ws/agent-driver")) this.addEventListener("message", (e) => heard(e.data));
-    }
-  };
-}
-
 document.body.append(frame, canvas);
-{
-  const blank = frame.contentDocument;
-  const look = () => {
-    const win = frame.contentWindow;
-    if (frame.contentDocument === blank || win.location.href === "about:blank") return void setTimeout(look, 0);
-    listen(win);
-  };
-  look();
-}
+// By our own way and not the engine's: that one is closed to this page while a camera is followed.
+new EventSource("/f2r/said").onmessage = (e) => heard(JSON.parse(e.data));
 window.f2rStage = { stats, get playing() { return !!move; } };
 void load(character);
 requestAnimationFrame(tick);

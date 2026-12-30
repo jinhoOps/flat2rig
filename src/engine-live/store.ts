@@ -975,11 +975,11 @@ let skill: Skill | null = null;
 /** The page with the scene has to be told that it is over (see `stage/stage.js`). */
 let skillOver = false;
 
-/** Names a message after the place in the move, by which the page keeps time. */
+/** Names a message after the place in the move, by which the page keeps time; `c`: a camera is followed (see `stage/stage.js`). */
 function skillTag(): { requestId?: string } {
   if (skill) {
     const ms = Date.now() - skill.start;
-    return { requestId: `f2r-skill:${Math.round(skillPlace(ms, skill.spec.skill))}:${ms}` };
+    return { requestId: `f2r-skill:${Math.round(skillPlace(ms, skill.spec.skill))}:${ms}${skill.arms || faceFollowed ? ":c" : ""}` };
   }
   if (!skillOver) return {};
   skillOver = false;
