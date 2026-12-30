@@ -34,11 +34,14 @@ export const ITEM_SLOTS = [
 export const OUTFIT_SLOT = { id: "outfit", label: "옷 갈아입기" } as const;
 export type WearSlot = (typeof ITEM_SLOTS)[number]["id"] | typeof OUTFIT_SLOT.id;
 
+/** The move that goes with the shown clothes (a sword drawn, used and put back). */
+export const SKILL_SLOT = { id: "skill", label: "기술" } as const;
+
 // ---- Hotkeys ----
 
 /** Everything a global hotkey can do: a face, one of the character's motions, or something to put on. */
-export const HOTKEY_ACTIONS = [...FACES, ...MOTION_SLOTS, ...ITEM_SLOTS, OUTFIT_SLOT];
-export type HotkeyId = FaceId | MotionSlot | WearSlot;
+export const HOTKEY_ACTIONS = [...FACES, ...MOTION_SLOTS, ...ITEM_SLOTS, OUTFIT_SLOT, SKILL_SLOT];
+export type HotkeyId = FaceId | MotionSlot | WearSlot | typeof SKILL_SLOT.id;
 /** Accelerators in the global-shortcut plugin's spelling; "" means no key. */
 export type Hotkeys = Record<HotkeyId, string>;
 export const HOTKEY_KEY = "flat2rig.castHotkeys";
@@ -57,6 +60,8 @@ export function defaultHotkeys(): Hotkeys {
   // The row below: the next clothes on G, accessories on D F H J K L (A and S are often taken by other apps).
   ["KeyD", "KeyF", "KeyH", "KeyJ", "KeyK", "KeyL"].forEach((code, i) => (keys[ITEM_SLOTS[i].id] = `Alt+Shift+${code}`));
   keys.outfit = "Alt+Shift+KeyG";
+  // One hand, in the middle of something else; only taken while there is a move to play.
+  keys.skill = "Alt+KeyV";
   return keys;
 }
 

@@ -64,6 +64,15 @@ describe("hotkeys", () => {
     expect(assignHotkey(keys, "motion1", "Alt+Shift+KeyQ").smile).toBe("");
   });
 
+  it("plays the move of the clothes with Alt+V, and lets the user choose another key", () => {
+    expect(hotkeyText(defaultHotkeys().skill)).toBe("Alt+V");
+    const saved = { ...defaultHotkeys(), v: 2 } as Record<string, unknown>;
+    delete saved.skill; // saved by a version without it
+    expect(readHotkeys({ getItem: () => JSON.stringify(saved) }).skill).toBe("Alt+KeyV");
+    expect(readHotkeys({ getItem: () => JSON.stringify({ ...saved, smug: "Alt+KeyV" }) }).skill).toBe("");
+    expect(assignHotkey(defaultHotkeys(), "skill", "F8").skill).toBe("F8");
+  });
+
   it("round-trips a pressed Alt+Shift letter", () => {
     const press = acceleratorFromKey({ code: "KeyQ", ctrlKey: false, altKey: true, shiftKey: true, metaKey: false });
     expect(press).toBe(defaultHotkeys().smile);

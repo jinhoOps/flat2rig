@@ -2,7 +2,8 @@
  * Swinging something carried (a bamboo pole) while one of the streamer's arms is seen: when to, and how it turns.
  * The clothes say what is swung and how far (`WearSwing` in engine-live/wear.ts); the store sends it.
  */
-import { DEG_PER_VALUE, drawnPoints, type Pose } from "./arms";
+import type { WearSkill } from "../engine-live/wear";
+import { DEG_PER_VALUE, drawnPoints, type ArmPose, type Pose } from "./arms";
 
 /** Elbow and wrist of the same arm have to be seen this long before it starts, and be gone this long before it ends. */
 export const SWING_START_MS = 300;
@@ -35,6 +36,8 @@ export function createHeld() {
 export const SWING_REST_MS = 4000;
 /** How often a swing is sent. */
 export const SWING_TICK_MS = 25;
+/** Of a skill, whose pictures are 40 ms apart. */
+export const SKILL_TICK_MS = 20;
 
 /** When (ms since the start) what. */
 type Track<T> = [number, T][];
@@ -51,6 +54,28 @@ export function swingDegrees(ms: number, turn: Track<number>): number {
 
 /** The parts held at `ms`; none while it is still, or again, where it is carried. */
 export const swingHeld = (ms: number, held: Track<string[]>): string[] => held.filter(([t]) => t <= ms).at(-1)?.[1] ?? [];
+
+/** The place in `held` at `ms` of playing: each of the three stretches is played in the time it is given. */
+export function skillPlace(ms: number, { cuts, lasts }: WearSkill): number {
+  let [from, played] = [0, 0];
+  for (const [i, to] of cuts.entries()) {
+    const time = lasts?.[i] ?? to - from;
+    if (ms < played + time) return from + ((ms - played) / time) * (to - from);
+    played += time;
+    from = to;
+  }
+  return from;
+}
+
+/** The parts held at a place in it, from and to the way the arm is held outside it. */
+export function skillHeld(at: number, held: Track<string[]>, skill: WearSkill, from: ArmPose, to: ArmPose): string[] {
+  const { fromOpen = [], toOpen = [] } = skill;
+  if (from === "open" && fromOpen.length && at < fromOpen[fromOpen.length - 1][0]) return swingHeld(at, fromOpen);
+  if (to === "open" && toOpen.length && at >= toOpen[0][0]) return swingHeld(at, toOpen);
+  return swingHeld(at, held);
+}
+
+export const skillLength = (skill: WearSkill) => skill.lasts?.reduce((a, b) => a + b) ?? skill.cuts[2];
 
 export const swingLength = (turn: Track<number>) => turn[turn.length - 1][0];
 

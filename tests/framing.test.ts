@@ -30,6 +30,15 @@ const shown = (data: FrameData, framing: Framing, x: number, y: number, size = v
 };
 
 describe("framing", () => {
+  it("does not make her smaller for a picture that is only seen in a skill", () => {
+    const parts = [box("face_base", 380, 180, 240, 220), box("body", 300, 420, 400, 1400)];
+    const data = (more: { id: string; bounds: { x: number; y: number; w: number; h: number }; framed?: boolean }[]) =>
+      frameData({ canvasWidth: 1000, canvasHeight: 2000, eyeLCenter: [550, 300], eyeRCenter: [450, 300], headPivot: [500, 375], neckPivot: [500, 425], parts: [...parts, ...more] });
+    const sword = box("body_sw_f0", 100, 400, 850, 60);
+    expect(data([{ ...sword, framed: false }])).toEqual(data([]));
+    expect(data([sword])).not.toEqual(data([]));
+  });
+
   const full = rig(1900);
 
   it("takes the regions from the art and the face", () => {

@@ -1182,8 +1182,8 @@ fn packs_carry_what_can_be_worn_and_drop_parts_the_rig_lacks() {
                 {"id":"hood","parts":["bow"]}
             ],
             "outfits":[{"id":"a","name":"기본"},{"id":"b","swap":{"top":"top_b","arm":"gone"},
-                "parts":["bow","gone"],"hide":["hair"],"swing":{"item":"hood","hide":["gone"],"turn":[[0,0],[500,80],[900,0]],"held":[[100,["arm","gone"]],[800,[]]]}},
-                {"id":"c","swing":{"item":"hood","turn":[[0,0],[500,900]],"held":[[100,["arm"]]]}},{"id":"Bad Id"}]
+                "parts":["bow","gone"],"hide":["hair"],"swing":{"item":"hood","hide":["gone"],"turn":[[0,0],[500,80],[900,0]],"held":[[100,["arm","gone"]],[800,[]]],"skill":{"cuts":[100,800,900],"lasts":[200,900,200],"fromOpen":[[0,["bow","gone"]]]}}},
+                {"id":"d","swing":{"item":"hood","turn":[[0,0],[500,0]],"held":[[100,["arm"]]],"skill":{"cuts":[800,100,900]}}},{"id":"c","swing":{"item":"hood","turn":[[0,0],[500,900]],"held":[[100,["arm"]]]}},{"id":"Bad Id"}]
         }}}"#,
     );
     write(
@@ -1203,7 +1203,9 @@ fn packs_carry_what_can_be_worn_and_drop_parts_the_rig_lacks() {
             "outfits": [
                 {"id": "a", "name": "기본"},
                 {"id": "b", "name": "b", "swap": {"top": "top_b"}, "parts": ["bow"], "hide": ["hair"],
-                 "swing": {"item": "hood", "hide": [], "turn": [[0.0, 0.0], [500.0, 80.0], [900.0, 0.0]], "held": [[100.0, ["arm"]], [800.0, []]]}},
+                 "swing": {"item": "hood", "hide": [], "turn": [[0.0, 0.0], [500.0, 80.0], [900.0, 0.0]], "held": [[100.0, ["arm"]], [800.0, []]],
+                    "skill": {"cuts": [100.0, 800.0, 900.0], "lasts": [200.0, 900.0, 200.0], "fromOpen": [[0.0, ["bow"]]]}}},
+                {"id": "d", "name": "d"},
                 {"id": "c", "name": "c"}
             ]
         })

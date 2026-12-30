@@ -111,6 +111,25 @@ pub struct WearSwing {
     pub turn: Vec<(f64, f64)>,
     /// The parts held from when on: (ms, parts).
     pub held: Vec<(f64, Vec<String>)>,
+    /// Played by a key or a button instead of by the streamer's arm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<WearSkill>,
+}
+
+/// A move with a beginning, a middle and an end (see `WearSkill` in `wear.ts`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WearSkill {
+    /// Where each of the three is over in `held` (ms).
+    pub cuts: [f64; 3],
+    /// How long each is played (ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lasts: Option<[f64; 3]>,
+    /// Held at first, or at the end, when the arm is raised outside the move.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub from_open: Vec<(f64, Vec<String>)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub to_open: Vec<(f64, Vec<String>)>,
 }
 
 /// Where each arm drawing is drawn: tilt is measured from it. A drawing left out uses the app's default.
@@ -482,7 +501,8 @@ fn short_name(raw: &serde_json::Value, id: &str) -> String {
 const MAX_WEAR: usize = 24;
 const MAX_SWING_DEG: f64 = 180.0;
 const MAX_SWING_MS: f64 = 20_000.0;
-const MAX_SWING_STEPS: usize = 64;
+const MAX_SWING_STEPS: usize = 256;
+const MIN_SKILL_MS: f64 = 100.0;
 
 /// `flat2rig.wear`: a part the rig does not have is left out, and so is an item left with none.
 fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
@@ -522,6 +542,26 @@ fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
                     .collect::<Vec<_>>()
             })
         };
+        let held = |v: &serde_json::Value| -> Option<Vec<(f64, Vec<String>)>> {
+            let steps = steps(v)?.into_iter();
+            Some(steps.map(|(ms, parts)| (ms, list(&parts))).collect())
+        };
+        let three = |v: &serde_json::Value| -> Option<[f64; 3]> {
+            let ms: Vec<f64> = v.as_array()?.iter().filter_map(|n| n.as_f64()).collect();
+            let ms: [f64; 3] = ms.try_into().ok()?;
+            let within = ms.iter().all(|n| (MIN_SKILL_MS..=MAX_SWING_MS).contains(n));
+            within.then_some(ms)
+        };
+        // A move that cannot be read leaves nothing to swing: it must not turn into one that follows the arm.
+        let skill = match &v["skill"] {
+            serde_json::Value::Null => None,
+            s => Some(WearSkill {
+                cuts: three(&s["cuts"]).filter(|c| c[0] < c[1] && c[1] < c[2])?,
+                lasts: three(&s["lasts"]),
+                from_open: held(&s["fromOpen"]).unwrap_or_default(),
+                to_open: held(&s["toOpen"]).unwrap_or_default(),
+            }),
+        };
         let swing = WearSwing {
             item: motion_id(&v["item"])?,
             hide: list(&v["hide"]),
@@ -529,10 +569,8 @@ fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
                 .into_iter()
                 .map(|(ms, d)| Some((ms, d.as_f64().filter(|d| d.abs() <= MAX_SWING_DEG)?)))
                 .collect::<Option<_>>()?,
-            held: steps(&v["held"])?
-                .into_iter()
-                .map(|(ms, parts)| (ms, list(&parts)))
-                .collect(),
+            held: held(&v["held"])?,
+            skill,
         };
         (swing.turn.len() > 1 && swing.held.iter().any(|(_, p)| !p.is_empty())).then_some(swing)
     };
