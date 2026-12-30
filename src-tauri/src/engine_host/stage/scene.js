@@ -531,6 +531,12 @@ const sharp = (keys, f) => {
   return a.slice(1).map((v, k) => lerp(v, b[k + 1], b[0] - a[0] > 2 ? smooth(t) : t));
 };
 
+/** Acting changes only every few pictures where it is slow: `poses` [[from, pictures], ...]. */
+const posed = (data, f) => {
+  const now = data.poses?.findLast(([from]) => f >= from);
+  return now && now[1] > 1 ? now[0] + Math.floor((f - now[0]) / now[1] + 1e-6) * now[1] : f;
+};
+
 /** Where the arm is: `turn` and `wrist` in degrees, the guard of the sword and the way the blade leaves it (on her, before she leans). */
 export function armAt(arm, f) {
   const [turn, wrist] = sharp(arm.keys, f);
@@ -630,8 +636,9 @@ export function createScene(data, images, makeCanvas) {
     return ctx;
   };
 
-  /** Between two pictures nothing of the effects moves. */
-  const effectTime = (f) => (data.still ? (f < data.still[0] ? f : f < data.still[1] ? data.still[0] : f - (data.still[1] - data.still[0])) : f);
+  /** Between two pictures nothing of the effects moves: `still` [from, to], or a list of those. */
+  const stills = !data.still ? [] : Array.isArray(data.still[0]) ? data.still : [data.still];
+  const effectTime = (f) => f - stills.reduce((all, [from, to]) => all + clamp(f - from, 0, to - from), 0);
   /** Where the figure is drawn, to start butterflies from. */
   const outline = (e, canvas) => {
     if (!silhouettes.has(e)) {
@@ -789,6 +796,7 @@ export function createScene(data, images, makeCanvas) {
     arm(ctx, e, f) {
       if (f < e.at[0] || f >= e.at[1]) return;
       const arm = data.arms[e.arm];
+      f = posed(data, f);
       const lean = leaning(data, f);
       const { turn, wrist } = armAt(arm, f);
       const before = armAt(arm, f - 1).turn;
@@ -846,11 +854,14 @@ export function createScene(data, images, makeCanvas) {
       if (f < e.at[0] || f >= e.at[1]) return;
       if (!lines.has(e)) lines.set(e, whip(data, e));
       const chain = lines.get(e);
-      const lean = leaning(data, f);
+      const pose = posed(data, f);
+      const lean = leaning(data, pose);
       const [hx, hy] = through(lean, e.head);
       const [rx, ry] = e.head.slice(2);
       const within = ([x, y]) => ((x - hx) / rx) ** 2 + ((y - hy) / ry) ** 2 < 1;
-      const places = chain.at(f);
+      // The ribbon itself goes on smoothly; only its root stays in the hand.
+      const [hand, held] = [chain.at(f)[0], chain.at(pose)[0]];
+      const places = chain.at(f).map(([x, y], i, all) => [x + (held[0] - hand[0]) * (1 - i / (all.length - 1)), y + (held[1] - hand[1]) * (1 - i / (all.length - 1))]);
       // From the hand it comes before the head; once it is past the edge of that it only goes by behind.
       const free = places.findIndex((p) => !within(p));
       const points = places.map((p, i) => [...p, i > Math.min(free < 0 ? 0 : free, e.near ?? 14) && within(p) ? -1 : 1]);
@@ -1260,7 +1271,7 @@ export function createScene(data, images, makeCanvas) {
       if (shown && live) {
         const [scale, x, y] = shown;
         figure.setTransform(scale, 0, 0, scale, width / 2 + (x + shake[0]) * s, height / 2 + (y + shake[1]) * s);
-        const lean = view.rig && leaning(data, f);
+        const lean = view.rig && leaning(data, posed(data, at));
         if (lean) {
           // She leans as she is drawn on the view: the same places as for what is `on: "rig"`, about the feet.
           const [k, tall] = [-lean[2], lean[3]];

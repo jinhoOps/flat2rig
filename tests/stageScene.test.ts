@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain page script, not part of the app's own code
-import { createScene, curve, noise, track } from "../src-tauri/src/engine_host/stage/scene.js";
+import { armAt, createScene, curve, noise, track, whip } from "../src-tauri/src/engine_host/stage/scene.js";
 
 /** A 2D context that writes down what is drawn. */
 function canvas(width: number, height: number, log: string[] = []) {
@@ -65,5 +65,47 @@ describe("a character's scene", () => {
     expect(track([[0, 1], [10, 3]], 5)).toEqual([2]);
     const line = curve([[0, 0], [100, 0]], 10);
     expect(line.map(([x]: number[]) => Math.round(x))).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+  });
+});
+
+describe("an arm that swings a ribbon blade", () => {
+  const swing = {
+    lean: { feet: 900, keys: [[0, 0, 1], [10, 0.1, 1]] },
+    arms: { right: { shoulder: [190, 440], fist: [106, 353], blade: -59, grip: 18, keys: [[0, 0, 0], [10, 0, 0], [13, -80, 0], [30, -80, 0]] } },
+  };
+  const blade = { arm: "right", at: [0, 30], long: [[0, 400]], lag: [[0, 6]], drive: [[0, -90], [10, -90], [13, -250], [30, -250]] };
+  const far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+  it("keeps the root in the hand and lets the end come after it", () => {
+    const chain = whip(swing, blade);
+    const { guard } = armAt(swing.arms.right, 13);
+    const [x, y] = [guard[0] + 0.1 * (900 - guard[1]), guard[1]];
+    expect(far(chain.at(13)[0], [x, y])).toBeLessThan(0.01);
+    // While the hand is already still the end is yet to go most of its way.
+    expect(far(chain.at(13)[0], chain.at(30)[0])).toBeLessThan(0.01);
+    expect(far(chain.at(13).at(-1), chain.at(30).at(-1))).toBeGreaterThan(150);
+  });
+
+  it("can be asked for any picture in any order", () => {
+    const chain = whip(swing, blade);
+    const late = chain.at(20.5);
+    chain.at(3);
+    expect(chain.at(20.5)).toEqual(late);
+  });
+
+  it("stops everything of the effects as often as it is told to", () => {
+    const twice = { ...data, still: [[14, 17], [20, 23]] };
+    const at = (f: number) => {
+      const log: string[] = [];
+      const scene = createScene(twice, {}, (w: number, h: number) => canvas(w, h, log));
+      const view = { width: 720, height: 1080, live: canvas(720, 1080), Path: class {} };
+      scene.draw(canvas(720, 1080).getContext(), 10, view);
+      log.length = 0;
+      scene.draw(canvas(720, 1080).getContext(), f, view);
+      return log;
+    };
+    expect(at(14)).toEqual(at(17));
+    expect(at(20)).toEqual(at(23));
+    expect(at(17)).not.toEqual(at(19));
   });
 });
