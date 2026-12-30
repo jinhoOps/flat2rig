@@ -23,6 +23,8 @@ const makeCanvas = (width, height) => Object.assign(document.createElement("canv
 const scenes = new Map();
 let character = query.get("char");
 let move = null;
+/** Which parts are switched on and off, as the app says: the accessories of a drawn figure follow. */
+let props = {};
 /** Where the address puts the character. */
 const placed = Object.fromEntries(["zoom", "panX", "panY"].filter((k) => query.has(k)).map((k) => [k, Number(query.get(k))]));
 const stats = { pictures: 0, ms: 0, worst: 0, times: [] };
@@ -62,9 +64,11 @@ function heard(text) {
   if (message?.type !== "state") return;
   if (typeof message.payload?.characterId === "string" && message.payload.characterId !== character) {
     character = message.payload.characterId;
+    props = {};
     stop();
     void load(character);
   }
+  if (message.payload?.props) props = { ...props, ...message.payload.props };
   const [tag, at, played] = String(message.requestId ?? "").split(":");
   if (tag !== "f2r-skill") return;
   if (at === "end") return stop();
@@ -100,7 +104,7 @@ function tick() {
     const [width, height] = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)];
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     const live = [...frame.contentDocument.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    move.scene.draw(ctx, f, { width, height, live, Path: Path2D, ...placed });
+    move.scene.draw(ctx, f, { width, height, live, props, Path: Path2D, ...placed });
     canvas.style.display = "block";
     frame.style.opacity = "0";
   } catch (error) {

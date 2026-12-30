@@ -192,7 +192,7 @@ export function trail(ctx, { line, w, tones = ["#8e0f55", "#f23d97", "#ff9fd0", 
 // ---- A blade like a ribbon ----
 
 /** A band with two faces through places [x, y, depth] (behind the figure below 0), `u` 0..1 along it. */
-function bandOf(points, steps = 150) {
+function bandOf(points, steps = 240) {
   const at = (i) => points[clamp(i, 0, points.length - 1)];
   const dense = [];
   for (let i = 0; i < points.length - 1; i++)
@@ -217,7 +217,7 @@ function bandOf(points, steps = 150) {
 
 const STEEL = ["#1b1220", "#3b2a44", "#e8388c", "#ff86c0", "#ffe6f3"];
 
-function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0, 0, 0], window: [from, to] = [0, 1], tones = STEEL, side }, f) {
+function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0, 0, 0], window: [from, to] = [0, 1], taper = 0, root = 1, tones = STEEL, side }, f) {
   const line = bandOf(points);
   const n = line.length - 1;
   const seen = [];
@@ -233,8 +233,20 @@ function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0,
     const v = (u - from) / (to - from);
     const point = clamp((1 - v) / Math.min(0.12, (w * 3.2) / Math.max(1, line.long * (to - from)))) ** 0.7;
     const start = from > 0 ? clamp(v / 0.1) ** 0.7 : 1;
-    seen.push({ x: line[i][0] + nx * off, y: line[i][1] + ny * off, nx, ny, z: line[i][2], u, v, half: (w / 2) * Math.max(Math.abs(turn), 0.16) * point * start, face: turn >= 0 });
+    seen.push({ x: line[i][0] + nx * off, y: line[i][1] + ny * off, nx, ny, z: line[i][2], u, v, half: (w / 2) * (1 - taper * u) * lerp(root, 1, smooth(clamp(u / 0.13))) * Math.max(Math.abs(turn) ** 0.4, 0.38) * point * start, slant: 0, face: turn >= 0 });
   }
+  // Where it turns over it is folded: the line between its two faces lies aslant, not straight across.
+  const gap = line.long / n;
+  const reach = Math.max(gap * 3, w * 0.62);
+  seen.forEach((p, i) => {
+    if (!i || seen[i - 1].face === p.face) return;
+    const far = Math.ceil((reach * 2) / gap);
+    for (let k = Math.max(0, i - far); k <= Math.min(seen.length - 1, i + far); k++) {
+      const more = 1.05 * Math.exp(-((((k - i + 0.5) * gap) / reach) ** 2));
+      if (more > Math.abs(seen[k].slant)) seen[k].slant = more;
+    }
+  });
+  for (const p of seen) [p.nx, p.ny] = [p.nx + p.ny * p.slant, p.ny - p.nx * p.slant];
   // Pieces of one face on one side of the figure, each reaching a step into the next.
   const pieces = [];
   seen.forEach((p, i) => {
@@ -243,19 +255,21 @@ function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0,
     if (last && last.face === p.face && last.behind === behind) last.list.push(p);
     else {
       if (last) last.list.push(p);
-      pieces.push({ face: p.face, behind, list: i ? [p] : [p] });
+      pieces.push({ face: p.face, behind, list: [p] });
     }
   });
   const strip = (list, v0, v1) => list.map((p) => { const v = typeof v0 === "function" ? v0(p) : v0; return [p.x + p.nx * p.half * v, p.y + p.ny * p.half * v]; })
     .concat([...list].reverse().map((p) => { const v = typeof v1 === "function" ? v1(p) : v1; return [p.x + p.nx * p.half * v, p.y + p.ny * p.half * v]; }));
   const mine = pieces.filter((p) => p.behind === (side === "back") && p.list.length > 1);
-  ctx.lineJoin = "round";
-  for (const [colour, width] of [[tones[4], w * 0.2 + 2.4], [tones[0], w * 0.1 + 1.4]]) {
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    for (const { list } of mine) shape(ctx, strip(list, -1, 1));
-    ctx.stroke();
+  // Its rim lies along the two edges only: no line across where it turns over or passes behind the figure.
+  for (const [colour, width] of [[tones[4], Math.min(16, w * 0.09 + 1.6)], [tones[0], Math.min(9, w * 0.05 + 0.9)]]) {
+    ctx.fillStyle = colour;
+    const out = (p) => 1 + (width * Math.min(1, 0.25 + p.half / (w * 0.22))) / Math.max(0.5, p.half);
+    for (const { list } of mine) {
+      ctx.beginPath();
+      shape(ctx, strip(list, (p) => -out(p), out));
+      ctx.fill();
+    }
   }
   const fill = (points, colour) => {
     ctx.fillStyle = colour;
@@ -268,7 +282,10 @@ function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0,
     if (face) {
       fill(strip(list, -1, 1), tones[0]);
       const shine = list.filter((p) => Math.sin(p.u * long * 0.55 - f * 0.5) > 0.55);
-      if (shine.length > 1 && shine[shine.length - 1].u - shine[0].u < shine.length / n + 0.02) fill(strip(shine, -0.8, -0.1), tones[1]);
+      if (shine.length > 1 && shine[shine.length - 1].u - shine[0].u < shine.length / n + 0.02) {
+        const glow = (p) => 0.34 * Math.sqrt(clamp((Math.sin(p.u * long * 0.55 - f * 0.5) - 0.55) / 0.45));
+        fill(strip(shine, (p) => -0.45 - glow(p), (p) => -0.45 + glow(p)), tones[1]);
+      }
       // The edge like small waves.
       const edge = (p) => 0.18 + 0.2 * Math.sin(p.u * long * 1.5) + 0.07 * Math.sin(p.u * long * 3.7);
       fill(strip(list, edge, 1), tones[2]);
@@ -281,8 +298,10 @@ function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0,
     }
     const tip = list.filter((p) => p.v > 1 - Math.min(0.14, (w * 5) / Math.max(1, line.long * (to - from))));
     if (tip.length > 1) {
-      fill(strip(tip, -1, 1), tones[3]);
-      fill(strip(tip, 0.1, 0.9), tones[4]);
+      // The point is lighter; the light starts as a wedge.
+      const wedge = (p) => clamp((p.v - tip[0].v) / Math.max(1e-3, 1 - tip[0].v) * 2.2);
+      fill(strip(tip, (p) => 0.5 - 1.5 * wedge(p), (p) => 0.5 + 0.5 * wedge(p)), tones[3]);
+      fill(strip(tip, (p) => 0.5 - 0.4 * wedge(p), (p) => 0.5 + 0.4 * wedge(p)), tones[4]);
     }
   }
 }
@@ -404,7 +423,7 @@ function sprite(cache, make, kind, tones) {
 
 /**
  * `images`: the pack's pictures by name; `makeCanvas(w, h)`. `draw(ctx, f, { width, height, live })` draws picture `f`
- * (at 24 a second) into a context of that size; `live` is the engine's canvas as it is now.
+ * (at 24 a second) into a context of that size; `live` is the engine's canvas as it is now, `props` which parts are switched on.
  */
 export function createScene(data, images, makeCanvas) {
   const sprites = new Map();
@@ -541,7 +560,7 @@ export function createScene(data, images, makeCanvas) {
     },
     /**
      * A blade that unrolls: `shapes` [[picture, [[x, y, depth], ...]], ...] with as many places in each, `turns` how often it
-     * turns over along its length, `window` [[picture, from, to]] the part of the way it is on. `on: "rig"`: places on the character.
+     * turns over along its length, `root` how wide it leaves the hand (1: as wide as it is), `window` [[picture, from, to]] the part of the way it is on. `on: "rig"`: places on the character.
      */
     ribbon(ctx, e, f, view, side) {
       if (f < e.at[0] || f >= e.at[1]) return;
@@ -555,7 +574,7 @@ export function createScene(data, images, makeCanvas) {
         points = points.map(([x, y, z]) => [...view.rig.place(x, y), z]);
       }
       const now = (keys, normal) => (keys ? track(keys, f) : normal);
-      ribbon(ctx, points, { w: now(e.w, [10])[0] * k, turns: now(e.turns, [0])[0], phase: now(e.phase, [0])[0], wave: e.wave && [now(e.wave, [0, 0])[0] * k, now(e.wave, [0, 0])[1], e.speed ?? 0.05], window: now(e.window, [0, 1]), tones: e.tones, side }, f);
+      ribbon(ctx, points, { w: now(e.w, [10])[0] * k, turns: now(e.turns, [0])[0], phase: now(e.phase, [0])[0], wave: e.wave && [now(e.wave, [0, 0])[0] * k, now(e.wave, [0, 0])[1], e.speed ?? 0.05], window: now(e.window, [0, 1]), taper: e.taper, root: e.root, tones: e.tones, side }, f);
     },
     /** Straight strokes of speed, from everywhere towards a place or along one direction. */
     lines(ctx, e, f) {
@@ -719,7 +738,8 @@ export function createScene(data, images, makeCanvas) {
         ctx.restore();
         return;
       }
-      const life = e.life ?? 1;
+      const life = Array.isArray(e.life) ? track(e.life, f)[0] : e.life ?? 1;
+      const brow = Array.isArray(e.brow?.[0]) ? track(e.brow, f) : e.brow;
       const swing = (every, late) => Math.sin(6.2832 * (f / every + late)) * 0.8 + Math.sin(6.2832 * (f / (every * 0.43) + late * 3)) * 0.2;
       const eyes = (name, normal) => (e.eyes?.[name] ? track(e.eyes[name], f)[0] : normal);
       const [spark, glow, dark, lid] = [eyes("spark", 1), eyes("glow", 0), eyes("dark", 0), eyes("lid", 1)];
@@ -737,6 +757,8 @@ export function createScene(data, images, makeCanvas) {
       ctx.translate(0, -doll.breath.at[1]);
       for (const part of doll.layers) {
         const image = images[part.card];
+        // An accessory that is switched off is not in the drawing either.
+        if ((part.item && view.props?.[part.item] === false) || e.without?.includes(part.card)) continue;
         if (!image || (part.mouth && part.mouth !== (e.mouth ?? "closed"))) continue;
         const [bx, by, bw, bh] = doll.box[part.card];
         const alpha = part.is === "spark" ? spark : part.is === "sub" ? 0.35 + 0.65 * spark : part.is === "glow" ? glow : part.is === "dark" ? dark : 1;
@@ -758,9 +780,9 @@ export function createScene(data, images, makeCanvas) {
           if (lean) ctx.transform(1, 0, lean * (k + 0.5 * life), 1, 0, 0);
           ctx.translate(-at[0], -at[1]);
         }
-        if (part.brow && e.brow) {
-          ctx.translate(bx + bw / 2, by + bh / 2 + e.brow[0]);
-          ctx.rotate((part.brow * e.brow[1] * Math.PI) / 180);
+        if (part.brow && brow) {
+          ctx.translate(bx + bw / 2, by + bh / 2 + brow[0]);
+          ctx.rotate((part.brow * brow[1] * Math.PI) / 180);
           ctx.translate(-bx - bw / 2, -by - bh / 2);
         }
         if (part.eye) {
@@ -857,7 +879,7 @@ export function createScene(data, images, makeCanvas) {
   return {
     /** Where the engine's own picture is to be seen, and how: [scale, x, y] or null. */
     live: (f) => ((data.live ?? []).some(([a, b]) => f >= a && f < b) ? (data.view ? track(data.view, f) : [1, 0, 0]) : null),
-    draw(ctx, f, { width, height, live, Path, zoom = 1, panX = 0, panY = 0 }) {
+    draw(ctx, f, { width, height, live, props, Path, zoom = 1, panX = 0, panY = 0 }) {
       const s = height / 1000;
       const wide = clamp(width / height / (720 / 1080), 1, 1.3);
       const shake = (data.shake ?? []).reduce((all, [at, long, far]) => {
@@ -867,21 +889,39 @@ export function createScene(data, images, makeCanvas) {
       }, [0, 0]);
       const unit = [s * wide, 0, 0, s, width / 2 + shake[0] * s, height / 2 + shake[1] * s];
       // Figures and close-ups keep their shape; only the space around them is wider.
-      const view = { width, height, w: width / s / wide, unit, Path, figure: null };
+      const view = { width, height, w: width / s / wide, unit, Path, props, figure: null };
       const at = effectTime(f);
-      const shown = this.live(f);
-      if (data.rig && shown) {
+      let shown = this.live(f);
+      if (data.rig && (shown || data.follow)) {
         // The engine fits the rig's canvas into the view, scales it and moves it in halves of the view, up being +.
         const { width: w, height: h, face } = data.rig;
+        let [size, moveX, moveY] = shown ?? [1, 0, 0];
         const [model, seen] = [w / h, width / height];
         const [sx, sy] = seen > model ? [model / seen, 1] : [1, seen / model];
         const place = (px, py) => {
           const x = ((px / w) * 2 - 1) * sx * zoom + panX;
           const y = (1 - (py / h) * 2) * sy * zoom + panY;
-          return [(x * (width / s / 2) * shown[0] + shown[1]) / wide, -y * 500 * shown[0] + shown[2]];
+          return [(x * (width / s / 2) * size + moveX) / wide, -y * 500 * size + moveY];
         };
-        view.face = place(...face);
-        view.rig = { place, scale: (1000 / h) * sy * zoom * shown[0] };
+        const rig = { place, scale: (1000 / h) * sy * zoom * size };
+        if (data.follow) {
+          // Places on the drawn figure, which steps back until it stands exactly where the engine draws her.
+          const { view: keys, mid, settle } = data.follow;
+          const t = smooth(span(f, ...settle));
+          const [k, x, y] = track(keys, f);
+          const [rx, ry] = place(0, 0);
+          view.follow = [lerp(k, rig.scale, t) / wide, 0, 0, lerp(k, rig.scale, t), lerp(x - (mid[0] * k) / wide, rx, t), lerp(y - mid[1] * k, ry, t)];
+          // The engine's picture takes over in the middle of that and goes the rest of the way.
+          if (shown && f >= settle[0] && t < 1) {
+            const more = view.follow[3] / rig.scale;
+            shown = [size, moveX, moveY] = [size * more, (view.follow[4] - rx * more) * wide + moveX * more, view.follow[5] - ry * more + moveY * more];
+            rig.scale *= more;
+          }
+        }
+        if (shown) {
+          [view.face, view.rig] = [place(...face), rig];
+          rig.unit = [rig.scale / wide, 0, 0, rig.scale, ...place(0, 0)];
+        }
       }
       const back = layer("back", width, height);
       const front = layer("front", width, height);
@@ -890,7 +930,11 @@ export function createScene(data, images, makeCanvas) {
         for (const e of data.play) {
           if (["panel", "card", "doll", "impact"].includes(e.k) || (e.k !== "ribbon" && (e.side ?? "front") !== side)) continue;
           if (e.on === "rig" && !view.rig) continue;
+          // Places on her: where the engine draws her, or where the drawn figure is.
+          const own = e.on === "follow" ? view.follow : e.on === "rig" && e.k !== "ribbon" ? view.rig.unit : null;
+          if (own) target.transform(...own);
           kinds[e.k](target, e, e.clock === "real" ? f : at, view, side);
+          if (own) target.setTransform(...unit);
         }
       };
       const figure = layer("figure", width, height);
@@ -915,7 +959,8 @@ export function createScene(data, images, makeCanvas) {
       for (const e of data.play) if ((e.k === "card" || e.k === "doll") && f >= e.at[0] && f < e.at[1]) {
         cards.save();
         const x = e.k === "doll" ? track(e.view, f)[1] : e.x;
-        cards.transform(1 / wide, 0, 0, 1, x * (1 - 1 / wide), 0);
+        if (e.on === "follow") cards.transform(...view.follow);
+        else cards.transform(1 / wide, 0, 0, 1, x * (1 - 1 / wide), 0);
         kinds[e.k](cards, e, f, view);
         cards.restore();
       }
