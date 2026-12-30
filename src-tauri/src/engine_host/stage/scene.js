@@ -459,8 +459,8 @@ function thread(ctx, points, { w, window: [from, to], turns, phase, heat, tones 
   ctx.globalAlpha = 1;
 }
 
-/** What one swing leaves: a thin crescent of light, white inside, deep along its rim. Takes what `stroke` takes. */
-export function light(ctx, { line, w, tones = ["#8e0f55", "#f8419c", "#ffb3d9", "#ffffff"] }, { grown = 1, tail = 0, gone = 0 }) {
+/** What one swing leaves: a thin crescent of light, white inside, deep along its rim, `glow` how far it shines. Takes what `stroke` takes. */
+export function light(ctx, { line, w, glow = 1, tones = ["#8e0f55", "#f8419c", "#ffb3d9", "#ffffff"] }, { grown = 1, tail = 0, gone = 0 }) {
   if (grown <= tail || gone >= 1) return;
   const n = 60;
   const lens = (k, more, colour, alpha) => {
@@ -480,7 +480,7 @@ export function light(ctx, { line, w, tones = ["#8e0f55", "#f8419c", "#ffb3d9", 
     shape(ctx, a.concat(b.reverse()));
     ctx.fill();
   };
-  for (const [far, alpha] of [[34, 0.06], [24, 0.09], [15, 0.14], [8, 0.22]]) lens(1, far, tones[1], alpha);
+  for (const [far, alpha] of [[34, 0.06], [24, 0.09], [15, 0.14], [8, 0.22]]) if (glow) lens(1, far * glow, tones[1], alpha);
   lens(1, 2.5, tones[0], 0.9);
   lens(1, 0, tones[1], 1);
   lens(0.72, 0, tones[2], 1);
@@ -846,7 +846,7 @@ export function createScene(data, images, makeCanvas) {
       const old = e.old ? smooth(span(f, e.old, e.old + 5)) * (lit ? 0.45 : 1) : 0;
       const target = old ? layer("old", view.width, view.height) : ctx;
       if (old) target.setTransform(...view.unit);
-      (e.look === "trail" ? trail : e.look === "light" ? light : e.look === "streaks" ? streaks : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim }, {
+      (e.look === "trail" ? trail : e.look === "light" ? light : e.look === "streaks" ? streaks : stroke)(target, { line: curved(e), w: e.w, flip: e.flip, tones: e.tones ?? (e.look ? undefined : data.tones), seed: e.seed ?? e.at, rim: e.rim, glow: e.glow }, {
         grown: clamp((f - e.at + 1) / (e.grow ?? 2)), tail: e.fade ? span(f, e.fades ?? e.at + (e.grow ?? 2), e.fade) * 0.98 : 0.45 * old,
         gone: f >= broken ? clamp((f - broken + 1) / (e.breaks ?? 6)) : 0, lit, old, step: Math.floor((f - e.at) / 2) });
       if (old) {
@@ -856,58 +856,6 @@ export function createScene(data, images, makeCanvas) {
         ctx.drawImage(target.canvas, 0, 0);
         ctx.restore();
       }
-    },
-    /**
-     * The flat blade wound round and round something (an arm), turn beside turn, so that nothing of it shows. `path` what it is wound
-     * about, `wide` [[0..1 along it, how thick]], `turns` how many, `w` how wide the band is, `slant` how far a turn leans. It winds on over
-     * `grow` pictures from `at` and comes off again, from the same end, from `fades` to `fade`.
-     */
-    wound(ctx, e, f) {
-      if (f < e.at || f >= e.fade) return;
-      const [from, to] = [span(f, e.fades, e.fade), clamp((f - e.at + 1) / e.grow)];
-      if (to - from < 0.02) return;
-      const line = curved(e);
-      const spot = (u) => {
-        const [x, y, turn] = line[Math.round(clamp(u) * (line.length - 1))];
-        return { x, y, turn, half: track(e.wide, clamp(u))[0] / 2 };
-      };
-      const edge = (side) => Array.from({ length: 33 }, (_, k) => {
-        const u = lerp(from, to, k / 32);
-        const { x, y, turn, half } = spot(u);
-        // Each turn stands out a little, and both ends are round.
-        const h = side * half * (0.94 + 0.06 * Math.abs(Math.sin(Math.PI * u * e.turns))) * Math.sin(Math.PI * clamp((k + 0.6) / 33.2)) ** 0.28;
-        return [x - Math.sin(turn) * h, y + Math.cos(turn) * h];
-      });
-      const outline = edge(-1).concat(edge(1).reverse());
-      ctx.save();
-      ctx.beginPath();
-      shape(ctx, outline);
-      ctx.closePath();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = FLAT.back;
-      ctx.fill();
-      for (let i = -1; i <= e.turns; i++) {
-        const { x, y, turn, half } = spot((i + 0.5) / e.turns);
-        const [ax, ay, nx, ny] = [Math.cos(turn), Math.sin(turn), -Math.sin(turn), Math.cos(turn)];
-        const out = i < 0 ? -e.w * 0.6 : 0;
-        const points = [-1.5, -0.8, 0, 0.8, 1.5, 3].map((v) => {
-          const lean = out + e.slant * v + e.slant * 0.8 * (1 - Math.min(1, v * v));
-          return [x + nx * half * v + ax * lean, y + ny * half * v + ay * lean, 1];
-        });
-        flatBand(ctx, points, { w: e.w, soft: 0.7, flip: e.flip ? -1 : 1, rim: 0.8, side: "front" });
-      }
-      ctx.restore();
-      ctx.beginPath();
-      shape(ctx, outline);
-      ctx.closePath();
-      ctx.lineWidth = 3.4;
-      ctx.strokeStyle = FLAT.rim;
-      ctx.stroke();
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = FLAT.ink;
-      ctx.stroke();
-      ctx.restore();
     },
     /** `from`: "figure" (where she is drawn), or [x, y, how far around]; `path`: swept along behind what goes that way. */
     swarm(ctx, e, f, view) {
