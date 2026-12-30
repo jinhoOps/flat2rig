@@ -857,6 +857,58 @@ export function createScene(data, images, makeCanvas) {
         ctx.restore();
       }
     },
+    /**
+     * The flat blade wound round and round something (an arm), turn beside turn, so that nothing of it shows. `path` what it is wound
+     * about, `wide` [[0..1 along it, how thick]], `turns` how many, `w` how wide the band is, `slant` how far a turn leans. It winds on over
+     * `grow` pictures from `at` and comes off again, from the same end, from `fades` to `fade`.
+     */
+    wound(ctx, e, f) {
+      if (f < e.at || f >= e.fade) return;
+      const [from, to] = [span(f, e.fades, e.fade), clamp((f - e.at + 1) / e.grow)];
+      if (to - from < 0.02) return;
+      const line = curved(e);
+      const spot = (u) => {
+        const [x, y, turn] = line[Math.round(clamp(u) * (line.length - 1))];
+        return { x, y, turn, half: track(e.wide, clamp(u))[0] / 2 };
+      };
+      const edge = (side) => Array.from({ length: 33 }, (_, k) => {
+        const u = lerp(from, to, k / 32);
+        const { x, y, turn, half } = spot(u);
+        // Each turn stands out a little, and both ends are round.
+        const h = side * half * (0.94 + 0.06 * Math.abs(Math.sin(Math.PI * u * e.turns))) * Math.sin(Math.PI * clamp((k + 0.6) / 33.2)) ** 0.28;
+        return [x - Math.sin(turn) * h, y + Math.cos(turn) * h];
+      });
+      const outline = edge(-1).concat(edge(1).reverse());
+      ctx.save();
+      ctx.beginPath();
+      shape(ctx, outline);
+      ctx.closePath();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = FLAT.back;
+      ctx.fill();
+      for (let i = -1; i <= e.turns; i++) {
+        const { x, y, turn, half } = spot((i + 0.5) / e.turns);
+        const [ax, ay, nx, ny] = [Math.cos(turn), Math.sin(turn), -Math.sin(turn), Math.cos(turn)];
+        const out = i < 0 ? -e.w * 0.6 : 0;
+        const points = [-1.5, -0.8, 0, 0.8, 1.5, 3].map((v) => {
+          const lean = out + e.slant * v + e.slant * 0.8 * (1 - Math.min(1, v * v));
+          return [x + nx * half * v + ax * lean, y + ny * half * v + ay * lean, 1];
+        });
+        flatBand(ctx, points, { w: e.w, soft: 0.7, flip: e.flip ? -1 : 1, rim: 0.8, side: "front" });
+      }
+      ctx.restore();
+      ctx.beginPath();
+      shape(ctx, outline);
+      ctx.closePath();
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = FLAT.rim;
+      ctx.stroke();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = FLAT.ink;
+      ctx.stroke();
+      ctx.restore();
+    },
     /** `from`: "figure" (where she is drawn), or [x, y, how far around]; `path`: swept along behind what goes that way. */
     swarm(ctx, e, f, view) {
       if (f < e.at || f >= e.until) return;
@@ -958,31 +1010,27 @@ export function createScene(data, images, makeCanvas) {
       ctx.clip();
       const [sx, sy] = arm.shoulder;
       if (e.smear && Math.abs(way) > e.smear && (!e.smears || e.smears.some(([a, b]) => f >= a && f <= b))) {
-        // Rings of its colours behind it, whole near the arm and torn where they end.
+        // What it swept over: clear and thinner the longer ago, to a point.
         const back = Math.sign(-way);
         const far = Math.min(Math.abs(way), 62) * RAD;
         const lead = (arm.toward + turn) * RAD;
-        const step = Math.floor(f);
-        const end = (r) => far * clamp(0.62 + 0.3 * wave(step, r / 23) + 0.42 * Math.max(0, wave(step + 5, r / 4.5)), 0.2, 1.15);
         const at = (r, a) => [sx + Math.cos(lead + back * a) * r, sy + Math.sin(lead + back * a) * r];
-        for (const [r0, r1, colour] of arm.sweep) {
-          const q = [];
-          for (let k = 0; k <= 8; k++) q.push(at(r0, (end(r0) * k) / 8));
-          for (let r = r0; r <= r1; r += 1.5) q.push(at(r, end(r)));
-          for (let k = 8; k >= 0; k--) q.push(at(r1, (end(r1) * k) / 8));
-          ctx.fillStyle = colour[0];
+        const wedge = (r0, r1, end) => {
+          const to = lerp(r0, r1, 0.7);
+          const edge = (r) => Array.from({ length: 13 }, (_, k) => at(lerp(r, to, (k / 12) ** 1.4), (end * k) / 12));
           ctx.beginPath();
-          shape(ctx, q);
+          shape(ctx, edge(r0).concat(edge(r1).reverse()));
           ctx.fill();
-          // Streaks of its shade in it.
-          for (let r = r0 + 4, i = 0; r < r1 - 3; r += 5 + 7 * noise(step, i), i++) {
-            const [a, b] = [0.1 * end(r), end(r) * (0.55 + 0.4 * noise(step, i, 2))];
-            ctx.fillStyle = colour[1];
-            ctx.beginPath();
-            shape(ctx, [...Array.from({ length: 9 }, (_, k) => at(r, lerp(a, b, k / 8))), ...Array.from({ length: 9 }, (_, k) => at(r + 2.6 * Math.sin((Math.PI * k) / 8), lerp(b, a, k / 8)))]);
-            ctx.fill();
-          }
+        };
+        for (const [r0, r1, [base, shade]] of arm.sweep) {
+          ctx.fillStyle = base;
+          ctx.globalAlpha = 0.3;
+          for (const end of [1, 0.8, 0.62, 0.45, 0.3]) wedge(r0, r1, far * end);
+          ctx.fillStyle = shade;
+          ctx.globalAlpha = 0.5;
+          for (const [v, end] of [[0.25, 0.5], [0.55, 0.72], [0.82, 0.6]]) wedge(lerp(r0, r1, v), lerp(r0, r1, v) + 2.6, far * end);
         }
+        ctx.globalAlpha = 1;
       }
       ctx.translate(sx, sy);
       ctx.rotate(turn * RAD);
@@ -1031,7 +1079,11 @@ export function createScene(data, images, makeCanvas) {
       for (const p of seen) {
         const last = runs[runs.length - 1];
         if (last && last.back === p.back) last.list.push(p);
-        else runs.push({ back: p.back, list: [p] });
+        else {
+          // No gap where it goes behind her.
+          last?.list.push(p);
+          runs.push({ back: p.back, list: [p] });
+        }
       }
       const strip = (list, a, b, more, colour, alpha) => {
         ctx.globalAlpha = alpha;

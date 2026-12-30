@@ -120,6 +120,17 @@ describe("an arm that swings a ribbon blade", () => {
     expect(chain.at(20.5)).toEqual(late);
   });
 
+  it("winds the blade round an arm and takes it off again, and leaves nothing", () => {
+    const wound = { k: "wound", on: "rig", side: "front", at: 10, grow: 3, fades: 16, fade: 20, path: [[0, 500], [120, 460], [260, 420]], wide: [[0, 60], [1, 90]], turns: 5, w: 50, slant: -20 };
+    const at = (f: number, play: unknown[]) => {
+      const log: string[] = [];
+      createScene({ ...data, live: [[0, 60]], still: undefined, rig: { width: 492, height: 955, face: [247, 330] }, play }, {}, (w: number, h: number) => canvas(w, h, log)).draw(canvas(720, 1080, log).getContext(), f, { width: 720, height: 1080, live: canvas(720, 1080), Path: class {} });
+      return log;
+    };
+    expect(at(14, [wound]).length).toBeGreaterThan(at(14, []).length);
+    for (const f of [5, 9.5, 20, 25]) expect(at(f, [wound])).toEqual(at(f, []));
+  });
+
   it("stops everything of the effects as often as it is told to", () => {
     const twice = { ...data, still: [[14, 17], [20, 23]] };
     const at = (f: number) => {
