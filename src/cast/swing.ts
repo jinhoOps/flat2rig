@@ -89,29 +89,52 @@ export function skillMove(ms: number, skill: WearSkill, faceFollowed: boolean): 
   );
 }
 
-const CLIP_STEP_MS = 40;
-const CLIP_IN_MS = 240;
-
 /**
  * The same move as one performance, for eyes that must not blink in it: the engine blinks over held parameters, but not
- * over a performance that has the eyes in it. It holds nothing else meanwhile, so `base` (what is held now) is in it too.
+ * over a performance that has the eyes in it. A performance is not eased, so the easing of held ones is worked out here:
+ * the body moves as it does without it. It holds nothing else meanwhile, so `base` (what is held now) is in it too.
  * None when the move leaves the eyes alone.
  */
 export function skillClip(skill: WearSkill, base: Record<string, number>): { t: number; ease: "linear"; params: Record<string, number> }[] | null {
-  const move = Object.entries(skill.move ?? {});
-  if (!move.some(([id]) => /^ParamEye[LR]Open$/.test(id))) return null;
-  const length = skillLength(skill);
-  const round = (v: number) => Math.round(v * 1000) / 1000 || 0;
-  return Array.from({ length: Math.ceil(length / CLIP_STEP_MS) + 1 }, (_, i) => {
-    const ms = Math.min(length, i * CLIP_STEP_MS);
-    // From what is held into the move, without a jump.
-    const into = Math.min(1, ms / CLIP_IN_MS);
-    const own = move.map(([id, track]) => {
-      const to = swingDegrees(skillPlace(ms, skill), track);
-      return [id, round(id in base ? base[id] + (to - base[id]) * into : to)] as const;
-    });
-    return { t: ms / 1000, ease: "linear" as const, params: { ...base, ...Object.fromEntries(own) } };
-  });
+  const move = skill.move ?? {};
+  if (!Object.keys(move).some((id) => /^ParamEye[LR]Open$/.test(id))) return null;
+  const step = SKILL_TICK_MS;
+  const share = 1 - Math.exp((-EASE_PER_S * step) / 1000);
+  const count = Math.floor(skillLength(skill) / step);
+  const frames = new Map<number, Record<string, number>>([[0, { ...base }]]);
+  for (const id in move) {
+    const eyes = /^ParamEye[LR]Open$/.test(id);
+    const [low, high] = eyes ? [0, 1] : [-Infinity, Infinity];
+    let now = base[id] ?? move[id][0][1];
+    const way = [now];
+    const only = { ...skill, move: { [id]: move[id] } };
+    for (let k = 0; k < count; k++) {
+      now += (Math.min(high, Math.max(low, skillMove(k * step, only, false)[id])) - now) * share;
+      way.push(now);
+    }
+    const range = Math.max(...way) - Math.min(...way);
+    // The engine goes through every key for every picture, so only those a straight line between others would miss.
+    for (const k of keysOf(way, range / 250)) frames.set(k, { ...frames.get(k), [id]: Math.round(way[k] * 1000) / 1000 || 0 });
+  }
+  return [...frames].sort(([a], [b]) => a - b).map(([k, params]) => ({ t: (k * step) / 1000, ease: "linear" as const, params }));
+}
+
+/** The places in `way` between which it is straight, but for `off`. */
+function keysOf(way: number[], off: number): number[] {
+  const kept = [0, way.length - 1];
+  const split = (from: number, to: number) => {
+    let [most, at] = [off, 0];
+    for (let k = from + 1; k < to; k++) {
+      const d = Math.abs(way[k] - way[from] - ((way[to] - way[from]) * (k - from)) / (to - from));
+      if (d > most) [most, at] = [d, k];
+    }
+    if (!at) return;
+    kept.push(at);
+    split(from, at);
+    split(at, to);
+  };
+  split(0, way.length - 1);
+  return kept;
 }
 
 /** The parts held at a place in it, from and to the way the arm is held outside it. */

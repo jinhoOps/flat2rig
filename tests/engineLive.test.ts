@@ -1047,9 +1047,15 @@ describe("clothes and accessories", () => {
         await tick(1000);
         expect(host.engineAgentPerform).toHaveBeenCalledTimes(1);
         const clip = calls(host.engineAgentPerform)[0].keyframes as { t: number; params: Record<string, number> }[];
-        expect(clip.at(-1)!.t).toBe(5);
-        expect(clip.every((k) => k.params.ParamEyeLOpen === 1 && k.params.ParamArmR === 0)).toBe(true);
-        expect(clip.find((k) => k.t === 1)!.params.ParamAngleX).toBe(10);
+        expect(clip.at(-1)!.t).toBeCloseTo(5, 1);
+        // What is held stays held in it, and the eyes open.
+        expect(clip[0].params).toMatchObject({ ParamArmR: 0, ParamEyeLOpen: 1 });
+        expect(clip.every((k) => (k.params.ParamEyeLOpen ?? 1) === 1)).toBe(true);
+        // Few keys, though they follow the easing of held values.
+        expect(clip.length).toBeLessThan(40);
+        const turned = clip.flatMap((k) => k.params.ParamAngleX ?? []);
+        expect(Math.max(...turned)).toBeGreaterThan(8.5);
+        expect(Math.max(...turned)).toBeLessThan(10.05);
         // A face that comes on camera in the middle of it has its eyes back at once.
         store.setFaceFollowed(true);
         expect(host.engineAgentInterrupt).toHaveBeenCalledTimes(1);

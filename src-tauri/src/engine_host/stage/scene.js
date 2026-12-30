@@ -338,14 +338,14 @@ function ribbon(ctx, points, { w, turns, phase, wave: [high, waves, speed] = [0,
   }
 }
 
-const FLAT = { ink: "#2a2032", back: "#231a2c", flame: "#cf2c74", edge: "#ee7bae", pale: "#ffc4dc", mark: "#fff6fb" };
+const FLAT = { rim: "#8a7596", ink: "#2a2032", back: "#231a2c", flame: "#cf2c74", edge: "#ee7bae", pale: "#ffc4dc", mark: "#fff6fb" };
 
 /**
  * A flat blade or band with one picture on it from the hilt to the end: a dark back and an edge like flames, the same whether it is
  * hard or soft. It keeps its width and only its end is pointed: `soft` 0 cut aslant like a sword, 1 like a ribbon. Where it turns over
  * it is narrow and the edge comes out on the other side. Where it crosses itself the part nearer the hand is on top.
  */
-function flatBand(ctx, points, { w, turns = 0, phase = 0, soft = 0, wide = 1, flip = 1, line = 1.6, letters = "", tones = FLAT, side }) {
+function flatBand(ctx, points, { w, turns = 0, phase = 0, soft = 0, wide = 1, flip = 1, line = 1.6, rim = 0, letters = "", tones = FLAT, side }) {
   const long = points.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) : 0), 0);
   if (long < 1) return;
   const band = bandOf(points, Math.round(clamp(long / 2.5, 60, 900)));
@@ -380,6 +380,13 @@ function flatBand(ctx, points, { w, turns = 0, phase = 0, soft = 0, wide = 1, fl
   for (let i = Math.floor((n - 1) / each) * each; i >= 0; i -= each) {
     const list = all.slice(i, i + each + 2);
     if (list.length < 2 || list[0].z < 0 !== (side === "back")) continue;
+    if (rim) {
+      // Along its dark back only, so that it is seen on a dark picture.
+      ctx.fillStyle = tones.rim;
+      ctx.beginPath();
+      shape(ctx, list.map((p) => place(p, -1, -Math.sign(p.half) * (line + rim))).concat([...list].reverse().map((p) => place(p, 0))));
+      ctx.fill();
+    }
     // Its outline does not cross over where it turns.
     strip(list, (p) => -Math.sign(p.half), (p) => Math.sign(p.half), line, tones.ink);
     strip(list, () => -1, () => 1, 0, tones.back);
