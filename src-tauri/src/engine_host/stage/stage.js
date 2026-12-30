@@ -88,6 +88,19 @@ function keep(live) {
   pen.drawImage(live, 0, 0);
 }
 
+/** The engine's own canvas with the character. */
+const engineCanvas = () => [...(frame.contentDocument?.querySelectorAll("canvas") ?? [])].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+
+/** Whether the engine shows her: right after the app is started, or this page opened, it is still loading. */
+const probe = makeCanvas(32, 32);
+function onStage(live) {
+  if (!live?.width || !live.height) return false;
+  const pen = probe.getContext("2d", { willReadFrequently: true });
+  pen.clearRect(0, 0, 32, 32);
+  pen.drawImage(live, 0, 0, 32, 32);
+  return pen.getImageData(0, 0, 32, 32).data.some((v, i) => i % 4 === 3 && v > 128);
+}
+
 function stop() {
   move = null;
   kept.width = 0;
@@ -105,6 +118,8 @@ function tick() {
   const played = performance.now() - move.began - LATE_MS;
   const n = Math.floor((move.place + played - move.placeAt) / move.gap);
   if (n < 0 || n === move.shown) return;
+  // Without her there would be a sword and an arm in the air. Asked again with the next message while it has just begun.
+  if (move.shown < 0 && !onStage(engineCanvas())) return stop();
   move.shown = n;
   const due = (n * move.gap * FPS) / 1000;
   if (due >= move.length) return stop();
@@ -117,7 +132,7 @@ function tick() {
   try {
     const [width, height] = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)];
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
-    const live = [...frame.contentDocument.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    const live = engineCanvas();
     if (live && soon && !early) keep(live);
     move.scene.draw(ctx, f, { width, height, live: early && kept.width === live?.width ? kept : live, props, Path: Path2D, ...placed });
     canvas.style.display = "block";
