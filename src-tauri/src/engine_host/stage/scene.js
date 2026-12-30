@@ -745,6 +745,33 @@ export function whip(data, w) {
   } };
 }
 
+/** How long after the app's message the engine shows what it says; how long a cover waits for one that does not come. */
+const SETTLE_MS = 30;
+const WAIT_MS = 400;
+
+/**
+ * Her drawing changes only behind a picture that hides it, however slowly pictures are drawn. `covers`
+ * `[{ from, to, swap }]` in their order: the pictures that hide the change, and the one at which the app sends it (left out
+ * where only the scene itself changes). Asked with the picture that is due, says which to draw: a cover passed over comes first,
+ * and stays until the change has arrived. `heard(swap)` when that was (ms), or null. `early`: it has arrived too soon, she is
+ * still to be shown as she was; `soon`: that may come.
+ */
+export function createCover(covers = []) {
+  let i = 0;
+  let since = null;
+  return (f, now, heard) => {
+    for (; i < covers.length; i++, since = null) {
+      const { from, to, swap } = covers[i];
+      const came = swap === undefined ? -Infinity : heard(swap);
+      if (f < from) return { f, early: swap !== undefined && came !== null, soon: swap !== undefined && f > from - 12 };
+      if (since !== null && f >= to && ((came !== null && now - came >= SETTLE_MS) || now - since > WAIT_MS)) continue;
+      since ??= now;
+      return { f: f < to ? f : (from + to) / 2, early: false };
+    }
+    return { f, early: false };
+  };
+}
+
 /** Drawn once at a good size, then only placed. */
 function sprite(cache, make, kind, tones) {
   const key = kind + tones;

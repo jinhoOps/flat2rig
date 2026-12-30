@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain page script, not part of the app's own code
-import { armAt, createScene, curve, noise, track, whip } from "../src-tauri/src/engine_host/stage/scene.js";
+import { armAt, createCover, createScene, curve, noise, track, whip } from "../src-tauri/src/engine_host/stage/scene.js";
 
 /** A 2D context that writes down what is drawn. */
 function canvas(width: number, height: number, log: string[] = []) {
@@ -134,5 +134,48 @@ describe("an arm that swings a ribbon blade", () => {
     expect(at(14)).toEqual(at(17));
     expect(at(20)).toEqual(at(23));
     expect(at(17)).not.toEqual(at(19));
+  });
+});
+
+describe("a change of her drawing behind a cover", () => {
+  const covers = [{ from: 5, to: 7, swap: 6 }, { from: 20, to: 21 }];
+  /** Pictures `gap` ms apart (24 a second is 1000/24), the app's message heard at `sent`; which are drawn. */
+  const play = (gap: number, sent = 6 * (1000 / 24), stall: [number, number] = [1e9, 0]) => {
+    const cover = createCover(covers);
+    const drawn: { f: number; now: number; early: boolean }[] = [];
+    for (let k = 0; k < 40; k++) {
+      let now = k * gap + 28;
+      if (now > stall[0]) now += stall[1];
+      drawn.push({ now, ...cover(((now - 28) * 24) / 1000, now, () => (now >= sent ? sent : null)) });
+    }
+    return drawn;
+  };
+  const hides = (f: number, k: number) => f >= covers[k].from && f < covers[k].to;
+
+  it("changes nothing where every picture is drawn in time", () => {
+    play(1000 / 24).forEach((p, k) => expect(p.f).toBeCloseTo(k, 6));
+  });
+
+  it("draws every cover before what comes after it, at any pace and after a stop", () => {
+    for (const gap of [1000 / 60, 1000 / 30, 1000 / 20, 1000 / 15, 200])
+      for (const from of [1e9, 50, 150, 190, 240, 780, 820]) {
+        const drawn = play(gap, undefined, [from, 200]);
+        for (const k of [0, 1]) {
+          const after = drawn.findIndex((p) => p.f >= covers[k].to);
+          if (after >= 0) expect(drawn.slice(0, after).some((p) => hides(p.f, k))).toBe(true);
+        }
+      }
+  });
+
+  it("waits behind the cover for a change that comes late, but not for ever", () => {
+    const late = play(1000 / 24, 420);
+    for (const p of late) if (p.now < 450 && p.f >= 7) throw Error(`seen at ${p.now}`);
+    expect(play(1000 / 24, 1e9).some((p) => p.f >= 7)).toBe(true);
+  });
+
+  it("shows her as she was when the change comes before its cover", () => {
+    const drawn = play(1000 / 24, 100);
+    expect(drawn.filter((p) => p.f < 5 && p.now >= 100).every((p) => p.early)).toBe(true);
+    expect(drawn.filter((p) => p.f >= 5).some((p) => p.early)).toBe(false);
   });
 });

@@ -4,7 +4,7 @@
 // During the move the canvas takes the place of the engine's page: it draws the engine's picture, the strokes and the
 // close-ups together, 24 (or 30) times a second, so that everything seen changes at once. The engine goes on at full
 // speed underneath and is seen again the moment the move is over, is cut off, or anything here goes wrong.
-import { createScene, FPS } from "./scene.js";
+import { createCover, createScene, FPS } from "./scene.js";
 
 /** Shown this much late, so that what the app sends for a picture has arrived. */
 const LATE_MS = 28;
@@ -77,15 +77,26 @@ function heard(text) {
     const scene = scenes.get(character);
     if (!scene || !(Number(at) < BEGIN_MS)) return;
     const fps = Number(query.get("fps")) || scene.data.fps || FPS;
-    move = { scene: createScene(scene.data, scene.images, makeCanvas), length: scene.data.length ?? 5 * FPS, gap: 1000 / fps, shown: -1, began };
+    move = { scene: createScene(scene.data, scene.images, makeCanvas), length: scene.data.length ?? 5 * FPS, gap: 1000 / fps, shown: -1, began, cover: createCover(scene.data.covers), changes: [] };
   }
   // The message that was held up least tells best when it began.
   move.began = Math.min(move.began, began);
   Object.assign(move, { place: Number(at), placeAt: Number(played) });
+  if (message.payload?.props) move.changes.push([Number(at), performance.now()]);
+}
+
+/** The engine's picture as it was last shown. */
+const kept = makeCanvas(0, 0);
+function keep(live) {
+  if (kept.width !== live.width || kept.height !== live.height) Object.assign(kept, { width: live.width, height: live.height });
+  const pen = kept.getContext("2d");
+  pen.clearRect(0, 0, kept.width, kept.height);
+  pen.drawImage(live, 0, 0);
 }
 
 function stop() {
   move = null;
+  kept.width = 0;
   canvas.style.display = "none";
   frame.style.opacity = "";
 }
@@ -97,14 +108,17 @@ function tick() {
   const n = Math.floor((move.place + played - move.placeAt) / move.gap);
   if (n < 0 || n === move.shown) return;
   move.shown = n;
-  const f = (n * move.gap * FPS) / 1000;
-  if (f >= move.length) return stop();
+  const due = (n * move.gap * FPS) / 1000;
+  if (due >= move.length) return stop();
   const began = performance.now();
+  const { changes } = move;
+  const { f, early, soon } = move.cover(due, began, (swap) => changes.find(([at]) => at >= (swap * 1000) / FPS - 1)?.[1] ?? null);
   try {
     const [width, height] = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)];
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     const live = [...frame.contentDocument.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    move.scene.draw(ctx, f, { width, height, live, props, Path: Path2D, ...placed });
+    if (live && soon && !early) keep(live);
+    move.scene.draw(ctx, f, { width, height, live: early && kept.width === live?.width ? kept : live, props, Path: Path2D, ...placed });
     canvas.style.display = "block";
     frame.style.opacity = "0";
   } catch (error) {
