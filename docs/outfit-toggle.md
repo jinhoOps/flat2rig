@@ -62,7 +62,7 @@ PSD 레이어 이름이 귀걸이(`earring`)면 앱이 좌우로 나눠 `hair_ba
 `swing`에 `skill`이 있으면 팔을 들어도 시작하지 않는다. 방송 화면의 「○○ 기술」 버튼이나 단축키(기본 `Alt+V`)로만 시작하고, 재생 중에 다시 누르면 무시한다.
 
 ```json
-{ "item": "sword", "hide": ["body_sword_hilt", "arm_R_coat", "arm_R_up"], "turn": [[0, 0], [5000, 0]],
+{ "item": "sword", "hide": ["body_sword_hilt", "arm_R_coat", "arm_R_coat_open"], "turn": [[0, 0], [5000, 0]],
   "held": [[200, ["body_sw_b0", "body_sw_f0"]], [240, ["body_sw_b1", "body_sw_f1"]]],
   "skill": { "cuts": [1000, 4000, 5000], "lasts": [1000, 3000, 1000],
     "fromOpen": [[200, ["body_sw_b80"]], [480, []]], "toOpen": [[4660, ["body_sw_b86"]], [4940, []]] } }
