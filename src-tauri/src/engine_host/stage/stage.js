@@ -21,6 +21,9 @@ const ctx = canvas.getContext("2d");
 const makeCanvas = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
 
 const scenes = new Map();
+/** When the scene of a character was last asked for. */
+const asked = new Map();
+const AGAIN_MS = 5000;
 let character = query.get("char");
 let move = null;
 /** Which parts are switched on and off, as the app says: the accessories of a drawn figure follow. */
@@ -31,8 +34,9 @@ const stats = { pictures: 0, ms: 0, worst: 0, times: [] };
 
 /** The scene of a character with its pictures, ready before it is needed; null without one. */
 async function load(id) {
-  if (!id || scenes.has(id)) return;
-  scenes.set(id, null);
+  // One that was not to be had, as while the engine is still starting, is asked for again after a while.
+  if (!id || scenes.get(id) || performance.now() - (asked.get(id) ?? -Infinity) < AGAIN_MS) return;
+  asked.set(id, performance.now());
   try {
     const home = `/characters/${encodeURIComponent(id)}`;
     const response = await fetch(`${home}/f2r-fx.json`);
@@ -69,6 +73,7 @@ function heard(message) {
   const began = performance.now() - Number(played);
   if (!move) {
     const scene = scenes.get(character);
+    if (!scene) void load(character);
     if (!scene || !(Number(at) < BEGIN_MS)) return;
     const fps = Number(query.get("fps")) || scene.data.fps || FPS;
     move = { scene: createScene(scene.data, scene.images, makeCanvas), length: scene.data.length ?? 5 * FPS, gap: 1000 / fps, shown: -1, began, cover: createCover(scene.data.covers), changes: [] };
