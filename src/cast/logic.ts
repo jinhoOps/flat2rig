@@ -35,7 +35,7 @@ export const OUTFIT_SLOT = { id: "outfit", label: "옷 갈아입기" } as const;
 export type WearSlot = (typeof ITEM_SLOTS)[number]["id"] | typeof OUTFIT_SLOT.id;
 
 /** The move that goes with the shown clothes (a sword drawn, used and put back). */
-export const SKILL_SLOT = { id: "skill", label: "기술" } as const;
+export const SKILL_SLOT = { id: "skill", label: "궁극기" } as const;
 
 // ---- Hotkeys ----
 

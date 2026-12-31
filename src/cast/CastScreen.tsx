@@ -454,7 +454,7 @@ export default function CastScreen() {
                     title={hasSkill ? undefined : `「${skillItem?.name}」 켜면 할 수 있어요`}
                     onClick={playSkill}
                   >
-                    {skillItem?.name} 기술{playing ? " 하는 중…" : ""}
+                    {skillItem?.name} 궁극기{playing ? " 하는 중…" : ""}
                   </button>
                   {keyButton(SKILL_SLOT.id)}
                 </div>
