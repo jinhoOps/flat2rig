@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Pose, PosePoint } from "../src/cast/arms";
-import { armHeld, createHeld, swingDegrees, swingHeld, swingLength, SWING_START_MS, SWING_STOP_MS } from "../src/cast/swing";
+import type { ArmPose, Pose, PosePoint } from "../src/cast/arms";
+import type { WearSkill } from "../src/engine-live/wear";
+import { armHeld, createHeld, skillHeld, skillLength, skillMove, skillPlace, swingDegrees, swingHeld, swingLength, SWING_START_MS, SWING_STOP_MS } from "../src/cast/swing";
 
 const seen = (x: number, y: number): PosePoint => [x, y, 0.9];
 const lost = (x: number, y: number): PosePoint => [x, y, 0.2];
@@ -34,5 +35,39 @@ describe("swinging the pole", () => {
     for (let i = 1; i < at.length; i++) expect(Math.abs(at[i] - at[i - 1])).toBeLessThan(3);
     const held: [number, string[]][] = [[300, ["behind"]], [500, ["before"]], [1200, []]];
     expect([0, 299, 300, 700, 1200].map((ms) => swingHeld(ms, held))).toEqual([[], [], ["behind"], ["before"], []]);
+  });
+});
+
+describe("a skill of three stretches", () => {
+  const skill: WearSkill = { cuts: [1000, 4000, 5000], fromOpen: [[100, ["down"]], [400, []]], toOpen: [[4600, ["up"]], [4900, []]] };
+
+  it("plays each stretch in the time it is given", () => {
+    expect([0, 1000, 2500, 4999, 5000].map((ms) => skillPlace(ms, skill))).toEqual([0, 1000, 2500, 4999, 5000]);
+    expect(skillLength(skill)).toBe(5000);
+    const slow: WearSkill = { ...skill, lasts: [500, 6000, 1000] };
+    expect([0, 250, 500, 3500, 6500, 7000, 9000].map((ms) => skillPlace(ms, slow))).toEqual([0, 500, 1000, 2500, 4000, 4500, 5000]);
+    expect(skillLength(slow)).toBe(7500);
+  });
+
+  it("starts from and ends in the way the arm is held", () => {
+    const held: [number, string[]][] = [[0, []], [200, ["reach"]], [500, ["draw"]], [4500, ["back"]], [4950, []]];
+    const at = (ms: number, from: ArmPose, to: ArmPose) => skillHeld(ms, held, skill, from, to);
+    expect([150, 300, 450, 4700, 4950].map((ms) => at(ms, "clasped", "clasped"))).toEqual([[], ["reach"], ["reach"], ["back"], []]);
+    expect([50, 150, 450, 4550, 4700, 4950].map((ms) => at(ms, "open", "open"))).toEqual([[], ["down"], ["reach"], ["back"], ["up"], []]);
+    expect(at(150, "open", "clasped")).toEqual(["down"]);
+    expect(at(4700, "open", "clasped")).toEqual(["back"]);
+  });
+
+  it("sends the body ahead of the engine's easing, so that it arrives in time", () => {
+    const moving: WearSkill = { ...skill, move: { ParamBodyPosX: [[0, 0], [1000, 0], [1200, 1], [2000, 1], [2400, 0], [5000, 0]], ParamAngleX: [[0, 0], [5000, 5]] } };
+    expect(Object.keys(skillMove(500, moving, true))).toEqual(["ParamBodyPosX"]);
+    expect(Object.keys(skillMove(500, moving, false))).toEqual(["ParamBodyPosX", "ParamAngleX"]);
+    let [body, worst] = [0, 0];
+    for (let ms = 0; ms < 5000; ms += 10) {
+      body += (skillMove(ms, moving, true).ParamBodyPosX - body) * (1 - Math.exp(-8.5 * 0.01));
+      worst = Math.max(worst, Math.abs(body - swingDegrees(ms, moving.move!.ParamBodyPosX)));
+    }
+    expect(worst).toBeLessThan(0.06);
+    expect(skillMove(500, skill, false)).toEqual({});
   });
 });

@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import * as host from "../engineHost";
-import { setArms } from "../engine-live/store";
+import { setArms, setFaceFollowed } from "../engine-live/store";
 import { closeTracker, onTracker, openTracker } from "./api";
 import { createArms, drawnPoints, LOST_MS, type ArmPose, type ArmSetup, type Pose } from "./arms";
 import { armHeld, createHeld } from "./swing";
@@ -129,10 +129,12 @@ export default function TrackingPanel({
         return;
       }
       setTracker(next);
+      setFaceFollowed(next.camera === "on");
       if (next.cameras?.length || next.mics?.length) setDevices({ cameras: next.cameras ?? [], mics: next.mics ?? [] });
     });
     return () => {
       void listening.then((off) => off());
+      setFaceFollowed(false);
       setArms(null);
       // The camera goes off with the broadcast screen.
       void closeTracker().catch(() => {});

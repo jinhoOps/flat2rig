@@ -340,6 +340,7 @@ impl EngineHost {
                 dir.display()
             ));
         }
+        let config = super::stage::config(dir);
         let node = require_node()?;
         let deadline = Instant::now() + timeout;
         let start = super::first_port();
@@ -352,7 +353,7 @@ impl EngineHost {
                 .args([
                     "node_modules/vite/bin/vite.js",
                     "--config",
-                    "config/vite.config.ts",
+                    config,
                     "--host",
                     "127.0.0.1",
                     "--port",

@@ -34,9 +34,10 @@ import {
   motionPlace,
   motionSeconds,
 } from "./logic";
-import { nextOutfit, readWear, swingOf, switchItem, wearProps, writeWear, type PackWear, type WearChoice, type WearChoices, type WearSwing } from "./wear";
+import { nextOutfit, readWear, swingOf, switchItem, wearProps, writeWear, type PackWear, type WearChoice, type WearChoices, type WearSkill, type WearSwing } from "./wear";
 import { armDrawing, armLimit, type ArmParts, type ArmPose } from "../cast/arms";
-import { SWING_REST_MS, SWING_TICK_MS, swingDegrees, swingHeld, swingLength, swingValue } from "../cast/swing";
+import { SKILL_TICK_MS, SWING_REST_MS, SWING_TICK_MS, skillClip, skillHeld, skillLength, skillMove, skillPlace, swingDegrees, swingHeld, swingLength, swingValue } from "../cast/swing";
+import { steadyInterval } from "../cast/steadyTimer";
 
 export const DIR_KEY = "flat2rig.engineDir";
 export const CHARACTER_KEY = "flat2rig.engineCharacter";
@@ -102,6 +103,8 @@ export interface EngineState {
   motion: string | null;
   /** What each character has on, where the user changed it. */
   wear: WearChoices;
+  /** The clothes' own move is being played. */
+  skill: boolean;
 }
 
 const LIVE_OFF: LiveState = {
@@ -132,6 +135,7 @@ const initial = (): EngineState => ({
   talking: false,
   motion: null,
   wear: readWear(),
+  skill: false,
 });
 
 let state = initial();
@@ -628,9 +632,13 @@ export async function syncCast() {
 
 // ---- Controls ----
 
-const sendParams = latestOnly((params: Record<string, number> | null) =>
-  host.engineAgentState({ params }),
-);
+/** Everything held has to be let go of once before the next values: only then does the engine ease back from it. */
+let letGo = false;
+const sendParams = latestOnly(async (params: Record<string, number> | null) => {
+  if (letGo && params) await host.engineAgentState({ params: null });
+  letGo = false;
+  return host.engineAgentState({ params, ...skillTag() });
+});
 let lastSent = "null";
 
 function hold(params: Record<string, number> | null) {
@@ -663,7 +671,8 @@ function current() {
   const params = controlParams(state.mode, state.sliders, pointerAt, id && { id, blush, laughed });
   // A motion held frame by frame (see streamMotion) is under our face and the streamer's arms.
   const base = streamFrame ? { ...streamFrame, ...params } : params;
-  return arms ? { ...base, ...arms } : base;
+  // A skill moves the body over what is held; the arm it does not draw moves with it.
+  return arms || skill ? { ...base, ...arms, ...skill?.body } : base;
 }
 
 /** A change of one step (0.14° on screen) is the pose model trembling, not an arm moving. */
@@ -727,7 +736,7 @@ function sendArmProps(poses: Poses = armPoses, has = partsOf()) {
 
 function sendProps(props: Record<string, boolean>) {
   propsSent = propsSent
-    .then(() => host.engineAgentState({ props }))
+    .then(() => host.engineAgentState({ props, ...skillTag() }))
     // A stopped engine is noticed elsewhere, and the next repeat makes up for a lost one.
     .catch(() => {});
   return propsSent;
@@ -781,7 +790,7 @@ let loadingUntil = 0;
 
 const shownWear = () => state.packs.find((p) => p.id === state.character)?.wear;
 /** Arm switches with the clothes over them. */
-const dressed = (props: Record<string, boolean>, held = swing?.held) => {
+const dressed = (props: Record<string, boolean>, held = swing?.held ?? skill?.held) => {
   const wear = shownWear();
   const own = partIds(state.character);
   const hidden = state.packs.find((p) => p.id === state.character)?.hidden;
@@ -841,6 +850,7 @@ async function undress(before: string | undefined) {
   const last = partIds(before);
   blend = next && last && before !== state.character ? { until: Date.now() + BLEND_MS, parts: new Set([...next].filter((id) => last.has(id))) } : null;
   cutSwing();
+  endSkill(false);
   if (!worn) return;
   const props = wearProps(worn.wear, {}, armProps(["clasped", "clasped"], worn.has));
   for (const item of worn.wear.items) for (const part of item.parts) props[part] = true;
@@ -859,6 +869,7 @@ function setWear(change: (wear: PackWear, choice: WearChoice) => WearChoice) {
   set({ wear: next });
   // Taken off in the middle of a swing: there is nothing left to swing.
   if (!shownSwing()) cutSwing();
+  if (!shownSkill()) endSkill(false);
   void sendWear();
 }
 
@@ -884,7 +895,11 @@ let swing: { start: number; spec: WearSwing; held: string[]; then: (() => void) 
 /** When the last one ended. */
 let swungAt = 0;
 
-const shownSwing = () => swingOf(shownWear(), state.wear[state.character ?? ""] ?? {});
+const shownCarried = () => swingOf(shownWear(), state.wear[state.character ?? ""] ?? {});
+const shownSwing = () => {
+  const spec = shownCarried();
+  return spec?.skill ? undefined : spec;
+};
 
 function dropSwing() {
   clearInterval(swing?.timer);
@@ -935,8 +950,140 @@ function stopResend() {
  */
 let closeAgain: ReturnType<typeof setTimeout> | undefined;
 
+// ---- A skill ----
+
+/*
+ * A move started by a key (WearSkill). Both arms stay as they are drawn while it is played, the one that moves
+ * eased to where its drawing is not turned; what the camera says meanwhile is kept and taken up at the end.
+ */
+interface Skill {
+  start: number;
+  spec: WearSwing & { skill: WearSkill };
+  held: string[];
+  /** How the moving arm is drawn before it, and once known after it. */
+  from: ArmPose;
+  to: ArmPose | null;
+  /** What the arms would do now; null while they are not followed. */
+  arms: { values: { ParamArmL: number; ParamArmR: number }; poses: Poses } | null;
+  /** The rest of the body at this moment (WearSkill.move). */
+  body: Record<string, number>;
+  /** The engine plays it as a performance, so that the eyes do not blink (see skillClip). */
+  clip: boolean;
+  stop: () => void;
+}
+let skill: Skill | null = null;
+/** The page with the scene has to be told that it is over (see `stage/stage.js`). */
+let skillOver = false;
+
+/** Names a message after the place in the move, by which the page keeps time; `c`: a camera is followed (see `stage/stage.js`). */
+function skillTag(): { requestId?: string } {
+  if (skill) {
+    const ms = Date.now() - skill.start;
+    return { requestId: `f2r-skill:${Math.round(skillPlace(ms, skill.spec.skill))}:${ms}${skill.arms || faceFollowed ? ":c" : ""}` };
+  }
+  if (!skillOver) return {};
+  skillOver = false;
+  return { requestId: "f2r-skill:end" };
+}
+
+const shownSkill = () => {
+  const spec = shownCarried();
+  return spec?.skill ? (spec as Skill["spec"]) : undefined;
+};
+let faceFollowed = false;
+/** The camera shows a face: its own turning and blinking go on during a skill. */
+export const setFaceFollowed = (on: boolean) => {
+  faceFollowed = on;
+  if (on) dropClip();
+};
+
+/** Ends the performance of a skill; what is held for it goes on from there. */
+function dropClip() {
+  if (!skill?.clip) return;
+  skill.clip = false;
+  void host.engineAgentInterrupt({ target: "all" }).catch(() => {});
+}
+
+/** Performs the skill where the eyes are nobody's: no face followed, no smile held, no motion or voice playing. */
+function performSkill(base: Record<string, number> | null) {
+  if (!skill || faceFollowed || state.smile || opening || state.motion || state.talking) return;
+  const keyframes = skillClip(skill.spec.skill, base ?? {});
+  if (!keyframes) return;
+  skill.clip = true;
+  // Without it the move is still there, held step by step.
+  void host.engineAgentPerform({ mode: "interrupt", target: "all", keyframes }).catch(() => {});
+}
+
+const drawnRight = (poses: Poses) => armDrawing(poses[1], partsOf());
+
+function skillTick() {
+  if (!skill) return;
+  const { spec, start } = skill;
+  const ms = Date.now() - start;
+  if (ms >= skillLength(spec.skill)) return endSkill();
+  const at = skillPlace(ms, spec.skill);
+  // Decided once, a little before it matters, so that an arm moving at the end does not change the way back.
+  if (at >= spec.skill.cuts[1]) skill.to ??= skill.arms ? drawnRight(skill.arms.poses) : "clasped";
+  skill.body = skillMove(ms, spec.skill, faceFollowed);
+  hold(current());
+  const held = skillHeld(at, spec.held, spec.skill, skill.from, skill.to ?? "clasped");
+  if (String(held) === String(skill.held)) return;
+  skill.held = held;
+  void sendProps(dressed(armProps(armsNow(), partsOf())));
+}
+
+/** Gives the arms back, at its end or in the middle of it; `send`: with their drawings, when nobody else does. */
+function endSkill(send = true) {
+  if (!skill) return;
+  // Broken off: its performance would go on without it.
+  if (Date.now() - skill.start < skillLength(skill.spec.skill)) dropClip();
+  const { stop, arms: now, body } = skill;
+  stop();
+  skill = null;
+  skillOver = true;
+  set({ skill: false });
+  // Not turned, as the last picture was: from here the engine eases on.
+  arms = { ...NO_ARMS, ParamArmL: body.ParamArmL ?? arms?.ParamArmL ?? 0 };
+  // From here into what the engine follows itself.
+  letGo = Object.keys(body).length > 0;
+  if (!now) armPoses = ["clasped", "clasped"];
+  else armPoses = now.poses;
+  outKey = JSON.stringify(armProps(armPoses, partsOf()));
+  outHas = partsOf();
+  if (send) void sendProps(dressed(armProps(armPoses, partsOf())));
+  if (now) setArms(now.values, now.poses);
+  else setArms(null);
+}
+
+/** Plays the clothes' own move, from the button or its key; nothing while it is played already or cannot be. */
+export function playSkill() {
+  const spec = shownSkill();
+  if (!spec || skill || state.status?.state !== "running") return;
+  const poses = armsNow();
+  skill = {
+    start: Date.now(),
+    spec,
+    held: [],
+    from: drawnRight(poses),
+    to: null,
+    body: {},
+    clip: false,
+    arms: resend && arms ? { values: { ParamArmL: arms.ParamArmL, ParamArmR: arms.ParamArmR }, poses } : null,
+    stop: steadyInterval(skillTick, SKILL_TICK_MS),
+  };
+  set({ skill: true });
+  arms = { ParamArmL: arms?.ParamArmL ?? 0, ParamArmR: 0 };
+  if (state.motion && !streamTimer) return streamMotion();
+  performSkill(current());
+  hold(current());
+}
+
 /** `held`: an arm is seen from elbow to wrist (see cast/swing.ts). */
 export function setArms(values: { ParamArmL: number; ParamArmR: number } | null, poses: Poses = REST_POSES, held = false) {
+  if (skill) {
+    skill.arms = values && { values, poses };
+    return;
+  }
   if (!values && swing) {
     swing.then = () => setArms(null);
     return;

@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 const MAX_FILES: usize = 512;
 const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PACK_BYTES: usize = 512 * 1024 * 1024;
+/// A character's scene, read by `stage/stage.js`.
+const SCENE_FILE: &str = "f2r-fx.json";
 const ROOTS: [&str; 2] = ["src/characters", "public/characters"];
 
 #[derive(Deserialize, Clone, Debug)]
@@ -111,6 +113,28 @@ pub struct WearSwing {
     pub turn: Vec<(f64, f64)>,
     /// The parts held from when on: (ms, parts).
     pub held: Vec<(f64, Vec<String>)>,
+    /// Played by a key or a button instead of by the streamer's arm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<WearSkill>,
+}
+
+/// A move with a beginning, a middle and an end (see `WearSkill` in `wear.ts`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WearSkill {
+    /// Where each of the three is over in `held` (ms).
+    pub cuts: [f64; 3],
+    /// How long each is played (ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lasts: Option<[f64; 3]>,
+    /// Held at first, or at the end, when the arm is raised outside the move.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub from_open: Vec<(f64, Vec<String>)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub to_open: Vec<(f64, Vec<String>)>,
+    /// The rest of the body: engine parameter to its way, as (ms, value).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub r#move: BTreeMap<String, Vec<(f64, f64)>>,
 }
 
 /// Where each arm drawing is drawn: tilt is measured from it. A drawing left out uses the app's default.
@@ -230,6 +254,7 @@ pub(super) fn allowed_pack_path(id: &str, path: &str) -> bool {
     };
     rest == "rig.json"
         || rest == "avatar.png"
+        || rest == SCENE_FILE
         || rest.strip_prefix("parts/").is_some_and(valid_part_name)
 }
 
@@ -482,7 +507,28 @@ fn short_name(raw: &serde_json::Value, id: &str) -> String {
 const MAX_WEAR: usize = 24;
 const MAX_SWING_DEG: f64 = 180.0;
 const MAX_SWING_MS: f64 = 20_000.0;
-const MAX_SWING_STEPS: usize = 64;
+const MAX_SWING_STEPS: usize = 256;
+const MIN_SKILL_MS: f64 = 100.0;
+/// What a skill may move, and how far.
+const SKILL_MOVES: [(&str, f64); 17] = [
+    ("ParamMouthForm", 1.0),
+    ("ParamEyeLOpen", 1.0),
+    ("ParamEyeROpen", 1.0),
+    ("ParamBrowLY", 1.0),
+    ("ParamBrowRY", 1.0),
+    ("ParamBrowLAngle", 1.0),
+    ("ParamBrowRAngle", 1.0),
+    ("ParamBodyPosX", 1.0),
+    ("ParamBodyPosY", 1.0),
+    ("ParamBodyPosZ", 1.0),
+    ("ParamBodyAngleX", 15.0),
+    ("ParamBodyAngleY", 10.0),
+    ("ParamBodyAngleZ", 12.0),
+    ("ParamAngleX", 30.0),
+    ("ParamAngleY", 30.0),
+    ("ParamAngleZ", 30.0),
+    ("ParamArmL", 4.0),
+];
 
 /// `flat2rig.wear`: a part the rig does not have is left out, and so is an item left with none.
 fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
@@ -522,6 +568,36 @@ fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
                     .collect::<Vec<_>>()
             })
         };
+        let held = |v: &serde_json::Value| -> Option<Vec<(f64, Vec<String>)>> {
+            let steps = steps(v)?.into_iter();
+            Some(steps.map(|(ms, parts)| (ms, list(&parts))).collect())
+        };
+        let three = |v: &serde_json::Value| -> Option<[f64; 3]> {
+            let ms: Vec<f64> = v.as_array()?.iter().filter_map(|n| n.as_f64()).collect();
+            let ms: [f64; 3] = ms.try_into().ok()?;
+            let within = ms.iter().all(|n| (MIN_SKILL_MS..=MAX_SWING_MS).contains(n));
+            within.then_some(ms)
+        };
+        // A move that cannot be read leaves nothing to swing: it must not turn into one that follows the arm.
+        let skill = match &v["skill"] {
+            serde_json::Value::Null => None,
+            s => Some(WearSkill {
+                cuts: three(&s["cuts"]).filter(|c| c[0] < c[1] && c[1] < c[2])?,
+                lasts: three(&s["lasts"]),
+                from_open: held(&s["fromOpen"]).unwrap_or_default(),
+                to_open: held(&s["toOpen"]).unwrap_or_default(),
+                r#move: SKILL_MOVES
+                    .iter()
+                    .filter_map(|(id, max)| {
+                        let way = steps(&s["move"][*id])?
+                            .into_iter()
+                            .map(|(ms, v)| Some((ms, v.as_f64()?.clamp(-max, *max))))
+                            .collect::<Option<Vec<_>>>()?;
+                        (way.len() > 1).then(|| (id.to_string(), way))
+                    })
+                    .collect(),
+            }),
+        };
         let swing = WearSwing {
             item: motion_id(&v["item"])?,
             hide: list(&v["hide"]),
@@ -529,10 +605,8 @@ fn wear(manifest: &serde_json::Value, rig: &[String]) -> Option<PackWear> {
                 .into_iter()
                 .map(|(ms, d)| Some((ms, d.as_f64().filter(|d| d.abs() <= MAX_SWING_DEG)?)))
                 .collect::<Option<_>>()?,
-            held: steps(&v["held"])?
-                .into_iter()
-                .map(|(ms, parts)| (ms, list(&parts)))
-                .collect(),
+            held: held(&v["held"])?,
+            skill,
         };
         (swing.turn.len() > 1 && swing.held.iter().any(|(_, p)| !p.is_empty())).then_some(swing)
     };
@@ -596,6 +670,7 @@ fn read_pack(folder: &Path, id: &str) -> Result<Vec<PackFile>, String> {
         format!("src/characters/{id}/pack.json"),
         format!("public/characters/{id}/rig.json"),
         format!("public/characters/{id}/avatar.png"),
+        format!("public/characters/{id}/{SCENE_FILE}"),
     ];
     let parts = format!("public/characters/{id}/parts");
     if let Ok(entries) = std::fs::read_dir(folder.join(&parts)) {
@@ -715,6 +790,13 @@ fn rig_part_ids(rig: &Path) -> (Vec<String>, Vec<String>) {
 }
 
 /// Our own packs.
+/// Whether a character brings a scene, which only our page shows (`stage.rs`).
+pub(super) fn any_scene(dir: &Path) -> bool {
+    folders(dir, &ROOTS[1..], valid_pack_id)
+        .iter()
+        .any(|id| dir.join(ROOTS[1]).join(id).join(SCENE_FILE).is_file())
+}
+
 pub(super) fn list(dir: &Path) -> Vec<PackSummary> {
     summaries(dir, folders(dir, &ROOTS, valid_pack_id))
 }

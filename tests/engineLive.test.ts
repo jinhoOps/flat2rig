@@ -849,6 +849,15 @@ describe("clothes and accessories", () => {
     expect(wearProps(pajamas, {}, raised)).toMatchObject({ arm_R: false, arm_R_open: true, arm_R_p: false });
   });
 
+  it("gives back a part of the face that a move put away", () => {
+    const [hoodie, panda] = pajamas.outfits;
+    const face = { ...pajamas, outfits: [hoodie, { ...panda, swing: { ...panda.swing!, hide: ["pole_back", "mouth_closed"], held: [[300, ["mouth_line"]], [1400, ["mouth_closed"]], [1500, []]] as [number, string[]][] } }] };
+    expect(wearProps(face, { outfit: "panda" }, {}, ["mouth_line"])).toMatchObject({ mouth_closed: false, mouth_line: true });
+    // Said aloud: the engine keeps a part it was told to hide hidden.
+    expect(wearProps(face, { outfit: "panda" })).toMatchObject({ mouth_closed: true, mouth_line: false, pole_back: true });
+    expect(wearProps(face, {})).toMatchObject({ mouth_closed: true, mouth_line: false, pole_back: false });
+  });
+
   describe("swinging what the clothes carry", () => {
     const params = () => calls(host.engineAgentState).filter((b) => b.params).map((b) => (b.params as Record<string, number>).ParamArmR);
     const still = { ParamArmL: 0.3, ParamArmR: -0.4 };
@@ -925,6 +934,175 @@ describe("clothes and accessories", () => {
       await tick();
       expect(params().at(-1)).toBe(-0.4);
       expect(props().at(-1)).toMatchObject({ pole_back: false, arm_R_pole: false, arm_R_p: true, arm_R_open: false });
+    });
+
+    describe("a skill, played by its key", () => {
+      const steps = [[200, ["arm_R_s1"]], [1000, ["arm_R_s2"]], [4000, ["arm_R_s1"]], [4900, ["arm_R_s1"]]] as [number, string[]][];
+      const sword = { ...pajamas, outfits: [pajamas.outfits[0], { ...pajamas.outfits[1], swap: { ...pajamas.outfits[1].swap, arm_L_open: "arm_L_po", arm_R_open: "arm_R_po" },
+        swing: { item: "pole", hide: ["pole_back", "arm_R_p", "arm_R_po"], turn: [[0, 0], [5000, 0]] as [number, number][], held: steps,
+          skill: { cuts: [1000, 4000, 5000] as [number, number, number], fromOpen: [[200, ["arm_R_down"]], [400, []]] as [number, string[]][], toOpen: [[4600, ["arm_R_down"]]] as [number, string[]][] } } }] };
+      const last = () => calls(host.engineAgentState).filter((b) => "params" in b).at(-1)!.params as Record<string, number> | null;
+      const shown = () => Object.entries(props().at(-1)!).filter(([id, on]) => on && /^arm_R|^pole/.test(id)).map(([id]) => id).sort();
+      const other = { ParamArmL: -0.2, ParamArmR: 0.5 };
+      beforeEach(async () => {
+        host.engineListPacks.mockResolvedValue([{ id: "f2r-dress", openArms: true, restArms: true, wear: sword, motions: [greet] }, { id: "f2r-plain" }]);
+        await store.refreshStatus();
+        await tick();
+      });
+      afterEach(() => tick(5100));
+
+      it("names what it sends by the place in the move, and says once that it is over", async () => {
+        const tags = () => calls(host.engineAgentState).flatMap((b) => ("requestId" in b ? [b.requestId as string] : []));
+        store.playSkill();
+        await tick(5100);
+        const places = tags().slice(0, -1).map((t) => t.split(":").map(Number).slice(1));
+        expect(tags().every((t) => t.startsWith("f2r-skill:"))).toBe(true);
+        expect(places.length).toBeGreaterThan(3);
+        expect(places.every(([at, played]) => at === played && at < 5000)).toBe(true);
+        expect(tags().filter((t) => t === "f2r-skill:end")).toHaveLength(1);
+        expect(tags().at(-1)).toBe("f2r-skill:end");
+      });
+
+      it("leaves the arms to the camera until the key, whatever they do", async () => {
+        store.setArms(still, OPEN, true);
+        await tick(SWING_REST_MS);
+        expect([last(), shown(), store.getEngineState().skill]).toEqual([still, ["arm_R_po", "pole_back"], false]);
+      });
+
+      it("is made of three stretches, rests the arms only, and gives them back as they are by then", async () => {
+        store.setArms(still, OPEN, true);
+        await tick();
+        store.playSkill();
+        await tick(100);
+        // Still the raised arm, on its way to where the first picture has it.
+        expect([last(), shown(), store.getEngineState().skill]).toEqual([{ ParamArmL: 0.3, ParamArmR: 0 }, ["arm_R_po", "pole_back"], true]);
+        await tick(200);
+        expect(shown()).toEqual(["arm_R_down"]);
+        await tick(200);
+        expect(shown()).toEqual(["arm_R_s1"]);
+        store.setArms(null); // lost
+        await tick(1000);
+        store.playSkill(); // again in the middle: nothing starts over
+        await tick();
+        expect(shown()).toEqual(["arm_R_s2"]);
+        store.setArms(other, ["open", "open"], true); // and found again
+        await tick(2000);
+        expect([last(), shown()]).toEqual([{ ParamArmL: 0.3, ParamArmR: 0 }, ["arm_R_s2"]]);
+        await tick(700);
+        expect(shown()).toEqual(["arm_R_s1"]);
+        await tick(500);
+        expect(shown()).toEqual(["arm_R_down"]); // back up to the raised arm
+        await tick(400);
+        expect([last(), shown(), store.getEngineState().skill]).toEqual([other, ["arm_R_po", "pole_back"], false]);
+        expect(props().at(-1)).toMatchObject({ arm_L_po: true, arm_L_p: false });
+        for (const p of props()) expect(["pole_back", "arm_R_s1", "arm_R_s2", "arm_R_down"].filter((id) => p[id]), "one sword at a time").toHaveLength(1);
+      });
+
+      it("works without a camera, and lets go of the arms after it", async () => {
+        store.playSkill();
+        await tick(300);
+        expect(shown()).toEqual(["arm_R_s1"]);
+        await tick(4600);
+        expect(shown()).toEqual(["arm_R_s1"]);
+        await tick(200);
+        expect([last(), shown()]).toEqual([null, ["arm_R_p", "pole_back"]]);
+      });
+
+      it("moves the rest of the body, but never the head of someone on camera, and eases back", async () => {
+        const moving = structuredClone(sword) as typeof sword & { outfits: { swing?: { skill?: { move?: Record<string, [number, number][]> } } }[] };
+        moving.outfits[1].swing!.skill!.move = { ParamBodyPosX: [[0, 0], [1000, -1], [4000, -1], [5000, 0]], ParamAngleX: [[0, 0], [1000, 10], [5000, 0]], ParamArmL: [[0, 0], [1000, 1], [5000, 0]] };
+        host.engineListPacks.mockResolvedValue([{ id: "f2r-dress", openArms: true, restArms: true, wear: moving }]);
+        await store.refreshStatus();
+        store.setArms(still, OPEN, true);
+        await tick();
+        store.setFaceFollowed(true);
+        store.playSkill();
+        await tick(2000);
+        expect(last()).toMatchObject({ ParamBodyPosX: -1, ParamArmR: 0 });
+        expect(last()).not.toHaveProperty("ParamAngleX");
+        expect(last()!.ParamArmL).toBeGreaterThan(0.6);
+        await tick(3100);
+        const sent = calls(host.engineAgentState).filter((b) => "params" in b).map((b) => b.params);
+        // Let go of at once, which the engine answers by easing, then the arms alone again.
+        expect(sent.slice(-2)).toEqual([null, still]);
+        store.setFaceFollowed(false);
+        store.playSkill();
+        await tick(1000);
+        expect(last()!.ParamAngleX).toBeGreaterThan(5);
+      });
+
+      it("does not blink in a move that has the eyes, unless somebody's face is followed", async () => {
+        const seeing = structuredClone(sword) as typeof sword & { outfits: { swing?: { skill?: { move?: Record<string, [number, number][]> } } }[] };
+        seeing.outfits[1].swing!.skill!.move = { ParamAngleX: [[0, 0], [1000, 10], [5000, 0]], ParamEyeLOpen: [[0, 1], [5000, 1]], ParamEyeROpen: [[0, 1], [5000, 1]] };
+        host.engineListPacks.mockResolvedValue([{ id: "f2r-dress", openArms: true, restArms: true, wear: seeing }]);
+        await store.refreshStatus();
+        await tick();
+        store.setFaceFollowed(true);
+        store.playSkill();
+        await tick(5100);
+        expect(host.engineAgentPerform).not.toHaveBeenCalled();
+        store.setFaceFollowed(false);
+        host.engineAgentInterrupt.mockClear();
+        store.playSkill();
+        await tick(1000);
+        expect(host.engineAgentPerform).toHaveBeenCalledTimes(1);
+        const clip = calls(host.engineAgentPerform)[0].keyframes as { t: number; params: Record<string, number> }[];
+        expect(clip.at(-1)!.t).toBeCloseTo(5, 1);
+        // What is held stays held in it, and the eyes open.
+        expect(clip[0].params).toMatchObject({ ParamArmR: 0, ParamEyeLOpen: 1 });
+        expect(clip.every((k) => (k.params.ParamEyeLOpen ?? 1) === 1)).toBe(true);
+        // Few keys, though they follow the easing of held values.
+        expect(clip.length).toBeLessThan(40);
+        const turned = clip.flatMap((k) => k.params.ParamAngleX ?? []);
+        expect(Math.max(...turned)).toBeGreaterThan(8.5);
+        expect(Math.max(...turned)).toBeLessThan(10.05);
+        // A face that comes on camera in the middle of it has its eyes back at once.
+        store.setFaceFollowed(true);
+        expect(host.engineAgentInterrupt).toHaveBeenCalledTimes(1);
+        await tick(4100);
+        store.setFaceFollowed(false);
+      });
+
+      it("plays each stretch in the time the pack gives it", async () => {
+        const timed = structuredClone(sword) as typeof sword & { outfits: { swing?: { skill?: { lasts?: number[] } } }[] };
+        timed.outfits[1].swing!.skill!.lasts = [500, 600, 2000];
+        host.engineListPacks.mockResolvedValue([{ id: "f2r-dress", openArms: true, restArms: true, wear: timed }]);
+        await store.refreshStatus();
+        store.playSkill();
+        await tick(450);
+        expect(shown()).toEqual(["arm_R_s1"]);
+        await tick(100);
+        expect(shown()).toEqual(["arm_R_s2"]);
+        await tick(600);
+        expect(shown()).toEqual(["arm_R_s1"]);
+        await tick(1800);
+        expect(store.getEngineState().skill).toBe(true);
+        await tick(200);
+        expect(store.getEngineState().skill).toBe(false);
+      });
+
+      it("stops with the sword taken off, other clothes or another character, and does not start without it", async () => {
+        store.setArms(other, OPEN, true);
+        for (const [stop, back] of [[() => store.toggleItem("pole"), () => store.toggleItem("pole")], [() => store.chooseOutfit("hoodie"), () => store.chooseOutfit("panda")]]) {
+          store.playSkill();
+          await tick(1500);
+          expect(shown()).toEqual(["arm_R_s2"]);
+          stop();
+          await tick();
+          expect([last(), shown().filter((id) => /_s\d|pole/.test(id)), store.getEngineState().skill]).toEqual([other, [], false]);
+          store.playSkill();
+          await tick(500);
+          expect(store.getEngineState().skill).toBe(false);
+          back();
+          await tick();
+        }
+        store.playSkill();
+        await tick(1500);
+        store.setArms(null);
+        await store.castCharacter("f2r-plain");
+        expect(store.getEngineState().skill).toBe(false);
+        expect(last()).toBeNull();
+      });
     });
 
     it("greets with one swing, the rest of the motion going on under it", async () => {

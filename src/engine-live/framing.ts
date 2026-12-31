@@ -57,11 +57,12 @@ interface Rig {
   eyeRCenter: [number, number];
   headPivot: [number, number];
   neckPivot: [number, number];
-  parts: { id: string; bounds: { x: number; y: number; w: number; h: number } }[];
+  /** `framed: false`: a picture seen only for a moment (a drawn sword), which must not make her smaller all the time. */
+  parts: { id: string; bounds: { x: number; y: number; w: number; h: number }; framed?: boolean }[];
 }
 
 export function frameData(rig: Rig): FrameData | null {
-  const boxes = rig.parts.map(({ bounds: b }) => ({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }));
+  const boxes = rig.parts.filter((p) => p.framed !== false).map(({ bounds: b }) => ({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }));
   if (!boxes.length || !rig.canvasWidth || !rig.canvasHeight) return null;
   const union = (list: Box[]): Box => ({
     x0: Math.max(0, Math.min(...list.map((b) => b.x0))),

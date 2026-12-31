@@ -45,6 +45,27 @@ export interface WearSwing {
   turn: [number, number][];
   /** What is held from when on, as [ms, parts]; nothing before the first one. */
   held: [number, string[]][];
+  /**
+   * A move of its own, started by a key or a button and never by an arm: beginning, middle and end. The arms follow
+   * the streamer as in any clothes until it starts and again when it is over.
+   */
+  skill?: WearSkill;
+}
+
+export interface WearSkill {
+  /** Where the beginning, the middle and the end are over in `held` (ms). */
+  cuts: [number, number, number];
+  /** How long each of the three is played (ms); as it was made when left out. */
+  lasts?: [number, number, number];
+  /** Held at first instead when the arm was raised, up to its last line. */
+  fromOpen?: [number, string[]][];
+  /** Held instead from its first line on when the arm will be raised afterwards. */
+  toOpen?: [number, string[]][];
+  /**
+   * The rest of the body: engine parameter → its way, as [ms, value]. `ParamAngle*` only counts while no camera is
+   * followed; the streamer's own head is never taken away.
+   */
+  move?: Record<string, [number, number][]>;
 }
 
 export interface PackWear {
@@ -116,9 +137,14 @@ export function wearProps(wear: PackWear, choice: WearChoice, base: Record<strin
         props[part] = false;
       }
   for (const o of wear.outfits) {
-    for (const part of [...(o.parts ?? []), ...(o.swing?.held ?? []).flatMap(([, parts]) => parts)]) props[part] = false;
+    const { held: main = [], skill } = o.swing ?? {};
+    // One that is put away and held again later in the move is an ordinary part, not one of the move's drawings.
+    const drawn = [...main, ...(skill?.fromOpen ?? []), ...(skill?.toOpen ?? [])].flatMap(([, parts]) => parts).filter((part) => !o.swing?.hide.includes(part));
+    for (const part of [...(o.parts ?? []), ...drawn]) props[part] = false;
     // What only other clothes hide is shown with these.
     for (const part of o.hide ?? []) props[part] ??= true;
+    // What a move put away comes back after it, also a part of the face nothing else here switches.
+    for (const part of o.swing?.hide ?? []) props[part] ??= true;
   }
   for (const part of outfit?.parts ?? []) props[part] = true;
   for (const part of outfit?.hide ?? []) props[part] = false;

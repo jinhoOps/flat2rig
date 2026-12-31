@@ -6,10 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { Copy, Keyboard, Play, Square } from "lucide-react";
 import * as host from "../engineHost";
-import { castCharacter, chooseOutfit, engineDir, playMotion, presetCharacter, refreshStatus, stopEngine, syncCast, toggleItem, useEngine } from "../engine-live/store";
+import { castCharacter, chooseOutfit, engineDir, playMotion, playSkill, presetCharacter, refreshStatus, stopEngine, syncCast, toggleItem, useEngine } from "../engine-live/store";
 import { defaultFraming, FRAMINGS, readFrameData, readFraming, saveFrameData, writeFraming, type Framing } from "../engine-live/framing";
 import { explainError, pickCharacter, statusClientIds, type EngineError } from "../engine-live/logic";
-import { itemFits, itemOn, outfitOf } from "../engine-live/wear";
+import { itemFits, itemOn, outfitOf, swingOf } from "../engine-live/wear";
 import ErrorNote from "../engine-live/ErrorNote";
 import EngineModal from "../engine-live/EngineModal";
 import { CharacterGroups, packDate, packName, RemoveCharacter, versionLabel } from "../engine-live/characters";
@@ -33,6 +33,7 @@ import {
   obsUrl,
   obsView,
   OUTFIT_SLOT,
+  SKILL_SLOT,
   previewUrl,
   readHotkeys,
   readSettings,
@@ -49,7 +50,7 @@ import "./cast.css";
 const POLL_MS = 1500;
 
 export default function CastScreen() {
-  const { status, packs, character, expression, smile, motion, wear: worn, busy, error: engineError } = useEngine();
+  const { status, packs, character, expression, smile, motion, wear: worn, skill: playing, busy, error: engineError } = useEngine();
   const [settings, setSettings] = useState(readSettings);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<EngineError | null>(null);
@@ -167,11 +168,14 @@ export default function CastScreen() {
   };
 
   // ---- Hotkeys ----
+  const shownPack = packs.find((p) => p.id === current);
+  const hasSkill = !!swingOf(shownPack?.wear, worn[current ?? ""] ?? {})?.skill;
   useEffect(() => {
     // Released while a key is being chosen, so that the key reaches this window.
     if (editing) void releaseHotkeys();
-    else void holdHotkeys(keys, fireHotkey).then(setFailed);
-  }, [keys, editing]);
+    // The key of a move is left to other programs while the clothes have none.
+    else void holdHotkeys(hasSkill ? keys : { ...keys, skill: "" }, fireHotkey).then(setFailed);
+  }, [keys, editing, hasSkill]);
   useEffect(() => {
     if (!editing) return;
     const press = (e: KeyboardEvent) => {
@@ -209,6 +213,7 @@ export default function CastScreen() {
   const motions = shown?.motions ?? [];
   const wear = shown?.wear;
   const choice = worn[shown?.id ?? ""] ?? {};
+  const skillItem = wear?.items.find((i) => i.id === outfitOf(wear, choice)?.swing?.item);
   const keyButton = (id: HotkeyId) => (
     <button
       type="button"
@@ -440,6 +445,20 @@ export default function CastScreen() {
                   );
                 })}
               </div>
+              {outfitOf(wear, choice)?.swing?.skill && (
+                <div className="cast-face">
+                  <button
+                    type="button"
+                    data-action="cast-skill"
+                    disabled={!running || !hasSkill || playing}
+                    title={hasSkill ? undefined : `「${skillItem?.name}」 켜면 할 수 있어요`}
+                    onClick={playSkill}
+                  >
+                    {skillItem?.name} 궁극기{playing ? " 하는 중…" : ""}
+                  </button>
+                  {keyButton(SKILL_SLOT.id)}
+                </div>
+              )}
             </section>
           )}
 
