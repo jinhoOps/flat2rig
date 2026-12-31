@@ -1650,6 +1650,17 @@ export function createScene(data, images, makeCanvas) {
       const back = layer("back", width, height);
       const front = layer("front", width, height);
       const under = layer("under", width, height);
+      // Behind a close-up she is only a dark shape: one face at a time.
+      const dim = Math.max(0, ...(data.dim ?? []).map(([a, b]) => Math.min(span(f, a - 1, a + 1), span(f, b + 1, b - 1))));
+      const darken = (c) => {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalCompositeOperation = "source-atop";
+        c.globalAlpha = dim * 0.93;
+        c.fillStyle = data.dark ?? "#1c1436";
+        c.fillRect(0, 0, width, height);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = "source-over";
+      };
       const paint = (target, side) => {
         target.setTransform(...unit);
         for (const e of data.play) {
@@ -1657,6 +1668,18 @@ export function createScene(data, images, makeCanvas) {
           if (e.on === "rig" && !view.rig) continue;
           // Places on her: where the engine draws her, or where the drawn figure is.
           const own = e.on === "follow" ? view.follow : e.on === "rig" && e.k !== "ribbon" ? view.rig.unit : null;
+          if (dim && (e.k === "arm" || e.k === "whip")) {
+            // Her arm and what it holds are as dark as she is.
+            const held = layer("held", width, height);
+            held.setTransform(...unit);
+            if (own) held.transform(...own);
+            kinds[e.k](held, e, at, view, side);
+            darken(held);
+            target.setTransform(1, 0, 0, 1, 0, 0);
+            target.drawImage(held.canvas, 0, 0);
+            target.setTransform(...unit);
+            continue;
+          }
           if (own) target.transform(...own);
           kinds[e.k](target, e, e.clock === "real" ? f : at, view, side);
           if (own) target.setTransform(...unit);
@@ -1674,17 +1697,7 @@ export function createScene(data, images, makeCanvas) {
           figure.transform(1, 0, -k, tall, k * low, low * (1 - tall));
         }
         figure.drawImage(live, -width / 2, -height / 2, width, height);
-        // Behind a close-up she is only a dark shape: one face at a time.
-        const dim = Math.max(0, ...(data.dim ?? []).map(([a, b]) => Math.min(span(f, a - 1, a + 1), span(f, b + 1, b - 1))));
-        if (dim) {
-          figure.setTransform(1, 0, 0, 1, 0, 0);
-          figure.globalCompositeOperation = "source-atop";
-          figure.globalAlpha = dim * 0.93;
-          figure.fillStyle = data.dark ?? "#1c1436";
-          figure.fillRect(0, 0, width, height);
-          figure.globalAlpha = 1;
-          figure.globalCompositeOperation = "source-over";
-        }
+        if (dim) darken(figure);
       }
       const { from: leaves = Infinity, back: returns = 0, over: opens = 1 } = data.away ?? {};
       const holes = f >= Math.max(leaves, returns) && f < returns + opens ? windows((f - returns + 1) / opens, view) : null;
