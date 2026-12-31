@@ -896,7 +896,63 @@ export function createScene(data, images, makeCanvas) {
     return sprites.get(key);
   };
 
+  /** One of the pack's pictures without its colours, as if inked. */
+  const inked = (name) => {
+    const key = `${name} inked`;
+    if (!sprites.has(key)) {
+      const c = makeCanvas(images[name].width, images[name].height);
+      const ctx = c.getContext("2d");
+      ctx.filter = "grayscale(1) contrast(1.18) brightness(.97)";
+      ctx.drawImage(images[name], 0, 0);
+      sprites.set(key, c);
+    }
+    return sprites.get(key);
+  };
+
   const kinds = {
+    /**
+     * A blot of a broad brush, ragged at every end and always inside the view, so that no straight edge shows on a transparent picture.
+     * `size` [[picture, part of the view across, height]], `tones` [its rim, itself, dry streaks in it].
+     */
+    ink(ctx, e, f, view) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const [across, high] = track(e.size, f);
+      if (across < 0.01 || high < 1) return;
+      const [rim, body, dry] = e.tones ?? ["#d8d4e0", "#0a090d", "#3a3742"];
+      const a = ((e.tilt ?? -9) * Math.PI) / 180;
+      const [cx, cy] = [e.x ?? 0, e.y ?? 0];
+      const reach = (view.w / 2 - 12) * across;
+      const rows = 19;
+      const seed = e.seed ?? 4;
+      const row = (v, l, r, thick) => {
+        const q = [];
+        const at = (u, w) => [clamp(cx + Math.cos(a) * u - Math.sin(a) * w, 10 - view.w / 2, view.w / 2 - 10), clamp(cy + Math.sin(a) * u + Math.cos(a) * w, -488, 488)];
+        for (let k = 0; k <= 14; k++) q.push(at(lerp(l, r, k / 14), v - thick * (k % 14 ? 1 : 0.1) + wave(seed + v, k * 1.1) * 4));
+        for (let k = 14; k >= 0; k--) q.push(at(lerp(l, r, k / 14), v + thick * (k % 14 ? 1 : 0.1) + wave(seed + v + 9, k * 1.1) * 4));
+        return q;
+      };
+      const all = new view.Path();
+      for (let i = 0; i < rows; i++) {
+        const v = ((i + 0.5) / rows - 0.5) * 2;
+        const round = Math.sqrt(1 - Math.abs(v) ** 2.6 * 0.8);
+        const [l, r] = [1, 2].map((k) => reach * round * (1 - 0.24 * noise(seed, i, k)));
+        shape(all, row((v * high) / 2, -l, r, (high / rows) * 0.72));
+      }
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 9;
+      ctx.stroke(all);
+      ctx.fillStyle = body;
+      ctx.fill(all);
+      if (!dry) return;
+      ctx.fillStyle = dry;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const [v, m, long] = [(noise(seed, i, 5) - 0.5) * high * 0.88, (noise(seed, i, 6) - 0.5) * reach, reach * (0.15 + 0.3 * noise(seed, i, 7))];
+        shape(ctx, row(v, m - long, m + long, 0.8 + 2.4 * noise(seed, i, 8) ** 2));
+      }
+      ctx.fill();
+    },
     card(ctx, e, f) {
       const { image, w, h, k = 1, ...marks } = { ...data.images[e.card], image: images[e.card] };
       if (!image) return;
@@ -934,7 +990,7 @@ export function createScene(data, images, makeCanvas) {
         ctx.restore();
       }
     },
-    /** `from`: "figure" (where she is drawn), or [x, y, how far around]; `path`: swept along behind what goes that way. */
+    /** `clear` [x, y, how far around] or ["face", how far around]: kept free. `from`: "figure" (where she is drawn), or [x, y, how far around]; `path`: swept along behind what goes that way. */
     swarm(ctx, e, f, view) {
       if (f < e.at || f >= e.until) return;
       const image = sprite(sprites, makeCanvas, e.what ?? "butterfly", e.tones ?? data.tones);
@@ -959,9 +1015,10 @@ export function createScene(data, images, makeCanvas) {
         y += Math.sin(angle) * far * go * 1.1 - (e.rise ?? 4) * age + Math.cos(age * 0.45 + r(8) * 6) * 8 * Math.min(1, age / 6);
         if (e.clear) {
           // Never over the face for long.
-          const [dx, dy] = [x - e.clear[0], y - e.clear[1]];
+          const [cx, cy, near] = e.clear[0] === "face" ? [...(view.face ?? [0, -1e4]), e.clear[1]] : e.clear;
+          const [dx, dy] = [x - cx, y - cy];
           const d = Math.hypot(dx, dy) || 1;
-          const push = Math.max(0, e.clear[2] - d) * clamp((age - 2) / 6);
+          const push = Math.max(0, near - d) * clamp((age - 2) / 6);
           [x, y] = [x + (dx / d) * push * (Math.abs(dx) < 20 ? 1.2 : 1), y + (dy / d) * push];
         }
         const size = lerp(...e.size, r(9) ** 2.2) * clamp((age + 1.1) / 1.6) * clamp((life - age) / 3) * (f > end ? 1 - (f - end) / 3 : 1);
@@ -1189,6 +1246,40 @@ export function createScene(data, images, makeCanvas) {
       }
       ctx.globalAlpha = 1;
     },
+    /**
+     * Speed about the rim of the view, for as long as nobody is to be seen: thin wedges that run outwards, the middle left free.
+     * Each lives a few pictures and a third of them changes at a time, so that it runs and does not flicker. Pointed at both ends.
+     */
+    rush(ctx, e, f, view) {
+      if (f < e.at[0] || f >= e.at[1]) return;
+      const count = e.count ?? 60;
+      const lives = 4;
+      const strong = e.strong ? track(e.strong, f)[0] : 1;
+      const [cx, cy] = [e.x ?? 0, e.y ?? 0];
+      for (let i = 0; i < count; i++) {
+        const step = Math.floor(f) + i % lives;
+        const age = (step % lives) / lives;
+        const r = (k) => noise(e.seed ?? 6, Math.floor(step / lives), i, k);
+        const a = ((i + r(1)) / count) * 6.2832;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        // To the edge of the view that way, however it is shaped.
+        const edge = Math.min(((c > 0 ? 1 : -1) * view.w / 2 - cx) / (c || 1e-6), ((s > 0 ? 1 : -1) * 500 - cy) / (s || 1e-6));
+        const from = edge * lerp(e.free ?? 0.6, 0.86, r(2) * 0.7 + age * 0.3);
+        const to = edge * lerp(0.93, 1.06, r(3) * 0.5 + age * 0.5);
+        const half = (1.4 + 5.6 * r(4) ** 2) * strong;
+        if (to - from < 20 || half < 0.4) continue;
+        const p = (d, v) => [cx + c * d - s * v, cy + s * d + c * v];
+        const wedge = (more, colour) => {
+          ctx.fillStyle = colour;
+          ctx.beginPath();
+          shape(ctx, [p(from - more * 5, 0), p(lerp(from, to, 0.86), -half - more), p(to + more, 0), p(lerp(from, to, 0.86), half + more)]);
+          ctx.fill();
+        };
+        const tones = e.tones ?? ["#17141d", "#ffffff", "#a9a4b4"];
+        wedge(1.1, tones[0]);
+        wedge(0, tones[1 + (i % 3 === 0 ? 1 : 0)]);
+      }
+    },
     /** A blade seen with too much depth: a band from `from` to `to`, `w` wide at each end, its shine running along. */
     blade(ctx, e, f) {
       if (f < e.at[0] || f >= e.at[1]) return;
@@ -1309,6 +1400,7 @@ export function createScene(data, images, makeCanvas) {
     },
     /**
      * A figure of layers (`data.dolls`) that never stands quite still: each breathes, sways and trails in its own time.
+     * `grey` [[picture, 0..1]]: how far it is a drawing in black and white, in which only the eyes keep their colour.
      * `eyes`: tracks for `spark` (their usual shine), `glow`, `dark` and `lid` (1 is open); `brow`: [down, turn]; `life`: how much of it moves.
      */
     doll(ctx, e, f, view) {
@@ -1333,6 +1425,7 @@ export function createScene(data, images, makeCanvas) {
       const life = Array.isArray(e.life) ? track(e.life, f)[0] : e.life ?? 1;
       const brow = Array.isArray(e.brow?.[0]) ? track(e.brow, f) : e.brow;
       const swing = (every, late) => Math.sin(6.2832 * (f / every + late)) * 0.8 + Math.sin(6.2832 * (f / (every * 0.43) + late * 3)) * 0.2;
+      const grey = e.grey ? track(e.grey, f)[0] : 0;
       const eyes = (name, normal) => (e.eyes?.[name] ? track(e.eyes[name], f)[0] : normal);
       const [spark, glow, dark, lid] = [eyes("spark", 1), eyes("glow", 0), eyes("dark", 0), eyes("lid", 1)];
       // Eyes are never still: small starts that hold for a moment.
@@ -1396,6 +1489,11 @@ export function createScene(data, images, makeCanvas) {
         }
         if (part.is === "dark") ctx.globalCompositeOperation = "multiply";
         ctx.drawImage(image, bx, by, bw, bh);
+        // All but the light of the eyes loses its colour.
+        if (grey > 0.01 && !["iris", "spark", "sub", "glow", "dark"].includes(part.is)) {
+          ctx.globalAlpha *= grey;
+          ctx.drawImage(inked(part.card), bx, by, bw, bh);
+        }
         ctx.restore();
       }
       ctx.restore();
@@ -1469,6 +1567,39 @@ export function createScene(data, images, makeCanvas) {
     },
   };
 
+  /**
+   * Holes like butterflies that open all over the view, `t` 0..1, from the middle outwards until nothing is left between them:
+   * where she is gone (`data.away`) she comes back through them, and what lies `under` everything goes.
+   */
+  const windows = (t, { width, height, w, unit }) => {
+    const holes = layer("holes", width, height);
+    holes.setTransform(...unit);
+    const image = sprite(sprites, makeCanvas, "butterfly", ["#000", "#000", "#000", "#000"]);
+    const [cols, rows] = [7, 10];
+    for (let i = 0; i < cols * rows; i++) {
+      const r = (k) => noise(91, i, k);
+      const [x, y] = [(((i % cols) + 0.5) / cols - 0.5) * w + (r(1) - 0.5) * 50, ((Math.floor(i / cols) + 0.5) / rows - 0.5) * 1000 + (r(2) - 0.5) * 50];
+      const late = clamp(Math.hypot(x / 330, (y - 20) / 500) * 0.34 + r(3) * 0.14, 0, 0.44);
+      const open = clamp((t - late) / 0.42);
+      if (!open) continue;
+      holes.save();
+      holes.translate(x, y - 26 * open);
+      holes.rotate((r(4) - 0.5) * 1.6);
+      const size = 105 * open ** 0.8;
+      holes.save();
+      holes.scale((size / 66) * (0.55 + 0.45 * Math.abs(Math.cos(open * 5 + r(5) * 3))), size / 66);
+      holes.drawImage(image, -80, -80);
+      holes.restore();
+      if (open > 0.35) {
+        holes.beginPath();
+        holes.arc(0, 26 * open, 130 * ((open - 0.35) / 0.65), 0, 7);
+        holes.fill();
+      }
+      holes.restore();
+    }
+    return holes.canvas;
+  };
+
   return {
     /** Where the engine's own picture is to be seen, and how: [scale, x, y] or null. */
     live: (f) => ((data.live ?? []).some(([a, b]) => f >= a && f < b) ? (data.view ? track(data.view, f) : [1, 0, 0]) : null),
@@ -1518,6 +1649,7 @@ export function createScene(data, images, makeCanvas) {
       }
       const back = layer("back", width, height);
       const front = layer("front", width, height);
+      const under = layer("under", width, height);
       const paint = (target, side) => {
         target.setTransform(...unit);
         for (const e of data.play) {
@@ -1554,6 +1686,19 @@ export function createScene(data, images, makeCanvas) {
           figure.globalCompositeOperation = "source-over";
         }
       }
+      const { from: leaves = Infinity, back: returns = 0, over: opens = 1 } = data.away ?? {};
+      const holes = f >= Math.max(leaves, returns) && f < returns + opens ? windows((f - returns + 1) / opens, view) : null;
+      const cut = (c, how, by) => {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = how;
+        c.drawImage(by, 0, 0);
+        c.globalCompositeOperation = "source-over";
+      };
+      if (f >= leaves && f < returns) {
+        figure.setTransform(1, 0, 0, 1, 0, 0);
+        figure.clearRect(0, 0, width, height);
+      } else if (holes) cut(figure, "destination-in", holes);
       const cards = layer("cards", width, height);
       cards.setTransform(...unit);
       for (const e of data.play) if ((e.k === "card" || e.k === "doll") && f >= e.at[0] && f < e.at[1]) {
@@ -1567,6 +1712,8 @@ export function createScene(data, images, makeCanvas) {
       // The first picture of a swarm from the figure needs it even when it is not shown any more.
       view.figure = shown && live ? figure.canvas : cards.canvas;
       if (shown && live) for (const e of data.play) if (e.from === "figure" && f >= e.at - 3) outline(e, view.figure);
+      paint(under, "under");
+      if (holes) cut(under, "destination-out", holes);
       paint(back, "back");
       paint(front, "front");
       front.setTransform(...unit);
@@ -1575,7 +1722,7 @@ export function createScene(data, images, makeCanvas) {
         front.setTransform(...unit);
       }
       // What is ours runs out before the edge of the view: no straight cut shows where the picture ends.
-      for (const c of [back, cards, front]) {
+      for (const c of [under, back, cards, front]) {
         c.setTransform(1, 0, 0, 1, 0, 0);
         c.globalCompositeOperation = "destination-out";
         const m = Math.round(26 * s);
@@ -1590,7 +1737,7 @@ export function createScene(data, images, makeCanvas) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, width, height);
       const hit = data.play.find((e) => e.k === "impact" && f >= e.at[0] && f < e.at[1]);
-      for (const c of [back, figure, cards, front]) if (!hit) ctx.drawImage(c.canvas, 0, 0);
+      for (const c of [under, back, figure, cards, front]) if (!hit) ctx.drawImage(c.canvas, 0, 0);
       if (hit) {
         // One drawing in black and white: the figure and the strokes as light in a dark, torn patch.
         const all = layer("all", width, height);

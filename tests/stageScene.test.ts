@@ -212,3 +212,37 @@ describe("a ray", () => {
     expect(ends({ grown: 1, tail: 0.99 })).toBeNull();
   });
 });
+
+describe("while she is away", () => {
+  const long = { length: 60, tones: data.tones, images: {}, live: [[0, 60]], away: { from: 10, back: 40, over: 10 }, play: [{ k: "ink", side: "under", at: [5, 50], size: [[0, 1, 800]] }, { k: "rush", at: [10, 50] }] };
+  /** Whether the engine's picture of her is drawn, and how often something is cut out or in with the holes. */
+  const seen = (f: number) => {
+    const did: string[] = [];
+    const make = (w: number, h: number) => {
+      const c = canvas(w, h);
+      const ctx = c.getContext() as Record<string, unknown>;
+      return Object.assign(c, { getContext: () => new Proxy(ctx, { get: (all, name: string) => name === "drawImage" ? () => did.push(String(all.globalCompositeOperation)) : all[name], set: (all, name: string, v) => ((all[name] = v), true) }) });
+    };
+    createScene(long, {}, make).draw(canvas(720, 1080).getContext(), f, { width: 720, height: 1080, live: canvas(720, 1080), Path: class { moveTo() {} lineTo() {} closePath() {} } });
+    return { inside: did.includes("destination-in"), outside: did.includes("destination-out") };
+  };
+  it("comes back through holes that take away what lay under her", () => {
+    expect(seen(20)).toEqual({ inside: false, outside: false });
+    expect(seen(44)).toEqual({ inside: true, outside: true });
+    expect(seen(50)).toEqual({ inside: false, outside: false });
+  });
+  it("speed about the rim leaves the middle free, stays by the edge and lives on from picture to picture", () => {
+    const wedges = (f: number) => {
+      const log: string[] = [];
+      createScene({ ...long, live: [], away: undefined, play: [{ k: "rush", at: [0, 60], free: 0.6 }] }, {}, (w: number, h: number) => canvas(w, h, log)).draw(canvas(720, 1080).getContext(), f, { width: 720, height: 1080, Path: class {} });
+      return log.filter((l) => l.startsWith("lineTo")).map((l) => l.slice(6).split(",").map(Number));
+    };
+    for (const f of [0, 1, 2, 3]) {
+      const places = wedges(f);
+      expect(places.length).toBeGreaterThan(60);
+      expect(Math.min(...places.map(([x, y]) => Math.max(Math.abs(x) / 333, Math.abs(y) / 500)))).toBeGreaterThan(0.55);
+    }
+    expect(wedges(1)).not.toEqual(wedges(0));
+    expect(wedges(1)).toEqual(wedges(1));
+  });
+});
